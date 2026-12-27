@@ -39,6 +39,7 @@ namespace CustomItems
             Log.LogInfo("Items folder: " + ItemsDir);
             try { new Harmony("doujinshop.customitems").Patch(AccessTools.Method(typeof(FurnitureCatalog), nameof(FurnitureCatalog.Parse)), new HarmonyMethod(typeof(Plugin), nameof(Prepare)), new HarmonyMethod(typeof(Plugin), nameof(AfterFurniture))); }
             catch (Exception ex) { Log.LogError("Decorations are off, this version of the game loads its furniture differently: " + ex.Message); }
+            Extra("Floors and wallpapers", Surface.Patch);
             Extra("Capsule toys", GachaSeries.Patch);
             Extra("Card sets", CardSet.Patch);
             Extra("Changes while a game is running", Live.Patch);
@@ -113,6 +114,12 @@ namespace CustomItems
                 return c;
             }
             DecorKind kind = DecorKind.Get(format);
+            if (kind?.Surface != null)
+            {
+                Surface s = Surface.Load(dir, json, kind);
+                Log.LogInfo($"{folder}: \"{s.finish.nameEn}\" ({kind.Id}, {s.finish.price} yen, one picture covers {s.size.x:F2} x {s.size.y:F2} m)");
+                return s;
+            }
             if (kind != null)
             {
                 Decoration d = Decoration.Load(dir, json, kind);
@@ -129,6 +136,7 @@ namespace CustomItems
         {
             if (it is GachaSeries g) g.Keep();
             else if (it is CardSet c) c.Keep();
+            else if (it is Surface s) s.Keep();
             else if (it is Decoration d)
             {
                 decorations.Add(d);
@@ -175,7 +183,7 @@ namespace CustomItems
                 added++;
             }
             if (added > 0) cat.Source += " + " + added + " custom items";
-            Log.LogInfo($"{added} custom product(s) in the catalogue, {decorations.Count} decoration(s), {GachaSeries.Count} capsule toy series, {CardSet.Count} card set(s)");
+            Log.LogInfo($"{added} custom product(s) in the catalogue, {decorations.Count} decoration(s), {Surface.all.Count} floor(s) and wallpaper(s), {GachaSeries.Count} capsule toy series, {CardSet.Count} card set(s)");
         }
     }
 
@@ -213,7 +221,7 @@ namespace CustomItems
             bool keychain = asked == Charm.Id || asked == "goods" && (json.S("model_from") ?? "").StartsWith("goods_key");   // the second is how they were made before version 1.2
             if (keychain) json["format"] = "goods";
             if (!ProductFormats.TryParse(json.S("format"), out ProductFormat format))
-                throw new Exception("unknown or missing \"format\". Use doujin, manga, magazine, dvd, game, goods, keychain, tapestry, dakimakura, figure, figure_loose, or for decorations poster_framed, poster, poster_hanging, cutout, floor_sticker or prop, for capsule toys gacha, for cards card_set");
+                throw new Exception("unknown or missing \"format\". Use doujin, manga, magazine, dvd, game, goods, keychain, tapestry, dakimakura, figure, figure_loose, or for decorations poster_framed, poster, poster_hanging, cutout, floor_sticker, prop, floor or wallpaper, for capsule toys gacha, for cards card_set");
             if (format == ProductFormat.TcgPack || format == ProductFormat.TcgBox || format == ProductFormat.TcgSingle)
                 throw new Exception("packs, boxes and single cards come with a whole set. Use \"card_set\"");
 

@@ -300,7 +300,7 @@ namespace ItemMaker
         }
 
         private static readonly string[,] Words = { { "book", "manga" }, { "comic", "manga" }, { "comics", "manga" }, { "tankobon", "manga" }, { "mangas", "manga" }, { "zine", "doujin" }, { "cd", "dvd" }, { "movie", "dvd" }, { "anime", "dvd" }, { "pc game", "game" }, { "pcgame", "game" }, { "visual novel", "game" }, { "keyring", "keychain" }, { "charm", "keychain" }, { "acrylic", "keychain" },
-            { "wallscroll", "tapestry" }, { "wall scroll", "tapestry" }, { "body pillow", "dakimakura" }, { "bodypillow", "dakimakura" }, { "pillow", "dakimakura" }, { "boxed figure", "figure" }, { "loose figure", "figure_loose" }, { "framed poster", "poster_framed" }, { "hanging poster", "poster_hanging" }, { "taped poster", "poster" }, { "standee", "cutout" }, { "standup", "cutout" }, { "sticker", "floor_sticker" }, { "merch", "goods" }, { "plush", "goods" }, { "gachapon", "gacha" }, { "card set", "card_set" }, { "cards", "card_set" } };
+            { "wallscroll", "tapestry" }, { "wall scroll", "tapestry" }, { "body pillow", "dakimakura" }, { "bodypillow", "dakimakura" }, { "pillow", "dakimakura" }, { "boxed figure", "figure" }, { "loose figure", "figure_loose" }, { "framed poster", "poster_framed" }, { "hanging poster", "poster_hanging" }, { "taped poster", "poster" }, { "standee", "cutout" }, { "standup", "cutout" }, { "sticker", "floor_sticker" }, { "flooring", "floor" }, { "floor texture", "floor" }, { "carpet", "floor" }, { "wall", "wallpaper" }, { "wall texture", "wallpaper" }, { "merch", "goods" }, { "plush", "goods" }, { "gachapon", "gacha" }, { "card set", "card_set" }, { "cards", "card_set" } };
         private static Format TypeOf(string s)
         {
             if (string.IsNullOrWhiteSpace(s)) return null;

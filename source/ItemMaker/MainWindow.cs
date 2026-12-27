@@ -342,7 +342,8 @@ namespace ItemMaker
             foreach (string n in new[] { "CircleCol", "TagsBox", "WholesaleCol" }) Get<StackPanel>(n).Visibility = deco || f.IsSet && (n != "CircleCol" || f.Id == Sets.Cards) ? Visibility.Collapsed : Visibility.Visible;
             Get<Button>("More").Visibility = deco || f.IsSet ? Visibility.Collapsed : Visibility.Visible;
             if (deco || f.IsSet) Get<StackPanel>("MoreBox").Visibility = Visibility.Collapsed; else ShowMore(Item.Hype != null || Item.Quality != null || Item.Appeal.Count > 0);
-            Get<StackPanel>("LookBox").Visibility = deco ? Visibility.Visible : Visibility.Collapsed;
+            foreach (string n in new[] { "RatingTitle", "Ratings" }) Get<FrameworkElement>(n).Visibility = f.IsSurface ? Visibility.Collapsed : Visibility.Visible;
+            Get<StackPanel>("LookBox").Visibility = deco && !f.IsSurface ? Visibility.Visible : Visibility.Collapsed;
             if (deco) look.Range(0, 5, f.Decor.Appeal);
             Get<StackPanel>("SeriesBox").Visibility = !f.IsSet && (!deco || f.Id == "cutout") ? Visibility.Visible : Visibility.Collapsed;
             Txt("SeriesHint").Text = f.Id == "cutout" ? "Products with exactly the same series sell a little better near this cutout." : "Needed only if a cutout should help sell it: give both the same series.";
@@ -464,7 +465,7 @@ namespace ItemMaker
                 Txt("CoverHint").Text = key ? KeyHint() : shape ? "This is what the store shows. PNG or JPG."
                     : f.Id == "cutout" ? (solid ? "This picture has no see-through background, so the cutout is a plain rectangle. For a cut shape, use a PNG with a transparent background." : "Use a PNG with a transparent background. It is cut out around the edge, with a thin white border.")
                     : f.Id == "floor_sticker" ? "Any shape. A PNG with a transparent background is cut out around its edge."
-                    : "Any shape, nothing is cut off. PNG or JPG, about 1000 x 1414 for a normal poster.";
+                    : f.IsSurface ? Facts.SurfaceHint(Item) : "Any shape, nothing is cut off. PNG or JPG, about 1000 x 1414 for a normal poster.";
                 preview.Show(Item);
                 ShowSize();
                 return;
@@ -533,7 +534,7 @@ namespace ItemMaker
             if (!on) return;
             double[] s = Item.Size();
             double wanted = Math.Min(Item.MaxHeight, Item.Height ?? Item.UsualHeight);
-            Txt("SizeHint").Text = s == null ? "" : (Item.Format.Id == "floor_sticker" ? Cm(s[1]) + " long and " + Cm(s[0]) + " wide" : Cm(s[1]) + " tall and " + Cm(s[0]) + " wide") + (Item.UsesShape ? ", " + Cm(s[2]) + " deep" : "") + "."
+            Txt("SizeHint").Text = s == null ? "" : Item.Format.IsSurface ? Facts.Repeats(Item, s) : (Item.Format.Id == "floor_sticker" ? Cm(s[1]) + " long and " + Cm(s[0]) + " wide" : Cm(s[1]) + " tall and " + Cm(s[0]) + " wide") + (Item.UsesShape ? ", " + Cm(s[2]) + " deep" : "") + "."
                 + (s[1] < wanted - .005 ? " It is so wide that it was made smaller to fit." : Item.Format.Id == "cutout" ? " An adult is about 170 cm." : "");
             Txt("SizeHint").Visibility = s == null ? Visibility.Collapsed : Visibility.Visible;
             ShowNumbers();
@@ -639,7 +640,7 @@ namespace ItemMaker
             Format f = Item.Format;
             if (f.Decor != null)
             {
-                Txt("PriceHint").Text = "What one costs in the store. You get half of it back if you sell it.";
+                Txt("PriceHint").Text = f.IsSurface ? "You pay this once. Then it is yours for every room, and you can change back at any time." : "What one costs in the store. You get half of it back if you sell it.";
                 Txt("PriceHint").Foreground = Ui.Soft;
             }
             if (f.Id == Sets.Gacha) Txt("PriceHint").Text = "What one turn of the machine costs. You pay half of that for each capsule, " + (Sets.Big(Item.Kind) ? 30 : 50) + " in a carton.";
@@ -736,7 +737,7 @@ namespace ItemMaker
 
         private void DeleteItem()
         {
-            if (Ask("Delete \u201C" + Item.Name + "\u201D?", Item.Format.Id == Sets.Cards ? "The set goes to the Recycle Bin. Its cards leave your binder and decks, and its packs and boxes your shop, the next time you load the save." : Item.Format.Id == Sets.Gacha ? "The series goes to the Recycle Bin. Machines loaded with it are empty the next time you load the save." : Item.Format.Decor != null ? "The item goes to the Recycle Bin. Any you have in your shop disappear the next time you load the save." : "The item goes to the Recycle Bin. Copies on your shop's shelves disappear the next time you load the save, and unopened boxes of it can no longer be used.", new[] { "Delete item" }) != 0) return;
+            if (Ask("Delete \u201C" + Item.Name + "\u201D?", Item.Format.Id == Sets.Cards ? "The set goes to the Recycle Bin. Its cards leave your binder and decks, and its packs and boxes your shop, the next time you load the save." : Item.Format.Id == Sets.Gacha ? "The series goes to the Recycle Bin. Machines loaded with it are empty the next time you load the save." : Item.Format.IsSurface ? "The item goes to the Recycle Bin. Rooms that wear it get their old look back the next time you load the save." : Item.Format.Decor != null ? "The item goes to the Recycle Bin. Any you have in your shop disappear the next time you load the save." : "The item goes to the Recycle Bin. Copies on your shop's shelves disappear the next time you load the save, and unopened boxes of it can no longer be used.", new[] { "Delete item" }) != 0) return;
             Try("The item could not be deleted. ", () =>
             {
                 string name = Item.Name;

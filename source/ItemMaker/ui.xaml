@@ -262,7 +262,7 @@
       <TextBox x:Name="IdBox" AutomationProperties.Name="Item ID" MaxLength="100"/>
       <TextBlock x:Name="IdError" Style="{StaticResource Error}"/>
       <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0" Text="Saves know the item by this ID, so it stays the same when you change the title. If you change it, saves see a new item."/>
-      <TextBlock Text="Rating" Style="{StaticResource Label}" Margin="0,18,0,7"/>
+      <TextBlock x:Name="RatingTitle" Text="Rating" Style="{StaticResource Label}" Margin="0,18,0,7"/>
       <WrapPanel x:Name="Ratings"/>
       <StackPanel x:Name="TagsBox">
       <TextBlock Text="Tags" Style="{StaticResource Label}" Margin="0,10,0,3"/>

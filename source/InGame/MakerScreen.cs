@@ -27,7 +27,7 @@ namespace CustomItems.Maker
 
         private PcAppBar bar;
         private VisualElement list, types, decor, sets, modelRow, modelMenu, shapeBox, setBox, slots, pagesBox, pages, sizeBox, codeCol, circleCol, seriesBox, ratings, tagsBox, tags, turnPrices, priceBoxes, wholesaleCol, lookBox, moreBox, actions, notice, sides, facts, stage;
-        private Label heading, noticeText, modelLabel, modelHint, shapeName, shapeInfo, shapeError, picturesTitle, coverError, coverHint, pagesTitle, pagesEmpty, sizeHint, titleError, idError, seriesHint, retailLabel, priceHint, status, stageHint, sumTitle, sumCircle, listEmpty;
+        private Label heading, noticeText, modelLabel, modelHint, shapeName, shapeInfo, shapeError, picturesTitle, coverError, coverHint, pagesTitle, pagesEmpty, sizeHint, titleError, idError, seriesHint, retailLabel, priceHint, status, stageHint, sumTitle, sumCircle, ratingTitle, listEmpty;
         private Button toggle, modelPick, shapeChoose, shapeRemove, more, save, visit;
         private Box title, itemId, titleJa, circle, code, series, tag, retail, wholesale, fromDay; private Label dayHint;
         private Auto turn, height, look, hype, quality;
@@ -154,7 +154,7 @@ namespace CustomItems.Maker
             f.Add(seriesBox = Col().Gap(14).Put(Caption("Series"), series = new Box("Optional", 80, v => { Item.Series = v.Trim(); Touch(); }), seriesHint = Hint("").Gap(6)));
             f.Add(Caption("Item ID").Gap(14)); f.Add(itemId = new Box("", 100, v => { Item.Id = v; Fail(idError, null); Touch(); })); f.Add(idError = Error());
             f.Add(Hint("Saves know the item by this ID, so it stays the same when you change the title. If you change it, saves see a new item.").Gap(6));
-            f.Add(Caption("Rating").Gap(18, 0, 7)); f.Add(ratings = Row(true));
+            f.Add(ratingTitle = Caption("Rating").Gap(18, 0, 7)); f.Add(ratings = Row(true));
             for (int i = 0; i < 6; i++) { int heat = i; ratings.Add(new Choice(Rules.Ratings[i], () => { Item.Heat = heat; Touch(); Mark(ratings, r => (int)r.Tag == heat); ShowNumbers(); }) { Tag = i }); }
             tag = new Box("Add your own tag", 40, v => { }); tag.style.width = 260; tag.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { AddTag(); e.StopPropagation(); } }, TrickleDown.TrickleDown);
             f.Add(tagsBox = Col().Put(Caption("Tags").Gap(10, 0, 3), Hint("Customers look for the things they like. Pick what fits.").Gap(0, 0, 8), tags = Row(true), Row().Gap(3).Put(tag, Small("Add", AddTag).Gap(0, 0, 0, 8))));
@@ -313,7 +313,7 @@ namespace CustomItems.Maker
             circleCol.Show(!deco && f.Id != Sets.Cards); tagsBox.Show(!deco && !f.IsSet); wholesaleCol.Show(!deco && !f.IsSet);
             more.Show(!deco && !f.IsSet);
             if (deco || f.IsSet) moreBox.Show(false); else ShowMore(Item.Hype != null || Item.Quality != null || Item.Appeal.Count > 0);
-            lookBox.Show(deco); if (deco) look.Range(0, 5, f.Decor.Appeal);
+            lookBox.Show(deco && !f.IsSurface); ratingTitle.Show(!f.IsSurface); ratings.Show(!f.IsSurface); if (deco) look.Range(0, 5, f.Decor.Appeal);
             seriesBox.Show(!f.IsSet && (!deco || f.Id == "cutout"));
             seriesHint.text = f.Id == "cutout" ? "Products with exactly the same series sell a little better near this cutout." : "Needed only if a cutout should help sell it: give both the same series.";
             retailLabel.text = f.Id == Sets.Cards ? "One pack, in yen" : deco ? "Price in yen" : "List price in yen";
@@ -406,7 +406,7 @@ namespace CustomItems.Maker
             if (!on) return;
             double[] s = Item.Size(); double wanted = Math.Min(Item.MaxHeight, Item.Height ?? Item.UsualHeight);
             sizeHint.Show(s != null);
-            if (s != null) sizeHint.text = (Item.Format.Id == "floor_sticker" ? Cm(s[1]) + " long and " + Cm(s[0]) + " wide" : Cm(s[1]) + " tall and " + Cm(s[0]) + " wide") + (Item.UsesShape ? ", " + Cm(s[2]) + " deep" : "") + "."
+            if (s != null) sizeHint.text = Item.Format.IsSurface ? Facts.Repeats(Item, s) : (Item.Format.Id == "floor_sticker" ? Cm(s[1]) + " long and " + Cm(s[0]) + " wide" : Cm(s[1]) + " tall and " + Cm(s[0]) + " wide") + (Item.UsesShape ? ", " + Cm(s[2]) + " deep" : "") + "."
                 + (s[1] < wanted - .005 ? " It is so wide that it was made smaller to fit." : Item.Format.Id == "cutout" ? " An adult is about 170 cm." : "");
             ShowNumbers();
         }
@@ -458,7 +458,7 @@ namespace CustomItems.Maker
                 bool solid = Item.Cover != null && Item.Cover.Outline.X.Length == 4;
                 coverHint.text = key ? KeyHint() : shape ? "This is what the store shows. PNG or JPG."
                     : f.Id == "cutout" ? (solid ? "This picture has no see-through background, so the cutout is a plain rectangle. For a cut shape, use a PNG with a transparent background." : "Use a PNG with a transparent background. It is cut out around the edge, with a thin white border.")
-                    : f.Id == "floor_sticker" ? "Any shape. A PNG with a transparent background is cut out around its edge." : "Any shape, nothing is cut off. PNG or JPG, about 1000 x 1414 for a normal poster.";
+                    : f.Id == "floor_sticker" ? "Any shape. A PNG with a transparent background is cut out around its edge." : f.IsSurface ? Facts.SurfaceHint(Item) : "Any shape, nothing is cut off. PNG or JPG, about 1000 x 1414 for a normal poster.";
                 preview.Show(Item); Redraw(); ShowSize();
                 return;
             }
@@ -545,7 +545,7 @@ namespace CustomItems.Maker
             int autoRetail = Item.Format.Retail(Item.Heat), price = Item.Retail ?? autoRetail, autoCost = Rules.Wholesale(price, Item.Heat), cost = Item.Wholesale ?? autoCost, gain = price - cost;
             retail.Hint = "Automatic: " + autoRetail.ToString("N0"); wholesale.Hint = "Automatic: " + autoCost.ToString("N0");
             Format f = Item.Format;
-            priceHint.text = f.Decor != null ? "What one costs in the store. You get half of it back if you sell it."
+            priceHint.text = f.IsSurface ? "You pay this once. Then it is yours for every room, and you can change back at any time." : f.Decor != null ? "What one costs in the store. You get half of it back if you sell it."
                 : f.Id == Sets.Gacha ? "What one turn of the machine costs. You pay half of that for each capsule, " + (Sets.Big(Item.Kind) ? 30 : 50) + " in a carton."
                 : f.Id == Sets.Cards ? "You pay about half of this for a pack. A box of 20 costs customers a little less than 20 packs."
                 : gain > 0 ? "You earn about \u00A5" + gain.ToString("N0") + " on every copy sold at list price. Prices drift a little with demand." : "At this price you lose money on every copy. Raise the list price or lower what you pay.";
@@ -614,7 +614,7 @@ namespace CustomItems.Maker
             Root.schedule.Execute(() => { try { act(); } finally { busy = false; save.SetEnabled(true); } }).StartingIn(60);
         }
 
-        private void Visit() => Store.Leave(this, ui, Item.Format.Decor != null ? Store.Decor : Item.Format.Id == Sets.Gacha ? Store.Toys : Store.Goods);
+        private void Visit() => Store.Leave(this, ui, Item.Format.IsSurface ? Store.Rooms : Item.Format.Decor != null ? Store.Decor : Item.Format.Id == Sets.Gacha ? Store.Toys : Store.Goods);
 
         private void Toggle() { if (busy) return; Work("One moment\u2026", () => Try("The item could not be switched. ", () =>
         {
@@ -635,7 +635,7 @@ namespace CustomItems.Maker
         private void Delete()
         {
             if (busy) return;
-            string text = Item.Format.Id == Sets.Cards ? "The set goes to the Recycle Bin. Its cards leave your binder and decks, and its packs and boxes your shop, the next time you load the save." : Item.Format.Id == Sets.Gacha ? "The series goes to the Recycle Bin. Machines loaded with it are empty the next time you load the save." : Item.Format.Decor != null ? "The item goes to the Recycle Bin. Any you have in your shop disappear the next time you load the save." : "The item goes to the Recycle Bin. Copies on your shop's shelves disappear the next time you load the save, and unopened boxes of it can no longer be used.";
+            string text = Item.Format.Id == Sets.Cards ? "The set goes to the Recycle Bin. Its cards leave your binder and decks, and its packs and boxes your shop, the next time you load the save." : Item.Format.Id == Sets.Gacha ? "The series goes to the Recycle Bin. Machines loaded with it are empty the next time you load the save." : Item.Format.IsSurface ? "The item goes to the Recycle Bin. Rooms that wear it get their old look back the next time you load the save." : Item.Format.Decor != null ? "The item goes to the Recycle Bin. Any you have in your shop disappear the next time you load the save." : "The item goes to the Recycle Bin. Copies on your shop's shelves disappear the next time you load the save, and unopened boxes of it can no longer be used.";
             HsConfirm.Show(Root, "Delete \u201C" + Item.Name + "\u201D?", text, "Delete item", () => Try("The item could not be deleted. ", () =>
             {
                 string name = Item.Name, dir = Item.Dir;

@@ -8,6 +8,10 @@ namespace ItemMaker
     {
         private static string Cm(double m) => Math.Max(1, Math.Round(m * 100)) + " cm";
 
+        /// What the size of a floor or wallpaper means.
+        public static string Repeats(Item it, double[] s) => "One picture covers " + Cm(s[0]) + " by " + Cm(s[1]) + ", then it starts again." + (it.Format.Decor.Surface == "walls" ? " The shop's walls are about 275 cm high, and posters cover the top 50 cm on the 1F." : "");
+        public static string SurfaceHint(Item it) => (it.Format.Decor.Surface == "floor" ? "It is laid over the whole floor, one picture beside the other." : "It is put on all walls of a room, one picture beside the other.") + " A seamless texture works best: then no edges show. PNG or JPG.";
+
         /// The table, with the day it is sold from when that is not the first.
         public static string[,] Of(Item it)
         {
@@ -25,6 +29,12 @@ namespace ItemMaker
             Format f = it.Format;
             int retail = it.Retail ?? f.Retail(it.Heat), cost = it.Wholesale ?? Rules.Wholesale(retail, it.Heat);
             string place = it.Heat >= 4 ? "The back room" : it.Heat == 3 ? "The 2F 18+ floor" : null, area = place ?? (it.Heat == 2 ? "An 18+ area" : null), free = it.FromDay > 1 ? "Nothing else" : "Nothing, it is there from day one";
+            if (f.IsSurface)
+            {
+                double[] s = it.Size(); bool floor = f.Decor.Surface == "floor";
+                return new[,] { { "Type", f.Name }, { "Price", "\u00A5" + retail.ToString("N0") + ", once" }, { "One picture", s == null ? "-" : Cm(s[0]) + " x " + Cm(s[1]) }, { "Goes", floor ? "On the floor of any room" : "On the walls of any room" },
+                    { "Sold in", "Custom tab, Floors and walls" }, { "You need", free } };
+            }
             if (f.Decor != null)
             {
                 double[] s = it.Size();

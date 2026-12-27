@@ -189,13 +189,14 @@ namespace ItemMaker
         }
 
         public Entry Entry; public string Side; public bool Packed;
-        private Model3DGroup model;
+        private Model3DGroup model; private double tip = 9;
         public bool Empty => model == null;
         public string Hint { get; private set; }
 
         public void Show(Item it)
         {
             Format f = it.Format;
+            tip = Down(it);
             if (f.IsSet) { model = Series(it, Entry, Side); Hint = f.Id == Sets.Cards ? "Add pictures to see your cards here" : "Add pictures to see your prizes here"; return; }
             bool ready = it.UsesShape ? it.Shape != null : it.Cover != null;
             Hint = it.UsesShape ? "Add a 3D model to see it here" : f.Decor != null || f.Id == CustomItems.Shared.Charm.Id ? "Add a picture to see it here" : "Add a cover to see your item here";
@@ -203,6 +204,6 @@ namespace ItemMaker
         }
 
         /// `ready` false: products are shown blank as long as there is no picture.
-        public Color32[] Draw(int w, int h, double turn, int fine) => model == null ? null : Render.Draw(model, w, h, 4.3, turn, 9, new Color32(0xF9, 0xE7, 0xEC, 255), fine);
+        public Color32[] Draw(int w, int h, double turn, int fine) => model == null ? null : Render.Draw(model, w, h, 4.3, turn, tip, new Color32(0xF9, 0xE7, 0xEC, 255), fine);
     }
 }

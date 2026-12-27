@@ -1,6 +1,6 @@
 ﻿# Custom Items for Doujin Shop Simulator
 
-Every folder in `Items` becomes a product you can order, shelve and sell, a decoration for your shop, a series of capsule toys,
+Every folder in `Items` becomes a product you can order, shelve and sell, a decoration, a floor or a wallpaper for your shop, a series of capsule toys,
 or a set for the game's YOIBANA card game with its own booster packs and boxes.
 
 The mod adds an app to the shop PC, **Item Maker**, where you make items while you play. You buy them in **Order stock**, under the **Custom** tab.
@@ -103,7 +103,7 @@ Nothing is downloaded or changed by itself. To switch this off, untick "Tell me 
 
 ## The Custom tab
 
-Everything custom is sold in **Order stock** on the shop PC, under the **Custom** tab next to the suppliers. It has three pages: goods and cards, decorations, and capsule toys.
+Everything custom is sold in **Order stock** on the shop PC, under the **Custom** tab next to the suppliers. It has four pages: goods and cards, decorations, floors and walls, and capsule toys.
 The game's own tabs and apps only sell the game's own things. Nothing under Custom needs a shop level. Items with an "Available from day" are locked until that day.
 
 ## Add an item by hand
@@ -178,9 +178,9 @@ Your editable text and uncropped pictures stay out unless you tick the box for t
 | `quality` | no | 0 to 100, default 50 |
 | `appeal` | no | Per customer type, 0 to 1, e.g. `{"collector": 0.9, "tourist": 0.2}` |
 | `series` | no | Give a product and a cutout the same series, and the cutout helps sell it nearby |
-| `height` | no | Height in metres, for decorations and own 3D models |
+| `height` | no | Height in metres, for decorations and own 3D models. For a floor or wallpaper, the height of one picture before it repeats |
 | `model_turn`, `model_tilt` | no | Turns or tips a 3D model, in degrees. Prizes with a model can have them too |
-| `look` | no | Decorations: how much they add to the shop's look, 0 to 10 |
+| `look` | no | Decorations: how much they add to the shop's look, 0 to 10. Not for floors and wallpapers |
 | `model_from` | no | Use the model of one of the game's products of the same format, e.g. `"goods_file_yukemuri"` or `"fig3d_kimono"` |
 | `id` | no | What saves know the item by, letters a to z, digits and dashes. Default is the folder name. **Changing it makes it a different item to your saves** |
 
@@ -294,9 +294,18 @@ These are sold under **Custom**, **Decorations**. `retail` is their price.
 | `cutout` | Cardboard cutout on a base | 1.70 m | 12000 |
 | `floor_sticker` | Sticker on the floor | 0.60 m | 600 |
 | `prop` | Your own 3D model on the floor | 0.80 m | 9000 |
+| `floor` | The floor of a whole room | 1.00 m | 20000 |
+| `wallpaper` | All walls of a room | 1.00 m | 15000 |
 
 Cutouts and floor stickers are cut along the edge of a PNG with a see-through background. Separate small
 pieces are dropped. Heat 2 and up only goes in 18+ areas. For a `prop`, `cover.png` is just its picture in the store.
+
+## Floors and wallpapers
+
+- `cover.png` repeats over the whole floor or all walls. A seamless texture works best, because then no edges show.
+- `height` is how tall one picture is in the shop, up to 4 metres. The width follows from the picture's shape. Walls are about 2.75 m high, so a wallpaper with a height of 2.75 goes from the floor to the ceiling. On the 1F, posters cover the top 50 cm.
+- Buy them in **Order stock > Custom > Floors and walls**. Choose the room, then floor or walls. You pay once, use it in every room you have, and can switch back for free.
+- The ones you bought are also in the game's own **Interior** app.
 
 ## 3D models
 
@@ -314,6 +323,7 @@ pieces are dropped. Heat 2 and up only goes in 18+ areas. For a `prop`, `cover.p
 - `figure_loose` without `model_from` or a model file is a flat stand-up of your cover.
 - If you delete a capsule series, machines that hold it stand still until you load another series, and its cartons stay behind as useless boxes. If you delete a card set, its packs, boxes and cards are gone.
 - If you delete a decoration, the ones in your shop are gone the next time you load.
+- If you delete a floor or wallpaper, the rooms that had it get the shop's own look back the next time you load. If you add it again later, you have to buy it again.
 - With the mosaic setting on, the game shows pages of heat 2+ items only if there is a `1_mosaic.png` next to `1.png`.
 - If an item does not appear, `BepInEx/LogOutput.log` says why (search for "Custom Items").
 - The source is in `source`. `build.bat` rebuilds it with the .NET SDK.

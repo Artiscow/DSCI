@@ -54,11 +54,14 @@ namespace ItemMaker
             Deco("cutout", "Cutout", "M14,3 A3,3 0 1 1 13.99,3 Z M10,11 H18 L20,18 H17.5 V24 H10.5 V18 H8 Z M5,24 H23"),
             Deco("floor_sticker", "Floor sticker", "M14,8 C20,8 25,11 25,15 C25,19 20,22 14,22 C8,22 3,19 3,15 C3,11 8,8 14,8 Z M14,12 L15.2,14 H18 L15.8,15.6 L16.8,18 L14,16.6 L11.2,18 L12.2,15.6 L10,14 H12.8 Z"),
             Deco("prop", "3D object", "M14,3 L24,8.5 V19.5 L14,25 L4,19.5 V8.5 Z M4,8.5 L14,14 L24,8.5 M14,14 V25"),
+            Deco("floor", "Floor", "M9,8 H19 L25,22 H3 Z M14,8 V22 M7.2,12.2 H20.8 M5.2,17 H22.8"),
+            Deco("wallpaper", "Wallpaper", "M5,4 H23 V24 H5 Z M11,4 V24 M17,4 V24 M8,9 V9.1 M8,17 V17.1 M14,13 V13.1 M14,20 V20.1 M20,9 V9.1 M20,17 V17.1"),
             new Format { Id = Sets.Gacha, Name = "Capsule toys", W = .236, H = .177, PriceFactor = 1, Icon = "M14,3 A7,7 0 1 1 13.99,3 Z M7,10 H21 M8,16 L6,25 H22 L20,16 M12,21 H16" },
             new Format { Id = Sets.Cards, Name = "Card set", W = .063, H = .088, PriceFactor = 1, Icon = "M11,6 L21,4 L25,21 L15,23.5 Z M9,8 L4,10 L8.5,25 L13,23.6 M17,10.5 L18.2,12.8 L20.6,12.8 L19,14.7 L19.8,17 L17.6,16 L15.6,17.6 L15.9,15.2 L14,13.7 L16.4,13 Z" },
         };
 
-        private static Format Deco(string id, string name, string icon) => new Format { Id = id, Name = name, Icon = icon, W = .707, H = 1, Decor = DecorKind.Get(id) };
+        private static Format Deco(string id, string name, string icon) => new Format { Id = id, Name = name, Icon = icon, W = DecorKind.Get(id).Surface != null ? 1 : .707, H = 1, Decor = DecorKind.Get(id) };
+        public bool IsSurface => Decor?.Surface != null;   // a floor or wallpaper
         /// What it is called in the middle of a sentence.
         public string Word => Id == "dvd" ? "DVD" : Id == "game" ? "PC game" : Id == "prop" ? "3D object" : Name.ToLower();
 
@@ -661,11 +664,11 @@ namespace ItemMaker
             if (TitleJa.Length > 0) o["title_ja"] = TitleJa;
             if (Circle.Length > 0) o["circle"] = Circle;
             o["format"] = Format.Id;
-            o["heat"] = Heat;
+            o["heat"] = Format.IsSurface ? 0 : Heat;
             if (Tags.Count > 0) o["tags"] = Tags;
             if (!string.IsNullOrEmpty(Series)) o["series"] = Series;
             if (Height != null && (Format.Decor != null || UsesShape)) o["height"] = Math.Round(Height.Value, 3);
-            if (Look != null && Format.Decor != null) o["look"] = Math.Round(Look.Value, 2);
+            if (Look != null && Format.Decor != null && !Format.IsSurface) o["look"] = Math.Round(Look.Value, 2);
             if (UsesShape && Turn != 0) o["model_turn"] = Turn;
             if (UsesShape && Tilt != 0) o["model_tilt"] = Tilt;
             if (UsesShape && Cover == null) o["cover_auto"] = true;

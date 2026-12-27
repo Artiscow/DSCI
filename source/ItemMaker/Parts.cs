@@ -224,6 +224,7 @@ namespace ItemMaker
         public void Show(Item it)
         {
             Format f = it.Format;
+            tilt.Angle = Down(it);
             if (f.IsSet)
             {
                 model.Content = Series(it, Entry, Side);

@@ -63,7 +63,7 @@ namespace CustomItems
         {
             days.Clear(); Waiting.Clear();
             foreach (Known k in known.Values.Where(k => k.day > 1))
-                foreach (string id in k.what is Item i ? new[] { i.line.id } : k.what is Decoration d ? new[] { d.def.id } : k.what is GachaSeries g ? new[] { g.def.id } : new[] { TcgCatalogue.PackId(((CardSet)k.what).set), TcgCatalogue.BoxId(((CardSet)k.what).set) })
+                foreach (string id in k.what is Item i ? new[] { i.line.id } : k.what is Decoration d ? new[] { d.def.id } : k.what is GachaSeries g ? new[] { g.def.id } : k.what is Surface s ? new[] { s.finish.id } : new[] { TcgCatalogue.PackId(((CardSet)k.what).set), TcgCatalogue.BoxId(((CardSet)k.what).set) })
                     days[id] = k.day;
             Catalogue cat = Game?.state?.catalogue;
             if (cat == null) return;
@@ -112,7 +112,7 @@ namespace CustomItems
         internal static void Seen(string dir) => seen[dir] = Written(dir);
         private static DateTime Written(string dir) { string f = Path.Combine(dir, "item.json"); return File.Exists(f) ? File.GetLastWriteTimeUtc(f) : default; }
 
-        private static string IdOf(object it) => it is Item i ? i.line.id : it is Decoration d ? d.id : it is GachaSeries g ? g.def.id : ((CardSet)it).itemId;
+        private static string IdOf(object it) => it is Item i ? i.line.id : it is Decoration d ? d.id : it is GachaSeries g ? g.def.id : it is Surface s ? s.finish.id : ((CardSet)it).itemId;
 
         /// Looks for folders that were added, saved or taken away since, with the desktop program for example.
         public static int Sync()
@@ -149,6 +149,7 @@ namespace CustomItems
                 if (now is Item i) Put(i, had?.what as Item);
                 else if (now is Decoration d) Put(d, had?.what as Decoration);
                 else if (now is GachaSeries g) Put(g, had?.what as GachaSeries);
+                else if (now is Surface s) Put(s, had?.what as Surface);
                 else Put((CardSet)now, had?.what as CardSet);
                 known[id] = new Known { dir = dir, what = now, day = DayIn(dir) };
                 Refresh();
@@ -262,6 +263,16 @@ namespace CustomItems
             if (it.standee != null) StandeeCatalog.Override(StandeeCatalog.All.Where(s => s.id != it.standee.id).ToList());
         }
 
+        // ---- floors and wallpapers
+
+        private static void Put(Surface now, Surface had)
+        {
+            Surface old = had ?? Surface.all.FirstOrDefault(s => s.finish.id == now.finish.id);
+            now.Keep();
+            Surface.Wear();
+            old?.Destroy();
+        }
+
         // ---- capsule toys
 
         private static void Put(GachaSeries now, GachaSeries had)
@@ -334,6 +345,11 @@ namespace CustomItems
             {
                 gone.Add(g.def.id);
                 later.Add(() => { if (!(known.TryGetValue(g.def.id, out Known k) && k.what is GachaSeries)) Leave(g); });
+            }
+            else if (it is Surface u)
+            {
+                u.withdrawn = true;
+                later.Add(() => { if (u.withdrawn) Surface.all.Remove(u); });
             }
             else if (it is CardSet c)
             {

@@ -8,6 +8,7 @@ namespace CustomItems.Shared
     public class DecorKind
     {
         public string Id, Mount;
+        public string Surface;       // "floor" or "walls": covers a room, with one picture beside the other
         public double Height, MaxHeight, Appeal;
         public int Price;
         public static readonly DecorKind[] All =
@@ -18,6 +19,8 @@ namespace CustomItems.Shared
             new DecorKind { Id = "cutout", Mount = "floor", Height = 1.7, MaxHeight = 2.2, Price = 12000, Appeal = 2.5 },
             new DecorKind { Id = "floor_sticker", Mount = "flat", Height = .6, MaxHeight = 3, Price = 600, Appeal = .3 },
             new DecorKind { Id = "prop", Mount = "floor", Height = .8, MaxHeight = 2.3, Price = 9000, Appeal = 2 },
+            new DecorKind { Id = "floor", Mount = "room", Surface = "floor", Height = 1, MaxHeight = 4, Price = 20000 },
+            new DecorKind { Id = "wallpaper", Mount = "room", Surface = "walls", Height = 1, MaxHeight = 4, Price = 15000 },
         };
         public static DecorKind Get(string id) => All.FirstOrDefault(k => k.Id == (id ?? "").Trim().ToLowerInvariant());
         public const double MaxWidth = 3, Wire = .12;
@@ -28,7 +31,8 @@ namespace CustomItems.Shared
         {
             h = Math.Min(MaxHeight, Math.Max(.05, height > 0 ? height : Height));
             w = h * aspect;
-            if (w > MaxWidth) { w = MaxWidth; h = w / aspect; }
+            double max = Surface != null ? 12 : MaxWidth;
+            if (w > max) { w = max; h = w / aspect; }
         }
     }
 

@@ -18,6 +18,7 @@ namespace ItemMaker
         {
             width = 1.4;
             if (it.UsesShape) return it.Shape != null ? Shape(it, out width) : null;
+            if (it.Format.IsSurface) return Room(it);
             return it.Format.Decor != null ? Decoration(it) : Product(it);
         }
 
@@ -62,6 +63,44 @@ namespace ItemMaker
             b.StreamSource = new System.IO.MemoryStream(file);
             b.EndInit(); b.Freeze();
             return b;
+        }
+
+        /// How far the camera looks down on it.
+        internal static double Down(Item it) => it.Format.Decor?.Surface == "floor" ? 34 : it.Format.IsSurface ? 20 : 9;
+
+        /// A piece of a room, 3 x 3 metres and 2.8 high, open towards whoever looks.
+        private static Model3DGroup Room(Item it)
+        {
+            const double k = .43, half = 1.5, high = 2.8;
+            bool floor = it.Format.Decor.Surface == "floor";
+            double[] s = it.Size() ?? new[] { 1.0, 1.0, 0 };
+            Color white = Color.FromRgb(255, 252, 253);
+            Brush pic = new SolidColorBrush(white), plain = new SolidColorBrush(floor ? Color.FromRgb(240, 232, 230) : Color.FromRgb(214, 200, 190));
+            if (it.Cover != null)
+            {
+                pic = new ImageBrush(Ui.OnPaper(it.Cover.Image, white)) { Stretch = Stretch.Fill, TileMode = TileMode.Tile, ViewportUnits = BrushMappingMode.Absolute, Viewport = new Rect(0, 0, 1, 1) };
+                RenderOptions.SetBitmapScalingMode(pic, BitmapScalingMode.HighQuality);
+            }
+            var g = new Model3DGroup();
+            void Side(Brush b, Point3D low, Vector3D along, Vector3D up, double w, double h)
+            {
+                var m = new MeshGeometry3D();
+                foreach (var c in new[] { new Point(0, 0), new Point(1, 0), new Point(1, 1), new Point(0, 1) })
+                {
+                    m.Positions.Add(new Point3D((low.X + along.X * w * c.X + up.X * h * c.Y) * k, (low.Y + along.Y * w * c.X + up.Y * h * c.Y - high / 2) * k, (low.Z + along.Z * w * c.X + up.Z * h * c.Y) * k));
+                    m.TextureCoordinates.Add(new Point(w * c.X / s[0], 1 - h * c.Y / s[1]));
+                }
+                foreach (int i in new[] { 0, 1, 2, 0, 2, 3 }) m.TriangleIndices.Add(i);
+                g.Children.Add(new GeometryModel3D(m, new DiffuseMaterial(b)));
+            }
+            // Seen from inside only, so the walls in front are open.
+            Side(floor ? pic : plain, new Point3D(-half, 0, half), new Vector3D(1, 0, 0), new Vector3D(0, 0, -1), half * 2, half * 2);
+            Brush wall = floor ? plain : pic; var y = new Vector3D(0, 1, 0);
+            Side(wall, new Point3D(-half, 0, -half), new Vector3D(1, 0, 0), y, half * 2, high);
+            Side(wall, new Point3D(half, 0, half), new Vector3D(-1, 0, 0), y, half * 2, high);
+            Side(wall, new Point3D(-half, 0, half), new Vector3D(0, 0, -1), y, half * 2, high);
+            Side(wall, new Point3D(half, 0, -half), new Vector3D(0, 0, 1), y, half * 2, high);
+            return g;
         }
 
         /// Posters, cutouts and stickers, drawn like the mod builds them.
