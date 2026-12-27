@@ -281,7 +281,7 @@
 
       <TextBlock Text="Available from day" Style="{StaticResource Label}" Margin="0,18,0,6"/>
       <TextBox x:Name="DayBox" AutomationProperties.Name="Available from day" MaxLength="4" Width="200" HorizontalAlignment="Left" Tag="First day"/>
-      <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="Leave it empty to sell it from the first day. Until its day, the Custom Store shows it as locked."/>
+      <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="Leave it empty to sell it from the first day. Until its day, the store shows it as locked."/>
 
       <StackPanel x:Name="LookBox" Margin="0,18,0,0"><StackPanel x:Name="LookRow"/><TextBlock Style="{StaticResource Hint}" Text="Better looks raise your shop's rating. The game's own decorations add 0.3 to 3."/></StackPanel>
 

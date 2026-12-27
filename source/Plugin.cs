@@ -42,7 +42,7 @@ namespace CustomItems
             Extra("Capsule toys", GachaSeries.Patch);
             Extra("Card sets", CardSet.Patch);
             Extra("Changes while a game is running", Live.Patch);
-            Extra("The Custom Store", Store.Patch);
+            Extra("The Custom tab in the store", Store.Patch);
             Extra("The Item Maker on the shop PC", Maker.MakerApp.Patch);
         }
 

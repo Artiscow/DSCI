@@ -17,15 +17,15 @@ using UnityEngine.UIElements;
 
 namespace CustomItems
 {
-    /// A shop of its own on the PC for everything custom, with its own address. It uses the game's three order pages (goods,
-    /// furniture, capsules), which then show custom items only; opened as the game's own apps they show none.
+    /// Everything custom is sold in the game's own store, under a tab of its own next to the game's suppliers. That tab has three
+    /// pages, and each is one of the game's order pages (goods, furniture, capsules), which then show custom items only.
     internal static class Store
     {
-        public const string App = "customstore", Goods = "custom_goods", Decor = "custom_decor", Toys = "custom_toys", Site = "custom-goods-market.jp";
-        public const string NameEn = "Custom Goods Market", NameJa = "カスタムグッズ市場";
+        public const string App = "order", Goods = "custom_goods", Decor = "custom_decor", Toys = "custom_toys", Site = "custom-goods-market.jp";
+        public const string NameEn = "Custom Goods Market";
         private const UiScreen Furniture = (UiScreen)201, Capsules = (UiScreen)211;
 
-        /// The pages are open as the Custom Store.
+        /// The Custom tab is open.
         public static bool On { get; private set; }
 
         private static readonly (string id, string en, string ja)[] tabs = { (Goods, "Goods and cards", "グッズ・カード"), (Decor, "Decorations", "装飾"), (Toys, "Capsule toys", "カプセルトイ") };
@@ -45,6 +45,8 @@ namespace CustomItems
             After(typeof(Distributors), nameof(Distributors.Name), nameof(AfterName));
             h.Patch(AccessTools.PropertyGetter(typeof(GameUiModels.OrderModel), "Distributors"), null, Me(nameof(AfterDistributors)));
             Before(typeof(OrderScreen), nameof(OrderScreen.SelectDistributor), nameof(BeforeSelect));
+            h.Patch(AccessTools.Method(typeof(OrderScreen), "RebuildAll"), Me(nameof(BeforeGoods)), Me(nameof(AfterGoods)));
+            fit = AccessTools.Method(typeof(OrderScreen), "FitTabs"); orderTabs = AccessTools.FieldRefAccess<OrderScreen, VisualElement>("tabs");
             After(typeof(OrderScreen), nameof(OrderScreen.ShowUpgrades), nameof(AfterShow));
             After(typeof(OrderScreen), "Url", nameof(AfterUrl));
             Before(typeof(DepthPcScreen), "Refresh", nameof(BeforeFurniture));
@@ -72,27 +74,14 @@ namespace CustomItems
             h.Patch(typeof(FurnitureShop).GetMethods().Where(m => m.Name == "BuyNow").OrderByDescending(m => m.GetParameters().Length).First(), Me(nameof(BeforeBuy)));
             Before(typeof(GachaSystem), "Order", nameof(BeforeCarton));
 
-            PcApps.AddExtra(new PcApps.App
-            {
-                Id = App, Icon = "app-order", En = "Custom Store", Ja = "カスタムストア", ShortEn = "Custom", ShortJa = "カスタム",
-                DescEn = "Buy the items you and others have made.", DescJa = "自作のアイテムを仕入れる。"
-            }, null, Open);
         }
 
         private static void Closed() => On = false;
 
-        public static bool Open()
-        {
-            if (UiHub.Nav == null || UiHub.Order == null) return false;
-            Live.Sync();
-            Show(Goods);
-            return true;
-        }
-
         /// From the editor to the page an item is on.
         public static void Leave(HsScreen from, IUiNavigator nav, string tab) { HsSfx.Tab(); Show(tab); if (On) nav.Close(from.Id); }
 
-        /// Turns to one of the store's three pages.
+        /// Turns to one of the tab's three pages.
         public static void Show(string tab)
         {
             IUiNavigator nav = UiHub.Nav;
@@ -103,7 +92,19 @@ namespace CustomItems
             foreach (UiScreen s in new[] { UiScreen.OrderPc, Furniture, Capsules }) if (s != to && nav.IsOpen(s)) nav.Close(s);
             if (tab == Decor) { DepthHub.PcTab = "furniture"; DepthHub.PcSection = Decor; }
             nav.Open(to);
-            if (tab == Goods) ((nav as HsUIRoot)?.GetScreen(to) as OrderScreen)?.ShowUpgrades(false);
+            if (tab == Goods) Supplier(Goods);
+        }
+
+        /// Turns to one of the suppliers in the game's store; Goods is the Custom tab.
+        private static void Supplier(string id)
+        {
+            IUiNavigator nav = UiHub.Nav;
+            foreach (UiScreen s in new[] { Furniture, Capsules }) if (nav.IsOpen(s)) nav.Close(s);
+            PcApps.Opened(App);
+            if (!nav.IsOpen(UiScreen.OrderPc)) nav.Open(UiScreen.OrderPc);
+            if (!((nav as HsUIRoot)?.GetScreen(UiScreen.OrderPc) is OrderScreen page)) return;
+            page.ShowUpgrades(false);
+            page.SelectDistributor(id);
         }
 
         // ---- not out yet: shown with the day it comes, and not for sale
@@ -169,24 +170,17 @@ namespace CustomItems
 
         private static void AfterDistributors(ref IReadOnlyList<Distributor> __result)
         {
-            if (On) __result = tabs.Select(t => new Distributor { Id = t.id, Name = LocText.Of(t.en, t.ja), Blurb = LocText.Empty, Unlocked = true, LockedReason = LocText.Empty }).ToList();
+            __result = __result.Append(new Distributor { Id = Goods, Name = LocText.Of("Custom", "カスタム"), Blurb = LocText.Empty, Unlocked = true, LockedReason = LocText.Empty }).ToList();
         }
 
-        private static bool BeforeSelect(string id)
-        {
-            if (!On || id != Decor && id != Toys) return true;
-            Show(id);
-            return false;
-        }
+        // What Custom Item Maker saved while the game runs is loaded when the tab is opened.
+        private static void BeforeSelect(string id) { if (id == Goods) Live.Sync(); }
 
         private static AccessTools.FieldRef<OrderScreen, string> dist;
-        private static void AfterShow(OrderScreen __instance, bool on)
-        {
-            if (on || dist(__instance) == null) return;
-            bool here = dist(__instance) == Goods;
-            if (On && !here) __instance.SelectDistributor(Goods);
-            else if (!On && here && UiHub.Order != null) __instance.SelectDistributor(UiHub.Order.Distributors[0].Id);
-        }
+        private static void AfterShow(OrderScreen __instance, bool on) { if (!on && dist(__instance) == Goods) Live.Sync(); }
+
+        private static void BeforeGoods(OrderScreen __instance) => On = dist(__instance) == Goods;
+        private static void AfterGoods(OrderScreen __instance) => Pages(__instance.Root, "pc-addressbar", On ? Goods : null);
 
         private static void AfterUrl(ref string __result)
         {
@@ -201,7 +195,7 @@ namespace CustomItems
         private static bool BeforeFurniture(DepthPcScreen __instance)
         {
             ref string s = ref section(__instance);
-            if (!On) { if (s == Decor || s == Goods || s == Toys) s = "decor"; return true; }
+            if (!On) { Undress(__instance.Root); if (s == Decor || s == Goods || s == Toys) s = "decor"; return true; }
             if (s == Goods || s == Toys)
             {
                 string to = s;
@@ -216,26 +210,134 @@ namespace CustomItems
         private static void AfterFurniture(DepthPcScreen __instance)
         {
             if (!On) return;
-            Tabs(__instance.Root.Q(null, "dp-chips"), Decor);
+            VisualElement sections = __instance.Root.Q("body")?.Q(null, "dp-chips");
+            if (sections != null) sections.style.display = DisplayStyle.None;
+            Dress(__instance.Root);
+            Tabs(__instance.Root.Q("tabs"));
+            Pages(__instance.Root, "pc-browserbar", Decor);
             if (__instance.Root.Q(null, "dp-grid")?.childCount == 0) Empty(__instance);
         }
 
-        /// The store's own pages in place of a page's usual tabs.
-        private static void Tabs(VisualElement bar, string current)
+        private static readonly Dictionary<string, StyleSheet> sheets = new Dictionary<string, StyleSheet>();
+        private static StyleSheet Sheet(string name) => sheets.TryGetValue(name, out StyleSheet s) && s != null ? s : sheets[name] = Resources.Load<StyleSheet>("HsUI/Styles/" + name);
+        private static void Wear(VisualElement e, params string[] names) { foreach (string n in names) { StyleSheet s = Sheet(n); if (s != null && !e.styleSheets.Contains(s)) e.styleSheets.Add(s); } }
+
+        /// The row with the tab's three pages, under the address on each of them. Null takes it away.
+        private static void Pages(VisualElement root, string under, string current)
         {
-            if (bar == null) return;
-            bar.Clear();
+            VisualElement row = root.Q("custom-pages"), address = root.Q(null, under);
+            if (current == null || address?.parent == null) { row?.RemoveFromHierarchy(); return; }
+            string made = LocText.Pick("en", "ja");
+            if (row != null && row.userData as string == made && row.parent == address.parent) return;    // a click on it is not lost when the page is drawn again
+            row?.RemoveFromHierarchy();
+            row = UiKit.Div("row", "dp-chips"); row.name = "custom-pages"; row.userData = made; Wear(row, "DepthPc");
+            row.style.flexShrink = 0; row.style.marginTop = 8; row.style.marginBottom = 0; row.style.marginLeft = row.style.marginRight = 13;
             foreach (var t in tabs)
             {
                 VisualElement tab = UiKit.Div("dp-tab");
                 tab.Add(UiKit.L(LocText.Pick(t.en, t.ja), "dp-tab__name", "f-bold"));
                 tab.EnableInClassList("dp-tab--on", t.id == current);
                 if (t.id != current) tab.RegisterCallback<ClickEvent>(_ => { HsSfx.Tab(); Show(t.id); });
+                row.Add(tab);
+            }
+            address.parent.Insert(address.parent.IndexOf(address) + 1, row);
+        }
+
+        private static System.Reflection.MethodInfo fit;
+        private static AccessTools.FieldRef<OrderScreen, VisualElement> orderTabs;
+
+        /// The suppliers' tabs of the game's store, on a page that has other tabs of its own.
+        private static void Tabs(VisualElement bar)
+        {
+            if (bar == null || UiHub.Order == null) return;
+            IReadOnlyList<Distributor> all = UiHub.Order.Distributors;
+            string made = string.Join("|", all.Select(d => d.Id + d.Unlocked)) + LocText.Pick("en", "ja");
+            if (bar.childCount == all.Count && bar[0].userData as string == made) return;
+            bar.Clear(); Wear(bar, "Order", "OrderSort");
+            bar.UnregisterCallback<GeometryChangedEvent>(FitTabs); bar.RegisterCallback<GeometryChangedEvent>(FitTabs);
+            foreach (Distributor d in all)
+            {
+                VisualElement tab = UiKit.Div("pc-tab"); tab.userData = made;
+                tab.Add(UiKit.L(Loc.Resolve(d.Name), "pc-tab__name", "f-bold"));
+                if (!d.Unlocked) { tab.AddToClassList("pc-tab--locked"); var icon = new HsIcon("lock"); icon.AddToClassList("pc-tab__lock"); tab.Add(icon); }
+                tab.EnableInClassList("pc-tab--on", d.Id == Goods);
+                string id = d.Id;
+                if (id != Goods) tab.RegisterCallback<ClickEvent>(_ => { HsSfx.Tab(); Supplier(id); });
+                tab.RegisterCallback<GeometryChangedEvent>(FitTabs);
                 bar.Add(tab);
             }
         }
 
-        /// A page of the store without anything on it says where things come from.
+        /// The game makes the letters smaller when the tabs do not fit. The same is done here, with the same code, so they match.
+        private static void FitTabs(GeometryChangedEvent e)
+        {
+            var at = e.currentTarget as VisualElement; VisualElement bar = at != null && at.ClassListContains("pc-tab") ? at.parent : at;
+            if (bar == null || !On || !((UiHub.Nav as HsUIRoot)?.GetScreen(UiScreen.OrderPc) is OrderScreen page)) return;
+            ref VisualElement its = ref orderTabs(page); VisualElement was = its;
+            try { its = bar; fit.Invoke(page, null); } finally { its = was; }
+        }
+
+        // ---- one look for all three pages: the goods page is drawn smaller than the other two and has a title bar of its own size
+
+        private static readonly HashSet<VisualElement> dressed = new HashSet<VisualElement>();
+
+        /// Gives a page the size and the title bar of the goods page.
+        private static void Dress(VisualElement root)
+        {
+            if (dressed.Add(root)) root.RegisterCallback<GeometryChangedEvent>(Refit);
+            Fit(root, 1200); Bar(root, true);
+        }
+        /// And back, when it is opened as the game's own page.
+        private static void Undress(VisualElement root)
+        {
+            if (!dressed.Remove(root)) return;
+            root.UnregisterCallback<GeometryChangedEvent>(Refit);
+            Fit(root, HsUiScale.ScreenMin.y); Bar(root, false); Pages(root, "", null);
+            VisualElement bar = root.Q("tabs"); if (bar == null) return;
+            bar.Clear(); bar.UnregisterCallback<GeometryChangedEvent>(FitTabs);
+            foreach (string n in new[] { "Order", "OrderSort" }) bar.styleSheets.Remove(Sheet(n));
+        }
+        private static void Refit(GeometryChangedEvent e) { if (On && e.currentTarget is VisualElement root) Fit(root, 1200); }
+
+        /// What HsUiScale.FitScreen does, for another height.
+        private static void Fit(VisualElement root, float height)
+        {
+            if (root.parent == null) return;
+            float w = root.parent.layout.width, h = root.parent.layout.height;
+            if (float.IsNaN(w) || float.IsNaN(h) || w < 1 || h < 1) return;
+            float k = Mathf.Min(1, Mathf.Min(w / (HsUiScale.ScreenMin.x / HsUiScale.MinDivisor), h / (height / HsUiScale.MinDivisor)));
+            IStyle s = root.style;
+            if (k > .999f)
+            {
+                if (s.scale.keyword == StyleKeyword.Null) return;
+                s.width = s.height = s.right = s.bottom = StyleKeyword.Null; s.scale = StyleKeyword.Null; s.transformOrigin = StyleKeyword.Null;
+                return;
+            }
+            float rw = Mathf.Round(w / k), rh = Mathf.Round(h / k);
+            if (s.scale.keyword == StyleKeyword.Undefined && Mathf.Approximately(s.width.value.value, rw) && Mathf.Approximately(s.height.value.value, rh)) return;
+            s.right = s.bottom = StyleKeyword.Auto; s.width = rw; s.height = rh;
+            s.transformOrigin = new TransformOrigin(0, 0); s.scale = new Scale(new Vector3(w / rw, h / rh, 1));
+        }
+
+        private static void Bar(VisualElement root, bool on)
+        {
+            StyleLength N(float v) => on ? new StyleLength(v) : new StyleLength(StyleKeyword.Null);
+            void At(string cls, Action<IStyle> set) { VisualElement e = root.Q(null, cls); if (e != null) set(e.style); }
+            At("dp-titlebar", s => { s.height = N(50); s.paddingLeft = N(18); s.paddingRight = N(8); });
+            At("dp-title", s => { s.fontSize = N(25); s.marginRight = N(18); });
+            At("dp-caption", s => s.fontSize = N(20));
+            At("dp-money", s => { s.fontSize = N(32); s.marginRight = N(18); });
+            At("dp-tabs", s => { s.height = N(57); s.paddingTop = N(8); });
+            At("pc-browserbar", s => s.height = N(34));
+            At("pc-browserbar__field", s => s.height = N(34));
+            At("pc-browserbar__proto", s => s.fontSize = N(19));
+            At("pc-browserbar__url", s => s.fontSize = N(19));
+            bool twice = on && PcApps.TaskbarShowsCash(UiHub.Nav);    // the capsule page shows it even when the taskbar does
+            foreach (string name in new[] { "money", "cash-caption" }) { VisualElement e = root.Q(name); if (e != null) e.style.display = twice ? DisplayStyle.None : new StyleEnum<DisplayStyle>(StyleKeyword.Null); }
+            foreach (string cls in new[] { "dp-subtitle", "dp-levelbadge" }) At(cls, s => s.display = on ? DisplayStyle.None : new StyleEnum<DisplayStyle>(StyleKeyword.Null));
+        }
+
+        /// A page of the tab without anything on it says where things come from.
         private static void Empty(HsScreen page)
         {
             VisualElement to = page.Root.Q("body")?.Q<ScrollView>()?.contentContainer;
@@ -256,7 +358,7 @@ namespace CustomItems
         private static void AfterSeries(ref IReadOnlyList<GachaSeriesRow> __result) => __result = __result.Where(r => Mine(r.Id) == On && !Live.Gone(r.Id))
             .Select(r => { int day = Live.Early(r.Id); if (day > 0) { r.Locked = true; r.LockedReason = Live.Reason(day); } return r; }).OrderBy(r => r.Locked).ToList();
 
-        private static void BeforeCapsules(GachaPcScreen __instance) { if (On) __instance.Tab = "series"; }
+        private static void BeforeCapsules(GachaPcScreen __instance) { if (On) __instance.Tab = "series"; else Undress(__instance.Root); }
 
         private static void AfterCapsules(GachaPcScreen __instance)
         {
@@ -264,7 +366,9 @@ namespace CustomItems
             Label seller = __instance.Root.Q<Label>("subtitle");
             if (seller != null) seller.text = "";
             if (!((IGachaPcModel)AccessTools.Property(typeof(GachaPcScreen), "M").GetValue(__instance)).Series.Any()) Empty(__instance);
-            Tabs(__instance.Root.Q("tabs"), Toys);
+            Dress(__instance.Root);
+            Tabs(__instance.Root.Q("tabs"));
+            Pages(__instance.Root, "pc-browserbar", Toys);
         }
 
         // ---- the window around them
@@ -275,6 +379,6 @@ namespace CustomItems
             if (On && id == "gacha") __result = Site + "/catalog/capsule-toys";
         }
 
-        private static void BeforeBar(ref string id) { if (On && (id == "order" || id == "furniture" || id == "gacha")) id = App; }
+        private static void BeforeBar(ref string id) { if (On && (id == "furniture" || id == "gacha")) id = App; }
     }
 }

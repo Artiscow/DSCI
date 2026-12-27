@@ -3,7 +3,7 @@
 Every folder in `Items` becomes a product you can order, shelve and sell, a decoration for your shop, a series of capsule toys,
 or a set for the game's YOIBANA card game with its own booster packs and boxes.
 
-The mod adds two apps to the shop PC: **Item Maker**, where you make items while you play, and **Custom Store**, where you buy them.
+The mod adds an app to the shop PC, **Item Maker**, where you make items while you play. You buy them in **Order stock**, under the **Custom** tab.
 
 ## Install
 
@@ -13,19 +13,19 @@ The mod adds two apps to the shop PC: **Item Maker**, where you make items while
 
 ## Make an item in the game
 
-Open **Item Maker** on the shop PC. Choose a type, add a picture or 3D model and a title, and press Save. The item is in the Custom Store at once, without a restart.
+Open **Item Maker** on the shop PC. Choose a type, add a picture or 3D model and a title, and press Save. The item is in the store at once, under **Custom**, without a restart.
 For a **keychain**, all it needs is a PNG with a transparent background: it cuts the 3D charm out of it.
 For **capsule toys** and **card sets**, add all the pictures in one go. The machine card, the card frames, the pack and the box are drawn for you.
 
 - It opens and changes the items you already have, too. You can switch them off and on, duplicate and delete them.
 - Changes show on what you buy from then on. Copies already in your shop may keep their old look until you load the save again.
-- **Available from day** makes an item wait: until that day of your save, the Custom Store shows it as locked with the day it comes, and customers do not ask for it. Left empty, it is sold from the first day. It works for every type of item.
+- **Available from day** makes an item wait: until that day of your save, the store shows it as locked with the day it comes, and customers do not ask for it. Left empty, it is sold from the first day. It works for every type of item.
 - On the shelf, an item's price tag starts at its list price and follows when you change the list price. A price you set yourself with the price gun stays until then. The labels on storage racks show the new name and picture as soon as you save.
 - If you leave the app without saving, your changes wait there until you quit the game.
 - Ctrl+S saves, Ctrl+N starts a new item.
 
 `Custom Item Maker.exe` in the game folder is the same editor as a Windows program. Use whichever you like, both work on the same `Items` folder.
-There you can also drop files onto the window. What you save there while the game runs is loaded when you next open the Custom Store.
+There you can also drop files onto the window. What you save there while the game runs is loaded when you next press the **Custom** tab.
 
 A few rare things are only possible by hand, and the editors leave them as they are:
 `pages_en`, `skin.png` and `print_run`, and the exact odds and card values of a series.
@@ -101,17 +101,17 @@ When the game or `Custom Item Maker.exe` starts, it asks GitHub for the number o
 Press it to download the new version from this mod's GitHub page and put it in place. It is used the next time you start the game. Your items, your own fonts and your settings stay as they are.
 Nothing is downloaded or changed by itself. To switch this off, untick "Tell me about new versions" in either editor. Then it does not contact GitHub at all.
 
-## The Custom Store
+## The Custom tab
 
-Everything custom is sold at `custom-goods-market.jp`, the **Custom Store** app on the shop PC, on three pages: goods and cards, decorations, and capsule toys.
-The game's own shops only sell the game's own things. Nothing in the Custom Store needs a shop level. Items with an "Available from day" are locked until that day.
+Everything custom is sold in **Order stock** on the shop PC, under the **Custom** tab next to the suppliers. It has three pages: goods and cards, decorations, and capsule toys.
+The game's own tabs and apps only sell the game's own things. Nothing under Custom needs a shop level. Items with an "Available from day" are locked until that day.
 
 ## Add an item by hand
 
 1. Copy `Items/example-starlight-courier` and rename the copy. If its `item.json` has an `id`, change that too.
 2. Replace `cover.png` with your picture (PNG or JPG).
 3. Edit `item.json`.
-4. Open the Custom Store on the shop PC, or restart the game. The item is there, in new and existing saves.
+4. Open **Order stock** on the shop PC and press **Custom**, or restart the game. The item is there, in new and existing saves.
 
 ```json
 {
@@ -129,7 +129,7 @@ The game's own shops only sell the game's own things. Nothing in the Custom Stor
 **Export**, in both editors, packs one or more items into a zip file that you can upload or send. Tick what should go in and choose where to save it.
 Your editable text and uncropped pictures stay out unless you tick the box for them. Only share pictures and models you are allowed to share.
 
-**Import** adds items from a zip file or from a folder. A folder is searched with everything in it. You see what was found and choose what to add. The new items are in the Custom Store at once.
+**Import** adds items from a zip file or from a folder. A folder is searched with everything in it. You see what was found and choose what to add. The new items are under **Custom** at once.
 
 - Several items stay together in a folder with the name of the pack.
 - If you already have an item with the same ID, you choose: leave yours, replace it (the old one goes to the Recycle Bin), or keep both.
@@ -214,7 +214,7 @@ A `keychain` is an acrylic charm made from `cover.png`, in the same kind of pack
 
 ## Capsule toys
 
-A `gacha` item is a series of prizes for the capsule machines. Order it in the Custom Store under **Capsule toys**, open the carton and load a machine.
+A `gacha` item is a series of prizes for the capsule machines. Order it under **Custom**, **Capsule toys**, open the carton and load a machine.
 
 ```json
 {
@@ -248,7 +248,7 @@ A `gacha` item is a series of prizes for the capsule machines. Order it in the C
 
 ## Card sets
 
-A `card_set` item is a set for YOIBANA, the card game. Its booster packs and boxes are in the Custom Store from the first day, or from the day you choose.
+A `card_set` item is a set for YOIBANA, the card game. Its booster packs and boxes are under **Custom** from the first day, or from the day you choose.
 You can sell them or open them. The cards go in the binder, sell as singles and work in decks and duels.
 
 ```json
@@ -284,7 +284,7 @@ You can sell them or open them. The cards go in the binder, sell as singles and 
 
 ## Decorations
 
-These are sold in the Custom Store under **Decorations**. `retail` is their price.
+These are sold under **Custom**, **Decorations**. `retail` is their price.
 
 | `format` | What it is | Usual height | Price |
 |---|---|---|---|

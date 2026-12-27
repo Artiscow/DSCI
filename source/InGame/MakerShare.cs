@@ -112,7 +112,7 @@ namespace CustomItems.Maker
                 {
                     List<string> now = found.Add(known, out List<string> wrong); Empty(); found.Dispose(); found = null; same.Show(false);
                     screen.Taken(now); Count();
-                    Say((now.Count == 1 ? "1 item was added. It is" : now.Count + " items were added. They are") + " in the Custom Store now." + (wrong.Count > 0 ? " Not added: " + string.Join(" ", wrong) : ""), wrong.Count == 0);
+                    Say((now.Count == 1 ? "1 item was added. It is" : now.Count + " items were added. They are") + " in the store now, under Custom." + (wrong.Count > 0 ? " Not added: " + string.Join(" ", wrong) : ""), wrong.Count == 0);
                 });
             }
             protected override void Gone() => found?.Dispose();

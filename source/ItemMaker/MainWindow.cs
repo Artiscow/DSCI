@@ -245,14 +245,14 @@ namespace ItemMaker
                 var w = new ImportWindow(this, res); w.ShowDialog();
                 if (w.Added.Count == 0) return;
                 RefreshList(); Open(w.Added.Count == 1 ? ItemMaker.Item.Load(w.Added[0], true) : Item.Dir != null && Directory.Exists(Item.Dir) ? ItemMaker.Item.Load(Item.Dir, true) : new Item());
-                Say((w.Added.Count == 1 ? "1 item was added." : w.Added.Count + " items were added.") + " Open the Custom Store on the shop PC to see " + (w.Added.Count == 1 ? "it." : "them."), true);
+                Say((w.Added.Count == 1 ? "1 item was added." : w.Added.Count + " items were added.") + " Open Order stock on the shop PC and press Custom to see " + (w.Added.Count == 1 ? "it." : "them."), true);
             };
             Get<Button>("OpenFolder").Click += (s, e) => Process.Start("explorer.exe", "\"" + ItemsDir + "\"");
             Get<Button>("Toggle").Click += (s, e) => Try("The item could not be switched. ", () =>
             {
                 Item.Switch(!Item.On);
                 Fill(); RefreshList();
-                Say(Item.On ? "Switched on. Open the Custom Store on the shop PC to see it." : "Switched off. It stays here, but the game will not load it.", true);
+                Say(Item.On ? "Switched on. Open Order stock on the shop PC and press Custom to see it." : "Switched off. It stays here, but the game will not load it.", true);
             });
             Get<Button>("Copy").Click += (s, e) => Duplicate();
             Get<Button>("Delete").Click += (s, e) => DeleteItem();
@@ -639,7 +639,7 @@ namespace ItemMaker
             Format f = Item.Format;
             if (f.Decor != null)
             {
-                Txt("PriceHint").Text = "What one costs in the Custom Store. You get half of it back if you sell it.";
+                Txt("PriceHint").Text = "What one costs in the store. You get half of it back if you sell it.";
                 Txt("PriceHint").Foreground = Ui.Soft;
             }
             if (f.Id == Sets.Gacha) Txt("PriceHint").Text = "What one turn of the machine costs. You pay half of that for each capsule, " + (Sets.Big(Item.Kind) ? 30 : 50) + " in a carton.";
@@ -690,7 +690,7 @@ namespace ItemMaker
                 Item.Save(ItemsDir);
                 Dirty = false;
                 Fill(); RefreshList();
-                Say(Item.On ? "Saved. Open the Custom Store on the shop PC to see it." : "Saved. It is switched off, so the game will not load it yet.", true);
+                Say(Item.On ? "Saved. Open Order stock on the shop PC and press Custom to see it." : "Saved. It is switched off, so the game will not load it yet.", true);
             });
         }
 
@@ -716,7 +716,7 @@ namespace ItemMaker
                     Item.Save(ItemsDir);
                     Dirty = false;
                     Fill(); RefreshList();
-                    Say(Item.On ? "Saved. Open the Custom Store on the shop PC to see it." : "Saved. It is switched off, so the game will not load it yet.", true);
+                    Say(Item.On ? "Saved. Open Order stock on the shop PC and press Custom to see it." : "Saved. It is switched off, so the game will not load it yet.", true);
                 });
             }
             finally { Mouse.OverrideCursor = null; }

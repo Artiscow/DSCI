@@ -58,7 +58,7 @@ namespace CustomItems
             Refresh();
         }
 
-        /// What is not out yet is not in the game's list of goods, so no customer asks for it. The Custom Store adds it as locked.
+        /// What is not out yet is not in the game's list of goods, so no customer asks for it. The Custom tab adds it as locked.
         private static void Days()
         {
             days.Clear(); Waiting.Clear();

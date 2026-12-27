@@ -52,7 +52,7 @@ namespace CustomItems.Maker
         private static readonly Dictionary<string, Texture2D> icons = new Dictionary<string, Texture2D>();
         private static bool BeforeIcon(string id, ref Texture2D __result)
         {
-            if (id != App && id != Store.App) return true;
+            if (id != App) return true;
             if (!icons.TryGetValue(id, out Texture2D t) || t == null)
                 using (Stream s = typeof(MakerApp).Assembly.GetManifestResourceStream("icon_" + id))
                 {

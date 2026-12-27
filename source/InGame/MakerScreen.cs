@@ -197,7 +197,7 @@ namespace CustomItems.Maker
             ScrollView s = Scroll(); s.contentContainer.Pad(8, 20);
             s.Add(sumTitle = Text("", 21, true)); s.Add(sumCircle = Text("", 15, true, BerryDark, false).Gap(2)); s.Add(facts = Col().Gap(14));
             VisualElement foot = Col().Pad(12, 20); foot.style.flexShrink = 0; foot.style.paddingBottom = 18;
-            foot.Put(status = Text("", 15, true).Gap(0, 0, 8), visit = Link("See it in the Custom Store", Visit).Gap(0, 0, 8, -8), save = Primary("Save item", Save));
+            foot.Put(status = Text("", 15, true).Gap(0, 0, 8), visit = Link("See it in the store", Visit).Gap(0, 0, 8, -8), save = Primary("Save item", Save));
             visit.style.alignSelf = Align.FlexStart;
             return col.Put(stage, sides, s, foot);
         }
@@ -257,7 +257,7 @@ namespace CustomItems.Maker
             look.Set(Item.Look); turn.Set(Item.Turn == 0 ? (double?)null : Item.Turn);
             title.Value = Item.Title; itemId.Value = Item.Id; IdHint(); Fail(idError, null); titleJa.Value = Item.TitleJa; circle.Value = Item.Circle; code.Value = Item.Code; tag.Value = "";
             retail.Value = Item.Retail?.ToString(); wholesale.Value = Item.Wholesale?.ToString(); fromDay.Value = Item.FromDay?.ToString();
-            dayHint.text = "Leave it empty to sell it from the first day. Until its day, the Custom Store shows it as locked." + (Hshop.Game.ShopGame.Instance?.state != null ? " Today is day " + Hshop.Game.ShopGame.Instance.state.Day + "." : "");
+            dayHint.text = "Leave it empty to sell it from the first day. Until its day, the store shows it as locked." + (Hshop.Game.ShopGame.Instance?.state != null ? " Today is day " + Hshop.Game.ShopGame.Instance.state.Day + "." : "");
             hype.Set(Item.Hype * 100); quality.Set(Item.Quality);
             for (int i = 0; i < appeal.Count; i++) appeal[i].Set(Item.Appeal.TryGetValue(Rules.Customers[i, 0], out double v) ? v * 100 : (double?)null);
             actions.visible = Item.Dir != null;
@@ -545,7 +545,7 @@ namespace CustomItems.Maker
             int autoRetail = Item.Format.Retail(Item.Heat), price = Item.Retail ?? autoRetail, autoCost = Rules.Wholesale(price, Item.Heat), cost = Item.Wholesale ?? autoCost, gain = price - cost;
             retail.Hint = "Automatic: " + autoRetail.ToString("N0"); wholesale.Hint = "Automatic: " + autoCost.ToString("N0");
             Format f = Item.Format;
-            priceHint.text = f.Decor != null ? "What one costs in the Custom Store. You get half of it back if you sell it."
+            priceHint.text = f.Decor != null ? "What one costs in the store. You get half of it back if you sell it."
                 : f.Id == Sets.Gacha ? "What one turn of the machine costs. You pay half of that for each capsule, " + (Sets.Big(Item.Kind) ? 30 : 50) + " in a carton."
                 : f.Id == Sets.Cards ? "You pay about half of this for a pack. A box of 20 costs customers a little less than 20 packs."
                 : gain > 0 ? "You earn about \u00A5" + gain.ToString("N0") + " on every copy sold at list price. Prices drift a little with demand." : "At this price you lose money on every copy. Raise the list price or lower what you pay.";
@@ -601,7 +601,7 @@ namespace CustomItems.Maker
                 string error = Item.On ? Live.Update(Item.Dir) : null;
                 Fill(); RefreshList();
                 if (error != null) Say("Saved, but the game cannot use it yet: " + error + ".", false);
-                else Say(Item.On ? "Saved. It is in the Custom Store now." : "Saved. It is switched off, so the store does not have it.", true);
+                else Say(Item.On ? "Saved. It is in the store now, under Custom." : "Saved. It is switched off, so the store does not have it.", true);
                 visit.Show(Item.On && error == null);
                 then?.Invoke();
             }));
@@ -623,7 +623,7 @@ namespace CustomItems.Maker
             string error = null;
             if (Item.On) error = Live.Update(Item.Dir); else Live.Withdraw(old);
             Fill(); RefreshList();
-            Say(error != null ? "Switched on, but the game cannot use it yet: " + error + "." : Item.On ? "Switched on. It is in the Custom Store now." : "Switched off. The store no longer has it. What your shop still has of it disappears the next time you load the save.", error == null);
+            Say(error != null ? "Switched on, but the game cannot use it yet: " + error + "." : Item.On ? "Switched on. It is in the store now, under Custom." : "Switched off. The store no longer has it. What your shop still has of it disappears the next time you load the save.", error == null);
         })); }
 
         private void Duplicate() => LeaveItem(() => Try("The item could not be duplicated. ", () =>
