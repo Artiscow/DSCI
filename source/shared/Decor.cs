@@ -78,7 +78,7 @@ namespace CustomItems.Shared
                     for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) s += (ground[(y + dy) * w + x + dx] == outside ? 0 : 1) * (dx == 0 ? 2 : 1) * (dy == 0 ? 2 : 1);
                     f[y * w + x] = s / 16;
                 }
-            List<double[]> loop = Follow(f, w, h);
+            List<double[]> loop = Loops(f, w, h, .5).OrderByDescending(l => l.Count).FirstOrDefault();
             if (loop == null || loop.Count < 3) return Rect();
             loop = Simplify(loop, .3);
             if (loop.Count < 3) return Rect();
@@ -88,7 +88,7 @@ namespace CustomItems.Shared
             return new Outline { X = loop.Select(p => (p[0] + .5 - pad) / gw).ToArray(), Y = loop.Select(p => (p[1] + .5 - pad) / gh).ToArray(), Tri = Fill(loop) };
         }
 
-        private static int[] Pieces(bool[] on, int w, int h, out int[] sizes)
+        internal static int[] Pieces(bool[] on, int w, int h, out int[] sizes)
         {
             var id = new int[on.Length];
             for (int i = 0; i < id.Length; i++) id[i] = -1;
@@ -112,8 +112,8 @@ namespace CustomItems.Shared
             return id;
         }
 
-        /// Marching squares; the longest line found. Points sit on the grid lines, so each belongs to exactly two pieces.
-        private static List<double[]> Follow(double[] f, int w, int h)
+        /// Marching squares: every line along which f passes `level`. Points sit on the grid lines, so each belongs to exactly two pieces.
+        internal static List<List<double[]>> Loops(double[] f, int w, int h, double level)
         {
             var next = new Dictionary<int, int>();
             var at = new Dictionary<int, double[]>();
@@ -122,7 +122,7 @@ namespace CustomItems.Shared
                 int key = (y * w + x) * 2 + (down ? 1 : 0);
                 if (!at.ContainsKey(key))
                 {
-                    double a = f[y * w + x], b = down ? f[(y + 1) * w + x] : f[y * w + x + 1], t = (.5 - a) / (b - a);
+                    double a = f[y * w + x], b = down ? f[(y + 1) * w + x] : f[y * w + x + 1], t = (level - a) / (b - a);
                     at[key] = down ? new[] { x, y + t } : new[] { x + t, (double)y };
                 }
                 return key;
@@ -130,7 +130,7 @@ namespace CustomItems.Shared
             for (int y = 0; y < h - 1; y++)
                 for (int x = 0; x < w - 1; x++)
                 {
-                    bool a = f[y * w + x] > .5, b = f[y * w + x + 1] > .5, c = f[(y + 1) * w + x + 1] > .5, d = f[(y + 1) * w + x] > .5;
+                    bool a = f[y * w + x] > level, b = f[y * w + x + 1] > level, c = f[(y + 1) * w + x + 1] > level, d = f[(y + 1) * w + x] > level;
                     int k = (a ? 1 : 0) | (b ? 2 : 0) | (c ? 4 : 0) | (d ? 8 : 0);
                     if (k == 0 || k == 15) continue;
                     int T() => Point(x, y, false); int B() => Point(x, y + 1, false); int L() => Point(x, y, true); int R() => Point(x + 1, y, true);
@@ -153,18 +153,18 @@ namespace CustomItems.Shared
                         case 14: next[T()] = L(); break;
                     }
                 }
-            List<double[]> best = null;
+            var all = new List<List<double[]>>();
             var used = new HashSet<int>();
             foreach (int start in next.Keys.ToList())
             {
                 var loop = new List<double[]>();
                 for (int k = start; used.Add(k); k = next[k]) { loop.Add(at[k]); if (!next.ContainsKey(k)) break; }
-                if (best == null || loop.Count > best.Count) best = loop;
+                if (loop.Count > 2) all.Add(loop);
             }
-            return best;
+            return all;
         }
 
-        private static List<double[]> Simplify(List<double[]> p, double tolerance)
+        internal static List<double[]> Simplify(List<double[]> p, double tolerance)
         {
             int far = 0;
             double most = -1;

@@ -1,6 +1,7 @@
-# Custom Items for Doujin Shop Simulator
+﻿# Custom Items for Doujin Shop Simulator
 
-Every folder in `Items` becomes a product you can order, shelve and sell, or a decoration for your shop.
+Every folder in `Items` becomes a product you can order, shelve and sell, a decoration for your shop, a series of capsule toys,
+or a set for the game's YOIBANA card game with its own booster packs and boxes.
 
 ## Install
 
@@ -11,8 +12,10 @@ Every folder in `Items` becomes a product you can order, shelve and sell, or a d
 ## Add an item with Custom Item Maker
 
 Start `Custom Item Maker.exe` in the game folder. Choose a type, add a picture or 3D model and a title, press Save, and restart the game.
+For a **keychain**, all it needs is a PNG with a transparent background: it cuts the 3D charm out of it.
+For **capsule toys** and **card sets**, drop all the pictures in at once. The machine card, the card frames, the pack and the box are drawn for you.
 It opens and changes the items you already have, too. A few rare things are only possible by hand, and the app leaves them as they are:
-`pages_en`, `skin.png`, `id` and `print_run`.
+`pages_en`, `skin.png`, `id` and `print_run`, and the exact odds and card values of a series.
 
 The source is in `source/ItemMaker`, and `build.bat` there rebuilds the EXE.
 
@@ -39,7 +42,7 @@ The source is in `source/ItemMaker`, and `build.bat` there rebuilds the EXE.
 | File | Needed | What it is |
 |---|---|---|
 | `item.json` | yes | The item's details, see below |
-| `cover.png` | yes | The front. It is cropped to the shape of the format. For decorations it is the picture itself, not cropped |
+| `cover.png` | yes | The front. It is cropped to the shape of the format. For decorations and keychains it is the picture itself, not cropped |
 | `model.glb` | see text | Your own 3D model, for `figure_loose` and `prop`. Also `.vrm`, `.gltf`, `.obj`, `.stl` |
 | `back.png`, `spine.png` | no | Back and spine art. Without them they are made from the cover |
 | `pages/1.png, 2.png, ...` | no | Sample pages (manga, doujin, magazine) or screenshots (dvd, game) |
@@ -64,7 +67,7 @@ The source is in `source/ItemMaker`, and `build.bat` there rebuilds the EXE.
 | `height` | no | Height in metres, for decorations and own 3D models |
 | `model_turn`, `model_tilt` | no | Turns or tips a 3D model, in degrees |
 | `look` | no | Decorations: how much they add to the shop's look, 0 to 10 |
-| `model_from` | no | Use the model of one of the game's products of the same format, e.g. `"goods_key_bunny"` or `"fig3d_kimono"` |
+| `model_from` | no | Use the model of one of the game's products of the same format, e.g. `"goods_file_yukemuri"` or `"fig3d_kimono"` |
 | `id` | no | Default is the folder name. **Changing it makes it a different item to your saves** |
 
 ## Formats
@@ -74,6 +77,7 @@ The source is in `source/ItemMaker`, and `build.bat` there rebuilds the EXE.
 | `manga` | 1000 x 1422 | Nekomata, from the start |
 | `doujin`, `magazine` | 1000 x 1412 | Nekomata, from the start |
 | `goods` | 800 x 1200 | Nekomata, from the start |
+| `keychain` | Any shape, PNG with a transparent background, 1000 or more on the longer side | Nekomata, from the start |
 | `dvd` | 1000 x 1407 | Nekomata; heat 3+ Sanji Direct, shop level 7 |
 | `game` | 1050 x 1500 | Nekomata; heat 3+ Sanji Direct, shop level 7 |
 | `tapestry` | 1030 x 1456 | Kurofune, shop level 4 |
@@ -83,6 +87,86 @@ The source is in `source/ItemMaker`, and `build.bat` there rebuilds the EXE.
 
 The game's own rules still apply: heat 3 needs the 2F 18+ floor, heat 4 and 5 the back room, `limited`
 items shop level 9. A format also needs a shelf that takes it.
+
+## Keychains
+
+A `keychain` is an acrylic charm made from `cover.png`, in the same kind of pack as the game's own keychains.
+
+- The charm is cut along the edge of the picture, with a thin white border and a margin of clear acrylic. Empty space around the picture does not matter.
+- The hole for the ring is placed by itself, near the middle at the top.
+- See-through gaps inside the picture stay clear. Loose parts, like a floating heart, are held by the acrylic. Parts very far from the rest are left out.
+- The card shows `title_ja`, or `title` if there is none, in the picture's main colour.
+- A picture without a transparent background becomes a rectangle.
+
+## Capsule toys
+
+A `gacha` item is a series of prizes for the capsule machines. Order it on the shop PC from **NEKO-PON**, open the carton and load a machine.
+
+```json
+{
+  "title": "Lucky Cats",
+  "circle": "Cat Works",
+  "format": "gacha",
+  "kind": "keychain",
+  "price": 300,
+  "prizes": [
+    { "no": 1, "name": "Red cat" },
+    { "no": 2, "name": "Blue cat" },
+    { "no": 3, "name": "Gold cat", "secret": true }
+  ]
+}
+```
+
+| `kind` | What is in the capsules | Pictures |
+|---|---|---|
+| `keychain` | Acrylic keychains | PNG with a transparent background |
+| `strap` | Phone straps | PNG with a transparent background |
+| `acst` | Acrylic stands | PNG with a transparent background |
+| `badge` | Can badges | Any, the middle is used |
+| `minifig` | Small figures | A 3D model for each. A prize with only a picture becomes an acrylic stand |
+
+- The pictures are `prizes/1.png`, `prizes/2.png` and so on, the models `prizes/1.glb` and so on.
+- `price` is one turn: 200, 300, 400 or 500. You pay half of it per capsule.
+- `header.png` (1024 x 1024) is the card in the machine's window. Without it the first prize is shown. Custom Item Maker draws one.
+- A `secret` prize is rarer and not shown. `weight` sets the odds of a prize by hand, compared with the others.
+- Straps, keychains and stands are cut in one piece, so parts that do not touch the rest are left out.
+- Keep a prize's `no` once you have used it: your save knows it by that number.
+
+## Card sets
+
+A `card_set` item is a set for YOIBANA, the card game. Its booster packs and boxes are on the order site from the first day.
+You can sell them or open them. The cards go in the binder, sell as singles and work in decks and duels.
+
+```json
+{
+  "title": "Moonlit Cats",
+  "format": "card_set",
+  "code": "MC01",
+  "retail": 660,
+  "cards": [
+    { "no": 1, "name": "Alley Cat", "rarity": "C", "element": "moon" },
+    { "no": 2, "name": "Roof Queen", "rarity": "UR", "element": "ember", "cost": 5, "attack": 8, "health": 9, "flavor": "It only naps on roofs." }
+  ]
+}
+```
+
+| Field of a card | What it does |
+|---|---|
+| `no` | 1 to 999. Its picture is `cards/<no>.png` or `.jpg`, 756 x 1056. Keep it once you have used it |
+| `name`, `name_ja` | Names |
+| `rarity` | `C`, `UC`, `R`, `SR`, `UR` or `SEC` |
+| `element` | `moon`, `ember`, `tide`, `thorn` or `shade` |
+| `cost`, `attack`, `health` | For duels. Without them they come from the rarity |
+| `flavor`, `flavor_ja` | Text for the card |
+| `value`, `foil_value` | What a single is worth in yen. Without them they come from the rarity |
+
+- A set needs at least 5 cards, because a pack holds 5. A deck is 20 cards, with at most two of each, and one of each `UR` and `SEC`.
+- `retail` is one pack. A box holds 20 packs.
+- By hand, the mod shows your pictures as they are. Custom Item Maker draws the frame, name and numbers onto them. Tick "My pictures are finished cards" if they already have that.
+- `pack.png` (832 x 1324) and `box.png` (1580 x 960) are the fronts of the pack and the box. Without them a card is used. Custom Item Maker draws them.
+- If a set has no cards of a rarity, the next lower one takes its place in the packs.
+- Every rarity but `SEC` also comes as a foil.
+- The game counts all card packs as at least mild (heat 1).
 
 ## Decorations
 
@@ -113,6 +197,7 @@ pieces are dropped. Heat 2 and up only goes in 18+ areas. For a `prop`, `cover.p
 - To switch an item off, start its folder name with `_`.
 - If you delete an item, its shelved copies are gone the next time you load, and any boxes of it stay behind as useless boxes. Sell or bin them first. The rest of the save is fine.
 - `figure_loose` without `model_from` or a model file is a flat stand-up of your cover.
+- If you delete a capsule series, machines that hold it stand still until you load another series, and its cartons stay behind as useless boxes. If you delete a card set, its packs, boxes and cards are gone.
 - If you delete a decoration, the ones in your shop are gone the next time you load.
 - With the mosaic setting on, the game shows pages of heat 2+ items only if there is a `1_mosaic.png` next to `1.png`.
 - If an item does not appear, `BepInEx/LogOutput.log` says why (search for "Custom Items").

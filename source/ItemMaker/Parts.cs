@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
@@ -155,6 +155,9 @@ namespace ItemMaker
         private Point? grab;
         private double grabTurn;
         public Action Turned;
+        public bool Packed;      // keychains: shown in their pack
+        public Entry Entry;      // the chosen prize or card
+        public string Side;      // series: which of its things is shown
 
         public Preview()
         {
@@ -189,10 +192,17 @@ namespace ItemMaker
         public void Show(Item it)
         {
             Format f = it.Format;
+            if (f.IsSet)
+            {
+                model.Content = Series(it, Entry, Side);
+                empty.Text = f.Id == Sets.Cards ? "Add pictures to see your cards here" : "Add pictures to see your prizes here";
+                empty.Visibility = model.Content == null ? Visibility.Visible : Visibility.Hidden;
+                return;
+            }
             bool ready = it.UsesShape ? it.Shape != null : it.Cover != null;
-            empty.Text = it.UsesShape ? "Add a 3D model to see it here" : f.Decor != null ? "Add a picture to see it here" : "Add a cover to see your item here";
+            empty.Text = it.UsesShape ? "Add a 3D model to see it here" : f.Decor != null || f.Id == Charm.Id ? "Add a picture to see it here" : "Add a cover to see your item here";
             empty.Visibility = ready ? Visibility.Hidden : Visibility.Visible;
-            model.Content = Build(it, out _);
+            model.Content = f.Id == Charm.Id ? (ready ? Keychain(it, Packed) : null) : Build(it, out _);
         }
 
         private static Model3DGroup Build(Item it, out double width)
@@ -349,6 +359,185 @@ namespace ItemMaker
             Face(g, b, P(-1, -1, 1), P(-1, -1, -1), P(1, -1, -1), P(1, -1, 1));
         }
 
+        /// The charm on its chain, or the whole pack as it hangs in the shop.
+        private static Model3DGroup Keychain(Item it, bool packed)
+        {
+            Charm c = it.Cover.Charm;
+            double top = packed ? .136 : .0855, low = packed ? 0 : c.Low, wide = packed ? .064 : c.Width;
+            double k = 1.72 / Math.Max(top - low, wide * 1.25), my = (top + low) / 2, mx = packed ? 0 : c.HoleX / 2;
+            Point3D P(double x, double y, double z) => new Point3D((x - mx) * k, (y - my) * k, z * k);
+            var g = new Model3DGroup();
+            void Add(MeshGeometry3D m, Material mat, bool both = false) { m.Freeze(); g.Children.Add(new GeometryModel3D(m, mat) { BackMaterial = both ? mat : null }); }
+            MeshGeometry3D Mesh(Charm.Part p)
+            {
+                var m = new MeshGeometry3D();
+                for (int i = 0; i < p.Pos.Count / 3; i++)
+                {
+                    m.Positions.Add(P(p.Pos[i * 3], p.Pos[i * 3 + 1], p.Pos[i * 3 + 2]));
+                    m.Normals.Add(new Vector3D(p.Nrm[i * 3], p.Nrm[i * 3 + 1], p.Nrm[i * 3 + 2]));
+                    m.TextureCoordinates.Add(new Point(p.Uv[i * 2], p.Uv[i * 2 + 1]));
+                }
+                m.TriangleIndices = new Int32Collection(p.Tri);
+                return m;
+            }
+            Material Plain(byte a, byte r, byte gr, byte b) => new DiffuseMaterial(new SolidColorBrush(Color.FromArgb(a, r, gr, b)));
+            Material Shiny(Color colour, double power) { var m = new MaterialGroup(); m.Children.Add(new DiffuseMaterial(new SolidColorBrush(colour))); m.Children.Add(new SpecularMaterial(new SolidColorBrush(Color.FromArgb(170, 255, 255, 255)), power)); return m; }
+
+            // Solid things first: what is see-through only shows what was drawn before it.
+            Material metal = Shiny(Color.FromRgb(158, 160, 168), 30);
+            var ring = new MeshGeometry3D();
+            const int around = 28, tube = 8;
+            for (int i = 0; i <= around; i++)
+                for (int j = 0; j <= tube; j++)
+                {
+                    double a = i * 2 * Math.PI / around, b = j * 2 * Math.PI / tube, r = .0042 + .00045 * Math.Cos(b), side = .00045 * Math.Sin(b), out1 = Math.Sin(a) * r, x = out1 * .35 + side * .94, z = out1 * .94 - side * .35;
+                    ring.Positions.Add(P(c.HoleX + x, Charm.HoleY + .0039 + Math.Cos(a) * r, z));
+                    ring.Normals.Add(new Vector3D(Math.Sin(a) * Math.Cos(b) * .35 + Math.Sin(b) * .94, Math.Cos(a) * Math.Cos(b), Math.Sin(a) * Math.Cos(b) * .94 - Math.Sin(b) * .35));
+                    if (i < around && j < tube) { int n = i * (tube + 1) + j; foreach (int t in new[] { n, n + 1, n + tube + 2, n, n + tube + 2, n + tube + 1 }) ring.TriangleIndices.Add(t); }
+                }
+            Add(ring, metal, true);
+            var balls = new MeshGeometry3D();
+            for (int q = 0; q < 26; q++)
+            {
+                double a = q * Math.PI / 13, bx = c.HoleX + Math.Sin(a) * .0074, by = Charm.HoleY + .0167 - Math.Cos(a) * .0089;
+                int first = balls.Positions.Count;
+                for (int i = 0; i <= 6; i++)
+                    for (int j = 0; j <= 10; j++)
+                    {
+                        double u = i * Math.PI / 6, v = j * Math.PI / 5, nx = Math.Sin(u) * Math.Sin(v), ny = Math.Cos(u), nz = Math.Sin(u) * Math.Cos(v);
+                        balls.Positions.Add(P(bx + nx * .0008, by + ny * .0008, nz * .0008)); balls.Normals.Add(new Vector3D(nx, ny, nz));
+                        if (i < 6 && j < 10) { int n = first + i * 11 + j; foreach (int t in new[] { n, n + 11, n + 12, n, n + 12, n + 1 }) balls.TriangleIndices.Add(t); }
+                    }
+            }
+            Add(balls, metal);
+
+            var pic = new ImageBrush(it.Cover.Print) { Stretch = Stretch.Fill, ViewportUnits = BrushMappingMode.Absolute, Viewport = new Rect(0, 0, 1, 1) };
+            RenderOptions.SetBitmapScalingMode(pic, BitmapScalingMode.HighQuality);
+            Add(Mesh(c.Print), new DiffuseMaterial(pic));
+            Add(Mesh(c.Back), Plain(255, 246, 244, 244));
+            if (packed)
+            {
+                var card = new ImageBrush(Card(it)) { Stretch = Stretch.Fill };
+                Face(g, card, P(-.032, .136, .0003), P(-.032, .092, .0003), P(.032, .092, .0003), P(.032, .136, .0003));
+                Face(g, Ui.Brush("#F2F1ED"), P(.032, .136, -.0003), P(.032, .092, -.0003), P(-.032, .092, -.0003), P(-.032, .136, -.0003));
+            }
+            var clear = new MaterialGroup();
+            clear.Children.Add(Plain(40, 214, 236, 244)); clear.Children.Add(new SpecularMaterial(new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)), 25));
+            var rim = new MaterialGroup();
+            rim.Children.Add(Plain(170, 226, 243, 248)); rim.Children.Add(new SpecularMaterial(Brushes.White, 18));
+            Add(Mesh(c.Edge), rim, true);
+            Add(Mesh(c.Faces), clear);
+            if (packed)
+            {
+                Brush film = new SolidColorBrush(Color.FromArgb(46, 196, 205, 226)), seam = new SolidColorBrush(Color.FromArgb(90, 206, 208, 226));
+                foreach (int s in new[] { 1, -1 })
+                {
+                    void Strip(Brush b, double x0, double x1, double y0, double y1) { x0 *= s; x1 *= s; double z = s * .006; Face(g, b, P(x0, y1, z), P(x0, y0, z), P(x1, y0, z), P(x1, y1, z)); }
+                    Strip(film, -.0285, .0285, 0, .11); Strip(seam, -.032, -.0285, 0, .11); Strip(seam, .0285, .032, 0, .11);
+                }
+            }
+            return g;
+        }
+
+        /// The header card, with the title where the mod prints it.
+        private static BitmapSource Card(Item it)
+        {
+            const double w = 640, h = 446;
+            var v = new DrawingVisual();
+            using (DrawingContext d = v.RenderOpen())
+            {
+                d.DrawRectangle(Ui.Brush("#FAF9F6"), null, new Rect(0, 0, w, h));
+                d.DrawRectangle(Ui.Brush("#413733"), null, new Rect(0, h * .403, w, h * .023));
+                d.DrawRectangle(new SolidColorBrush(it.Cover.Accent), null, new Rect(0, h * .425, w, h * .293));
+                void Text(string s, double size, FontWeight weight, Brush brush, double y, double most)
+                {
+                    if (s.Length == 0) return;
+                    var t = new FormattedText(s, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(new FontFamily("Yu Gothic UI, Meiryo UI, Segoe UI"), FontStyles.Normal, weight, FontStretches.Normal), size, brush, 1.0);
+                    double k = Math.Min(1, most / t.Width);
+                    d.PushTransform(new TransformGroup { Children = { new ScaleTransform(k, k), new TranslateTransform(w / 2 - t.Width * k / 2, y - t.Height * k / 2) } });
+                    d.DrawText(t, new Point(0, 0));
+                    d.Pop();
+                }
+                Text("アクリルキーホルダー", 46, FontWeights.SemiBold, Ui.Brush("#413733"), h * .24, w * .8);
+                string title = it.TitleJa.Length > 0 ? it.TitleJa : it.Title;
+                int cut = -1;
+                if (title.Length > 18) for (int i = 1; i < title.Length - 1; i++) if (title[i] == ' ' && (cut < 0 || Math.Abs(i - title.Length / 2) < Math.Abs(cut - title.Length / 2))) cut = i;
+                if (cut < 0) Text(title, 64, FontWeights.Bold, Brushes.White, h * .572, w * .9);
+                else { Text(title.Substring(0, cut), 46, FontWeights.Bold, Brushes.White, h * .505, w * .9); Text(title.Substring(cut + 1), 46, FontWeights.Bold, Brushes.White, h * .64, w * .9); }
+                d.DrawRoundedRectangle(Ui.Panel, null, new Rect(w * .375, h * .11, w * .25, h * .125), h * .06, h * .06);
+            }
+            var r = new RenderTargetBitmap((int)w, (int)h, 96, 96, PixelFormats.Pbgra32);
+            r.Render(v); r.Freeze();
+            return r;
+        }
+
+        /// A prize as it comes out of its capsule, the card of the machine, or a card, pack or box of a set.
+        private static Model3DGroup Series(Item it, Entry e, string side)
+        {
+            if (it.Entries.Count == 0) return null;
+            Brush Print(BitmapSource b) { var p = new ImageBrush(b); RenderOptions.SetBitmapScalingMode(p, BitmapScalingMode.HighQuality); return p; }
+            var g = new Model3DGroup();
+            if (it.Format.Id == Sets.Gacha)
+            {
+                if (side == "Machine card") { Slab(g, 1.02, .765, .012, Print(Prints.Machine(it)), Brushes.White, Brushes.White); return g; }
+                if (e == null) return null;
+                if (it.Kind == "minifig" && e.Shape != null) return Build(EntryEditor.Figure(e), out _);
+                if (e.Art == null) return null;
+                if (it.Kind == "badge") return Badge(e.Art);
+                bool hangs = it.Kind == "keychain" || it.Kind == "strap";
+                var one = new Item { Format = Format.Get(hangs ? CustomItems.Shared.Charm.Id : "cutout"), Cover = e.Art };
+                return hangs ? Keychain(one, false) : Decoration(one);
+            }
+            var navy = Ui.Brush("#151A3A");
+            if (side == "Pack") Slab(g, .6, .8625, .03, Print(Prints.Pack(it)), Ui.Brush("#2A2C44"), navy);
+            else if (side == "Box")
+            {
+                Brush front = Print(Prints.Box(it));
+                Slab(g, .78, .474, .414, front, navy, navy);
+                Brush pack = Ui.Crop(Prints.Pack(it), .414 / .474);
+                foreach (int s in new[] { 1, -1 }) Face(g, pack, new Point3D(s * .781, .474, s * .414), new Point3D(s * .781, -.474, s * .414), new Point3D(s * .781, -.474, s * -.414), new Point3D(s * .781, .474, s * -.414));
+            }
+            else
+            {
+                if (e == null || e.Art == null) return null;
+                Slab(g, .6, .838, .006, Print(Prints.Card(it, e)), navy, Brushes.White);
+            }
+            return g;
+        }
+
+        private static void Slab(Model3DGroup g, double w, double h, double d, Brush front, Brush back, Brush edge)
+        {
+            Face(g, front, new Point3D(-w, h, d), new Point3D(-w, -h, d), new Point3D(w, -h, d), new Point3D(w, h, d));
+            Face(g, back, new Point3D(w, h, -d), new Point3D(w, -h, -d), new Point3D(-w, -h, -d), new Point3D(-w, h, -d));
+            Face(g, edge, new Point3D(w, h, d), new Point3D(w, -h, d), new Point3D(w, -h, -d), new Point3D(w, h, -d));
+            Face(g, edge, new Point3D(-w, h, -d), new Point3D(-w, -h, -d), new Point3D(-w, -h, d), new Point3D(-w, h, d));
+            Face(g, edge, new Point3D(-w, h, -d), new Point3D(-w, h, d), new Point3D(w, h, d), new Point3D(w, h, -d));
+            Face(g, edge, new Point3D(-w, -h, d), new Point3D(-w, -h, -d), new Point3D(w, -h, -d), new Point3D(w, -h, d));
+        }
+
+        private static Model3DGroup Badge(Pic art)
+        {
+            const int rings = 6, around = 64;
+            var g = new Model3DGroup();
+            foreach (int side in new[] { 1, -1 })
+            {
+                var m = new MeshGeometry3D();
+                for (int r = 0; r <= rings; r++)
+                    for (int i = 0; i <= around; i++)
+                    {
+                        double a = i * 2 * Math.PI / around, q = r / (double)rings, x = Math.Cos(a) * q, y = Math.Sin(a) * q;
+                        m.Positions.Add(new Point3D(x * .8 * side, y * .8, side > 0 ? .12 * Math.Sqrt(1 - q * q * .98) : -.02));
+                        m.TextureCoordinates.Add(new Point((x + 1) / 2, (1 - y) / 2));
+                        if (r < rings && i < around) { int n = r * (around + 1) + i; foreach (int t in new[] { n, n + around + 1, n + around + 2, n, n + around + 2, n + 1 }) m.TriangleIndices.Add(t); }
+                    }
+                Material mat;
+                if (side < 0) mat = new DiffuseMaterial(new SolidColorBrush(Color.FromRgb(176, 176, 184)));
+                else { var both = new MaterialGroup(); both.Children.Add(new DiffuseMaterial(Brushes.White)); both.Children.Add(new DiffuseMaterial(Ui.Crop(art.Image, 1))); both.Children.Add(new SpecularMaterial(new SolidColorBrush(Color.FromArgb(90, 255, 255, 255)), 40)); mat = both; }
+                g.Children.Add(new GeometryModel3D(m, mat) { BackMaterial = mat });
+            }
+            return g;
+        }
+
         private static Model3DGroup Product(Item it)
         {
             Format f = it.Format;
@@ -363,6 +552,7 @@ namespace ItemMaker
             Brush spine = !f.Spine ? (wrapped ? side : new SolidColorBrush(plain)) : it.Spine != null ? Ui.Crop(it.Spine.Image, thick) : it.Cover != null ? Ui.Crop(it.Cover.Image, thick) : new SolidColorBrush(Color.FromRgb(246, 221, 228));
             Brush edge = book ? paper : wrapped ? side : new SolidColorBrush(plain);
 
+            Face(g, Brushes.White, new Point3D(-w, h, d), new Point3D(-w, -h, d), new Point3D(w, -h, d), new Point3D(w, h, d));   // behind see-through pictures
             Face(g, front, new Point3D(-w, h, d), new Point3D(-w, -h, d), new Point3D(w, -h, d), new Point3D(w, h, d));
             Face(g, back, new Point3D(w, h, -d), new Point3D(w, -h, -d), new Point3D(-w, -h, -d), new Point3D(-w, h, -d));
             Face(g, f.SpineOnRight ? spine : edge, new Point3D(w, h, d), new Point3D(w, -h, d), new Point3D(w, -h, -d), new Point3D(w, h, -d));

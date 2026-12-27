@@ -19,7 +19,7 @@ namespace CustomItems
 {
     /// Loads every folder in CustomItems/Items as a product or a decoration. Products go in through the game's own
     /// CatalogueHooks and ShopWorld.Extra. The furniture list has no such opening, so its loading is patched.
-    [BepInPlugin("doujinshop.customitems", "Custom Items", "1.1.0")]
+    [BepInPlugin("doujinshop.customitems", "Custom Items", "1.3.0")]
     public class Plugin : BaseUnityPlugin
     {
         internal static ManualLogSource Log;
@@ -38,7 +38,20 @@ namespace CustomItems
             Log.LogInfo("Items folder: " + itemsDir);
             try { new Harmony("doujinshop.customitems").Patch(AccessTools.Method(typeof(FurnitureCatalog), nameof(FurnitureCatalog.Parse)), new HarmonyMethod(typeof(Plugin), nameof(BeforeFurniture)), new HarmonyMethod(typeof(Plugin), nameof(AfterFurniture))); }
             catch (Exception ex) { Log.LogError("Decorations are off, this version of the game loads its furniture differently: " + ex.Message); }
+            Extra("Capsule toys", GachaSeries.Patch);
+            Extra("Card sets", CardSet.Patch);
         }
+
+        private static void Extra(string what, Action<Harmony> patch)
+        {
+            try { patch(new Harmony("doujinshop.customitems")); }
+            catch (Exception ex) { Log.LogError(what + " are off, this version of the game loads them differently: " + ex.Message); }
+        }
+
+        private void Update() => CardSet.Tick();
+
+        /// For the patches: everything is read before the game sees any of its lists.
+        internal static void Prepare() => BeforeFurniture();
 
         /// Reads the folders, the first time it is called.
         private void Ready()
@@ -100,6 +113,7 @@ namespace CustomItems
         private void LoadAll(GameConfig cfg)
         {
             var ids = new HashSet<string>();
+            int others = 0, wave = 3;   // the game has two card sets of its own
             Stopwatch clock = Stopwatch.StartNew();
             foreach (string dir in Directory.GetDirectories(itemsDir).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
             {
@@ -109,7 +123,22 @@ namespace CustomItems
                 {
                     Dictionary<string, object> json = Item.ReadJson(dir);
                     if (!ids.Add(json.S("id"))) throw new Exception("another folder already uses the id '" + json.S("id") + "'");
-                    DecorKind kind = DecorKind.Get(json.S("format"));
+                    string format = (json.S("format") ?? "").Trim().ToLowerInvariant();
+                    if (format == GachaSeries.Format)
+                    {
+                        GachaSeries g = GachaSeries.Load(dir, json);
+                        g.Keep(); others++;
+                        Log.LogInfo($"{folder}: \"{g.def.en}\" (capsule toys, {g.def.kind}, heat {g.def.heat}, {g.def.price} yen a turn, {g.def.items.Count} prizes)");
+                        continue;
+                    }
+                    if (format == CardSet.Format)
+                    {
+                        CardSet c = CardSet.Load(dir, json, wave);
+                        c.Keep(); others++; wave++;
+                        Log.LogInfo($"{folder}: \"{c.set.en}\" (card set {c.set.code}, {c.set.cards.Count} cards, pack {Hshop.Tcg.TcgCatalogue.PackRetail(c.set)} yen, box {Hshop.Tcg.TcgCatalogue.BoxRetail(c.set)} yen)");
+                        continue;
+                    }
+                    DecorKind kind = DecorKind.Get(format);
                     if (kind != null)
                     {
                         Decoration d = Decoration.Load(dir, json, kind);
@@ -127,7 +156,7 @@ namespace CustomItems
                     Log.LogError(folder + " was not loaded: " + ex.Message);   // one bad item never stops the others
                 }
             }
-            Log.LogInfo($"{items.Count + decorations.Count} item(s) read in {clock.ElapsedMilliseconds} ms");
+            Log.LogInfo($"{items.Count + decorations.Count + others} item(s) read in {clock.ElapsedMilliseconds} ms");
         }
     }
 
@@ -160,10 +189,14 @@ namespace CustomItems
         public static Item Load(string dir, Dictionary<string, object> json, GameConfig cfg)
         {
             string folder = Path.GetFileName(dir);
+            // To the game a keychain is goods with its own model.
+            string asked = (json.S("format") ?? "").Trim().ToLowerInvariant();
+            bool keychain = asked == Charm.Id || asked == "goods" && (json.S("model_from") ?? "").StartsWith("goods_key");   // the second is how they were made before version 1.2
+            if (keychain) json["format"] = "goods";
             if (!ProductFormats.TryParse(json.S("format"), out ProductFormat format))
-                throw new Exception("unknown or missing \"format\". Use doujin, manga, magazine, dvd, game, goods, tapestry, dakimakura, figure, figure_loose, or for decorations poster_framed, poster, poster_hanging, cutout, floor_sticker or prop");
+                throw new Exception("unknown or missing \"format\". Use doujin, manga, magazine, dvd, game, goods, keychain, tapestry, dakimakura, figure, figure_loose, or for decorations poster_framed, poster, poster_hanging, cutout, floor_sticker or prop, for capsule toys gacha, for cards card_set");
             if (format == ProductFormat.TcgPack || format == ProductFormat.TcgBox || format == ProductFormat.TcgSingle)
-                throw new Exception("trading card formats are not supported");
+                throw new Exception("packs, boxes and single cards come with a whole set. Use \"card_set\"");
 
             string coverPath = FindImage(dir, "cover") ?? throw new Exception("there is no cover.png or cover.jpg");
 
@@ -200,6 +233,13 @@ namespace CustomItems
             }
 
             Texture2D cover = Art.Load(coverPath);
+            if (keychain)
+            {
+                Keychain.Make(data, line, cover, cfg);
+                if (FindImage(dir, "skin") is string own) data.skin = Art.Finish(Art.Load(own), line.id + "_skin");
+                return new Item { folder = folder, line = line, data = data };
+            }
+            cover = Art.OnWhite(cover);
             string skinPath = FindImage(dir, "skin");
             if (skinPath != null)
             {

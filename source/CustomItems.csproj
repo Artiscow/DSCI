@@ -11,6 +11,8 @@
     <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\Hshop.Game.dll" Private="false" />
     <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\Hshop.Runtime.dll" Private="false" />
     <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\Hshop.Game.Depth.dll" Private="false" />
+    <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\Hshop.Game.Gacha.dll" Private="false" />
+    <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\Hshop.Tcg.dll" Private="false" />
     <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\Hshop.UI.ViewModels.dll" Private="false" />
     <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\UnityEngine.PhysicsModule.dll" Private="false" />
     <Reference Include="$(GameDir)BepInEx\core\0Harmony.dll" Private="false" />
@@ -18,6 +20,7 @@
     <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\UnityEngine.dll" Private="false" />
     <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\UnityEngine.CoreModule.dll" Private="false" />
     <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\UnityEngine.ImageConversionModule.dll" Private="false" />
+    <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\UnityEngine.TextRenderingModule.dll" Private="false" />
     <Reference Include="$(GameDir)BepInEx\core\BepInEx.dll" Private="false" />
   </ItemGroup>
 </Project>

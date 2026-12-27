@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
@@ -23,6 +23,7 @@ namespace ItemMaker
         public string Pages;          // the name of its pages, null = it has none
         public bool Kurofune, Media;
         public DecorKind Decor;       // set for decorations
+        public bool IsSet => Id == Sets.Gacha || Id == Sets.Cards;   // many prizes or cards in one item
 
         public static readonly Format[] All =
         {
@@ -38,6 +39,8 @@ namespace ItemMaker
                 Icon = "M9,9 H19 A5,5 0 0 1 24,14 L25,19 A2.6,2.6 0 0 1 20.5,21 L18,18 H10 L7.5,21 A2.6,2.6 0 0 1 3,19 L4,14 A5,5 0 0 1 9,9 Z M8,13.5 H12 M10,11.5 V15.5 M18,12.5 V12.6 M20,14.6 V14.7" },
             new Format { Id = "goods", Name = "Goods", W = .08, H = .12, D = .02, PriceFactor = 1.2, Back = true, CoverHint = "800 x 1200",
                 Icon = "M14,3 A3,3 0 1 1 13.99,3 Z M14,9 V11 M8,11 H20 A2,2 0 0 1 22,13 V23 A2,2 0 0 1 20,25 H8 A2,2 0 0 1 6,23 V13 A2,2 0 0 1 8,11 Z M14,15 L15,17.2 L17.4,17.4 L15.6,19 L16.2,21.3 L14,20 L11.8,21.3 L12.4,19 L10.6,17.4 L13,17.2 Z" },
+            new Format { Id = Charm.Id, Name = "Keychain", W = .064, H = .136, D = .019, PriceFactor = 1.2, CoverHint = "any shape",
+                Icon = "M14,2 A3,3 0 1 1 13.99,2 Z M14,8 V13.5 M7,11.5 L11,13.5 H17 L21,11.5 V19 A7,6 0 0 1 7,19 Z M11.3,18.4 V18.5 M16.7,18.4 V18.5 M13,21.4 H15" },
             new Format { Id = "tapestry", Name = "Tapestry", W = .515, H = .728, D = .006, PriceFactor = 3, Kurofune = true, CoverHint = "1030 x 1456",
                 Icon = "M5,7 H23 M7,7 V23 H21 V7 M5,23 H23 M9,7 L14,3 L19,7 M10,19 L13,14 L15,17 L16.5,15 L18,19 Z" },
             new Format { Id = "dakimakura", Name = "Dakimakura", W = .3, H = .42, D = .07, PriceFactor = 7, Kurofune = true, CoverHint = "1000 x 2400",
@@ -52,6 +55,8 @@ namespace ItemMaker
             Deco("cutout", "Cutout", "M14,3 A3,3 0 1 1 13.99,3 Z M10,11 H18 L20,18 H17.5 V24 H10.5 V18 H8 Z M5,24 H23"),
             Deco("floor_sticker", "Floor sticker", "M14,8 C20,8 25,11 25,15 C25,19 20,22 14,22 C8,22 3,19 3,15 C3,11 8,8 14,8 Z M14,12 L15.2,14 H18 L15.8,15.6 L16.8,18 L14,16.6 L11.2,18 L12.2,15.6 L10,14 H12.8 Z"),
             Deco("prop", "3D object", "M14,3 L24,8.5 V19.5 L14,25 L4,19.5 V8.5 Z M4,8.5 L14,14 L24,8.5 M14,14 V25"),
+            new Format { Id = Sets.Gacha, Name = "Capsule toys", W = .236, H = .177, PriceFactor = 1, Icon = "M14,3 A7,7 0 1 1 13.99,3 Z M7,10 H21 M8,16 L6,25 H22 L20,16 M12,21 H16" },
+            new Format { Id = Sets.Cards, Name = "Card set", W = .063, H = .088, PriceFactor = 1, Icon = "M11,6 L21,4 L25,21 L15,23.5 Z M9,8 L4,10 L8.5,25 L13,23.6 M17,10.5 L18.2,12.8 L20.6,12.8 L19,14.7 L19.8,17 L17.6,16 L15.6,17.6 L15.9,15.2 L14,13.7 L16.4,13 Z" },
         };
 
         private static Format Deco(string id, string name, string icon) => new Format { Id = id, Name = name, Icon = icon, W = .707, H = 1, Decor = DecorKind.Get(id) };
@@ -66,11 +71,12 @@ namespace ItemMaker
             if (s == "doujinshi") s = "doujin";
             if (s == "ova" || s == "bluray" || s == "blu-ray" || s == "bd") s = "dvd";
             if (s == "pvc" || s == "pvc_figure") s = "figure";
+            if (s == "capsule_toys") s = Sets.Gacha;
             if (s == "tankoubon" || s == "adult_manga" || s == "comic") s = "manga";
             return All.FirstOrDefault(f => f.Id == s);
         }
 
-        public int Retail(int heat) => Decor != null ? Decor.Price : Rules.Round10(new[] { 700, 500, 1100, 2200, 4800, 12000 }[heat] * PriceFactor);
+        public int Retail(int heat) => Decor != null ? Decor.Price : Id == Sets.Gacha ? 300 : Id == Sets.Cards ? Sets.PackPrice : Rules.Round10(new[] { 700, 500, 1100, 2200, 4800, 12000 }[heat] * PriceFactor);
     }
 
     public static class Rules
@@ -81,7 +87,7 @@ namespace ItemMaker
         public static readonly string[,] Customers = { { "first_timer", "First-timers" }, { "couple", "Couples" }, { "tourist", "Tourists" },
                                                        { "salaryman", "Salarymen" }, { "artist", "Artists" }, { "collector", "Collectors" } };
         public static readonly string[,] GoodsModels = { { "", "Hanging pack" }, { "goods_file_yukemuri", "Clear file" }, { "goods_pad_rin", "Mouse pad" },
-            { "goods_h0_01", "Foil surprise pack" }, { "goods_key_bunny", "Keychain, bunny shape" }, { "goods_key_saeko", "Keychain, office lady shape" }, { "goods_badge_kuroelf", "Badge set" } };
+            { "goods_h0_01", "Foil surprise pack" } };
         public const string Own = "own";
         public static readonly string[,] FigureModels = { { Own, "Your own 3D model" }, { "", "Flat stand-up of your cover" }, { "fig3d_kimono", "Kimono figure" }, { "fig3d_rin", "Rin figure" }, { "fig3d_bunny", "Bunny figure" },
             { "fig3d_racequeen", "Race queen figure" }, { "fig3d_dark_elf", "Dark elf figure" }, { "fig3d_saeko", "Saeko figure" }, { "fig3d_maid", "Maid figure" }, { "fig3d_lilim", "Lilim figure" },
@@ -131,6 +137,64 @@ namespace ItemMaker
                 return outline = Outline.Trace(alpha, gw, gh);
             }
         }
+        private System.Windows.Media.Color? tint;
+        /// The picture's strongest colour, dark enough for white letters.
+        public System.Windows.Media.Color Tint
+        {
+            get
+            {
+                if (tint != null) return tint.Value;
+                byte[] px = Small(Math.Min(1, 64.0 / Math.Max(Image.PixelWidth, Image.PixelHeight)), out _, out _);
+                for (int i = 0; i < px.Length; i += 4) { byte b = px[i]; px[i] = px[i + 2]; px[i + 2] = b; }
+                Charm.Accent(px, out byte red, out byte green, out byte blue);
+                tint = System.Windows.Media.Color.FromRgb(red, green, blue);
+                return tint.Value;
+            }
+        }
+        private Charm charm;
+        private BitmapSource print;
+        private System.Windows.Media.Color accent;
+        /// The keychain charm the mod makes from this picture. Fails when all of it is see-through.
+        public Charm Charm
+        {
+            get
+            {
+                if (charm != null) return charm;
+                double k = Math.Min(1, 512.0 / Math.Max(Image.PixelWidth, Image.PixelHeight));
+                byte[] px = Small(k, out int w, out int h);
+                var alpha = new byte[w * h];
+                for (int i = 0; i < alpha.Length; i++) alpha[i] = px[i * 4 + 3];
+                Charm c = Charm.Make(alpha, w, h);
+
+                accent = Tint;
+
+                // The print: the picture on white, a little beyond its edges.
+                double cw = c.Right - c.Left, ch = c.Bottom - c.Top, pw = 700, ph = 900;
+                var v = new System.Windows.Media.DrawingVisual();
+                System.Windows.Media.RenderOptions.SetBitmapScalingMode(v, System.Windows.Media.BitmapScalingMode.HighQuality);
+                using (var d = v.RenderOpen())
+                {
+                    d.DrawRectangle(System.Windows.Media.Brushes.White, null, new System.Windows.Rect(0, 0, pw, ph));
+                    d.DrawImage(Image, new System.Windows.Rect(-c.Left / cw * pw, -c.Top / ch * ph, pw / cw, ph / ch));
+                }
+                var r = new RenderTargetBitmap((int)pw, (int)ph, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                r.Render(v); r.Freeze();
+                print = r;
+                return charm = c;
+            }
+        }
+        public BitmapSource Print => Charm != null ? print : null;
+        public System.Windows.Media.Color Accent => Charm != null ? accent : default;
+
+        private byte[] Small(double k, out int w, out int h)
+        {
+            var s = new FormatConvertedBitmap(new TransformedBitmap(Image, new System.Windows.Media.ScaleTransform(k, k)), System.Windows.Media.PixelFormats.Bgra32, null, 0);
+            w = s.PixelWidth; h = s.PixelHeight;
+            var px = new byte[w * h * 4];
+            s.CopyPixels(px, w * 4, 0);
+            return px;
+        }
+
         public static Pic Of(BitmapSource image)
         {
             var enc = new PngBitmapEncoder();
@@ -269,6 +333,15 @@ namespace ItemMaker
             return new[] { w, h, 0 };
         }
         public List<Pic> Pages = new List<Pic>();
+
+        // capsule toys and card sets
+        public List<Entry> Entries = new List<Entry>();
+        public string Kind = "keychain", Code = "";
+        public bool Finished;                 // the pictures are complete cards
+        public string PrintsFrom;             // a copy takes those pictures along from here
+        private bool ownPrints;               // header, pack or box drawn by hand: never replaced
+        public int Next;                      // the number the next prize or card gets
+        public string CodeOrUsual => Code.Length > 0 ? Code : Sets.CodeFor(Title);
         public bool PagesChanged, HasSkin;
         public string Problem;                // why its item.json could not be read
 
@@ -277,7 +350,7 @@ namespace ItemMaker
 
         private static readonly string[] Known = { "title", "title_en", "titleEn", "name_en", "name", "title_ja", "titleJa", "title_jp", "titleJp", "name_ja", "circle", "artist", "brand", "maker",
             "format", "heat", "heat_tier", "tier", "tags", "genres", "retail", "retail_price", "price", "list_price", "msrp", "wholesale", "wholesale_price", "cost",
-            "hype", "popularity", "quality", "limited", "appeal", "model_from", "height", "look", "model_turn", "model_tilt", "cover_auto" };
+            "hype", "popularity", "quality", "limited", "appeal", "model_from", "height", "look", "model_turn", "model_tilt", "cover_auto", "kind", "code", "finished_cards", "auto_prints", "prizes", "cards", "next_no" };
 
         public static Item Load(string dir, bool pictures)
         {
@@ -297,6 +370,7 @@ namespace ItemMaker
             it.HasSkin = Find(dir, "skin") != null;
             if (pictures)
             {
+                if (it.Format.IsSet) it.LoadEntries(dir);
                 if (!it.AutoCover) it.Cover = TryLoad(it, Find(dir, "cover"));
                 string shape = Shape3D.Find(dir);
                 if (shape != null && (it.Format.Id == "prop" || it.Format.Id == "figure_loose"))
@@ -375,13 +449,130 @@ namespace ItemMaker
             if (Quality != null) Quality = (int)Clamp(Quality.Value, 0, 100);
             Limited = Any("limited") is bool b && b;
             Model = Text(Any("model_from"));
+            if (Format.Id == "goods" && Model.StartsWith("goods_key")) { Format = Format.Get(Charm.Id); Model = ""; }   // how keychains were made before version 1.2
             Series = Any("series") is Dictionary<string, object> ? null : Text(Any("series"));
             Height = Num(Any("height")) is double tall && tall > 0 ? (double?)Clamp(tall, .01, MaxHeight) : null;
             Look = Num(Any("look")) is double look ? (double?)Clamp(look, 0, 10) : null;
             Turn = Num(Any("model_turn")) ?? 0; Tilt = Num(Any("model_tilt")) ?? 0;
+            if (Format.IsSet) ReadEntries();
             if (Any("appeal") is Dictionary<string, object> ap)
                 foreach (var kv in ap) if (Num(kv.Value) is double v) Appeal[kv.Key] = Clamp(v, 0, 1);
         }
+        private void ReadEntries()
+        {
+            Kind = Sets.KindOf(Text(Any("kind"))); Code = Text(Any("code")).ToUpperInvariant();
+            Finished = Any("finished_cards") is bool b && b;
+            if (Format.Id == Sets.Gacha) Retail = Sets.Prices.OrderBy(p => Math.Abs(p - (Num(Any("price", "retail")) ?? 300))).First();
+            int at = 0;
+            foreach (var d in ((Any(Format.Id == Sets.Gacha ? "prizes" : "cards") as object[]) ?? new object[0]).OfType<Dictionary<string, object>>())
+            {
+                at++;
+                object V(string k) => d.TryGetValue(k, out object v) ? v : null;
+                int? N(string k, int lo, int hi) => Num(V(k)) is double n ? (int?)Clamp(n, lo, hi) : null;
+                string rarity = Text(V("rarity")).Trim().ToUpperInvariant();
+                var e = new Entry
+                {
+                    Json = d, No = N("no", 1, Sets.MaxCards) ?? at, Name = Text(V("name")), NameJa = Text(V("name_ja")), Secret = V("secret") is bool x && x, Rarity = Sets.Rarities.Contains(rarity) ? rarity : "C",
+                    Element = Text(V("element")).Trim().ToLowerInvariant(), Flavor = Text(V("flavor")), FlavorJa = Text(V("flavor_ja")), Cost = N("cost", 0, 6), Attack = N("attack", 0, 99), Health = N("health", 1, 99)
+                };
+                if (Entries.All(o => o.No != e.No)) Entries.Add(e);
+            }
+            Next = (int)Math.Max(Num(Any("next_no")) ?? 0, Entries.Select(e => e.No).DefaultIfEmpty(0).Max() + 1);
+        }
+
+        private void LoadEntries(string dir)
+        {
+            bool cards = Format.Id == Sets.Cards, auto = Any("auto_prints") is bool b && b;
+            ownPrints = !auto && new[] { "header", "pack", "box" }.Any(n => Find(dir, n) != null);
+            string folder = Path.Combine(dir, cards ? "cards" : "prizes"), art = Path.Combine(folder, "art");
+            if (cards && !Finished && Entries.Count > 0 && Entries.All(e => Find(art, e.No.ToString()) == null)) Finished = true;   // put together by hand
+            foreach (Entry e in Entries)
+            {
+                string given = Text(e.Json.TryGetValue("picture", out object g) ? g : null), model = Text(e.Json.TryGetValue("model", out object m) ? m : null);
+                bool made = e.Json.TryGetValue("picture_auto", out object pa) && pa is bool pb && pb;
+                string pic = given.Length > 0 ? Path.Combine(dir, given) : Find(art, e.No.ToString()) ?? Find(folder, e.No.ToString());
+                if (pic != null && !File.Exists(pic)) { Problem = Problem ?? "the picture " + given + " is missing"; pic = null; }
+                e.Art = TryLoad(this, pic);
+                if (!made) e.Own = e.Art;
+                string shape = model.Length > 0 ? Path.Combine(dir, model) : ModelFile.Types.Select(t => Path.Combine(folder, e.No + t)).FirstOrDefault(File.Exists);
+                if (!cards && shape != null && File.Exists(shape)) try { e.Shape = Shape3D.Load(shape); } catch (Exception ex) { Problem = Problem ?? ex.Message; }
+            }
+        }
+
+        private List<object> EntriesJson()
+        {
+            bool cards = Format.Id == Sets.Cards;
+            string[] mine = { "no", "name", "name_ja", "secret", "rarity", "element", "flavor", "flavor_ja", "cost", "attack", "health", "picture", "model", "picture_auto" };
+            return Entries.OrderBy(e => e.No).Select(e =>
+            {
+                var o = new Dictionary<string, object> { ["no"] = e.No };
+                if (e.Name.Length > 0) o["name"] = e.Name;
+                if (e.NameJa.Length > 0) o["name_ja"] = e.NameJa;
+                if (!cards && e.Secret) o["secret"] = true;
+                if (!cards && e.Own == null && e.Shape != null) o["picture_auto"] = true;
+                if (cards)
+                {
+                    o["rarity"] = e.Rarity; o["element"] = e.ElementOrUsual;
+                    if (e.Cost != null) o["cost"] = e.Cost;
+                    if (e.Attack != null) o["attack"] = e.Attack;
+                    if (e.Health != null) o["health"] = e.Health;
+                    if (e.Flavor.Length > 0) o["flavor"] = e.Flavor;
+                    if (e.FlavorJa.Length > 0) o["flavor_ja"] = e.FlavorJa;
+                }
+                foreach (var kv in e.Json) if (!mine.Contains(kv.Key)) o[kv.Key] = kv.Value;
+                return (object)o;
+            }).ToList();
+        }
+
+        public Entry Add(Pic picture, string name)
+        {
+            Next = Math.Max(Next, Entries.Select(e => e.No).DefaultIfEmpty(0).Max() + 1);
+            if (Next > Sets.MaxCards) throw new Exception("A set can have numbers up to " + Sets.MaxCards + ".");
+            var n = new Entry { No = Next++, Art = picture, Own = picture, Name = name };
+            Entries.Add(n);
+            return n;
+        }
+
+        private void PutEntries()
+        {
+            bool cards = Format.Id == Sets.Cards;
+            string folder = Path.Combine(Dir, cards ? "cards" : "prizes");
+            var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+            foreach (Entry e in Entries)
+            {
+                if (cards)
+                {
+                    if (e.Art != null) { files["art\\" + e.No + e.Art.Ext] = e.Art.Bytes; files[e.No + ".jpg"] = Prints.Jpg(Prints.Card(this, e)); }
+                }
+                else
+                {
+                    if (e.Art != null) files[e.No + e.Art.Ext] = e.Art.Bytes;
+                    if (Kind == "minifig" && e.Shape != null) files[e.No + e.Shape.Ext] = e.Shape.Bytes;
+                }
+            }
+            Directory.CreateDirectory(cards ? Path.Combine(folder, "art") : folder);
+            foreach (var kv in files)
+            {
+                string to = Path.Combine(folder, kv.Key);
+                if (!(File.Exists(to) && new FileInfo(to).Length == kv.Value.Length && File.ReadAllBytes(to).SequenceEqual(kv.Value))) Replace(to, kv.Value);
+            }
+            // Numbered files that belong to nothing any more.
+            foreach (string f in Directory.GetFiles(folder, "*", System.IO.SearchOption.AllDirectories))
+                if (Regex.IsMatch(Path.GetFileNameWithoutExtension(f), "^[0-9]+$") && !files.ContainsKey(f.Substring(folder.Length + 1))) Recycle(f, false);
+
+            if (ownPrints)
+            {
+                if (PrintsFrom != null)
+                    foreach (string n in new[] { "header", "pack", "box" })
+                        if (Find(PrintsFrom, n) is string own && Find(Dir, n) == null) File.Copy(own, Path.Combine(Dir, Path.GetFileName(own)));
+                PrintsFrom = null;
+                return;
+            }
+            if (cards) { Put("pack", Shot(Prints.Pack(this))); Put("box", Shot(Prints.Box(this))); }
+            else Put("header", Shot(Prints.Machine(this)));
+        }
+        private static Pic Shot(BitmapSource b) => new Pic { Bytes = Prints.Jpg(b), Ext = ".jpg", Image = b };
+
         private static int? Price(object v) => Num(v) is double d && d >= 1 ? (int?)Math.Min(999990, d) : null;
 
         public Dictionary<string, object> ToJson()
@@ -405,6 +596,16 @@ namespace ItemMaker
             if (Limited) o["limited"] = true;
             if (Model.Length > 0 && (Format.Id == "goods" || Format.Id == "figure_loose" && !OwnShape)) o["model_from"] = Model;
             if (Appeal.Count > 0) o["appeal"] = Appeal.ToDictionary(k => k.Key, k => (object)Math.Round(k.Value, 2));
+            if (Format.IsSet)
+            {
+                bool cards = Format.Id == Sets.Cards;
+                foreach (string k in new[] { "series", "tags", "hype", "quality", "limited", "appeal", "wholesale" }) o.Remove(k);
+                if (cards) { o.Remove("circle"); o["code"] = CodeOrUsual; if (Finished) o["finished_cards"] = true; }
+                else { o.Remove("retail"); o["price"] = Retail ?? 300; o["kind"] = Kind; }
+                if (!ownPrints) o["auto_prints"] = true;
+                o["next_no"] = Next;
+                o[cards ? "cards" : "prizes"] = EntriesJson();
+            }
             foreach (var kv in Json) if (!Known.Contains(kv.Key) && !(kv.Key == "series" && Series != null)) o[kv.Key] = kv.Value;
             return o;
         }
@@ -426,6 +627,7 @@ namespace ItemMaker
                 PagesChanged = Pages.Count > 0;
             }
             Put("cover", Cover ?? (UsesShape && Shape != null ? ItemMaker.Preview.Portrait(this) : null));
+            if (Format.IsSet) PutEntries();
             PutShape();
             Put("back", Back);
             Put("spine", Spine);
@@ -526,6 +728,13 @@ namespace ItemMaker
             }
             else if (o is IEnumerable list)
             {
+                if (o is List<object> rows && rows.Count > 0)
+                {
+                    sb.Append("[\n");
+                    for (int i = 0; i < rows.Count; i++) { sb.Append(pad); Put(sb, rows[i], depth + 1); sb.Append(i + 1 < rows.Count ? ",\n" : "\n"); }
+                    sb.Append(end).Append(']');
+                    return;
+                }
                 sb.Append('[');
                 bool first = true;
                 foreach (object x in list) { if (!first) sb.Append(", "); first = false; Put(sb, x, depth + 1); }

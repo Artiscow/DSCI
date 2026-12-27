@@ -29,6 +29,12 @@ namespace CustomItems
         public static Outline Trace(Texture2D t)
         {
             Outline.Grid(t.width, t.height, out int gw, out int gh);
+            return Outline.Trace(Alpha(t, gw, gh), gw, gh);
+        }
+
+        /// How solid the picture is, as gw x gh values with the first row at the top.
+        public static byte[] Alpha(Texture2D t, int gw, int gh)
+        {
             int mip = 0;
             while (mip + 1 < t.mipmapCount && (t.width >> (mip + 1)) >= gw && (t.height >> (mip + 1)) >= gh) mip++;
             Color32[] px = t.GetPixels32(mip);
@@ -36,7 +42,7 @@ namespace CustomItems
             var a = new byte[gw * gh];
             for (int y = 0; y < gh; y++)
                 for (int x = 0; x < gw; x++) a[y * gw + x] = px[(h - 1 - Mathf.Min(h - 1, (int)((y + .5f) * h / gh))) * w + Mathf.Min(w - 1, (int)((x + .5f) * w / gw))].a;
-            return Outline.Trace(a, gw, gh);
+            return a;
         }
 
         /// A small copy for the shop's pages, with its see-through parts.
@@ -139,6 +145,47 @@ namespace CustomItems
             skin.SetPixels32(px);
             skin.Apply(true);
             return Finish(skin, line.id + "_skin");
+        }
+
+        /// A rectangle of the 2048 sheet, in pixels from its top left, as texture coordinates.
+        private static Vector4 At(float x0, float y0, float x1, float y1) => new Vector4(x0 / Size, 1f - y1 / Size, x1 / Size, 1f - y0 / Size);
+
+        private static Color32[] Sheet(Color32 c)
+        {
+            var px = new Color32[Size * Size];
+            for (int i = 0; i < px.Length; i++) px[i] = c;
+            return px;
+        }
+
+        private static Texture2D Done(Color32[] px, string name)
+        {
+            var t = new Texture2D(Size, Size, TextureFormat.RGB24, true);
+            t.SetPixels32(px);
+            t.Apply(true);
+            return Finish(t, name);
+        }
+
+        /// The print of a booster pack, laid out like the game's: the front with room for the seals, and the back.
+        public static Texture2D PackSheet(Texture2D front, string id)
+        {
+            var pic = new Picture(front);
+            Color32[] px = Sheet(pic.Average(.35f));
+            pic.Draw(px, At(106, 150, 916, 1290), 0);
+            pic.Draw(px, At(1140, 160, 1480, 640), 0);
+            return Done(px, id + "_pack_skin");
+        }
+
+        /// The print of a booster box: front, back, lid, bottom and sides.
+        public static Texture2D BoxSheet(Texture2D front, Texture2D pack, string id)
+        {
+            Picture pic = new Picture(front), small = new Picture(pack);
+            Color32[] px = Sheet(pic.Average(.35f));
+            pic.Draw(px, At(7, 7, 940, 568), 6);
+            pic.Draw(px, At(1007, 7, 1940, 568), 6);
+            pic.Draw(px, At(7, 627, 940, 1116), 6);
+            small.Draw(px, At(7, 1177, 496, 1738), 6);
+            small.Draw(px, At(567, 1177, 1056, 1738), 6);
+            return Done(px, id + "_box_skin");
         }
 
         private static void DrawFile(Color32[] px, string path, Vector4 rect)
