@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
@@ -21,7 +21,6 @@ namespace ItemMaker
         public double PriceFactor;
         public bool Back, Spine, SpineOnRight;
         public string Pages;          // the name of its pages, null = it has none
-        public bool Kurofune, Media;
         public DecorKind Decor;       // set for decorations
         public bool IsSet => Id == Sets.Gacha || Id == Sets.Cards;   // many prizes or cards in one item
 
@@ -33,21 +32,21 @@ namespace ItemMaker
                 Icon = "M14,7 C11,4.5 7,4.5 4,5.5 V22 C7,21 11,21 14,23.5 C17,21 21,21 24,22 V5.5 C21,4.5 17,4.5 14,7 Z M14,7 V23.5" },
             new Format { Id = "magazine", Name = "Magazine", W = .182, H = .257, D = .008, PriceFactor = .9, Back = true, Spine = true, SpineOnRight = true, Pages = "Pages", CoverHint = "1000 x 1412",
                 Icon = "M6,4 H22 V24 H6 Z M9,8 H19 M9,12 H14 V20 H9 Z M17,12 H19 M17,16 H19 M17,20 H19" },
-            new Format { Id = "dvd", Name = "DVD", W = .135, H = .19, D = .014, PriceFactor = 3.5, Back = true, Spine = true, Pages = "Screenshots", Media = true, CoverHint = "1000 x 1407",
+            new Format { Id = "dvd", Name = "DVD", W = .135, H = .19, D = .014, PriceFactor = 3.5, Back = true, Spine = true, Pages = "Screenshots", CoverHint = "1000 x 1407",
                 Icon = "M14,4 A10,10 0 1 1 13.99,4 Z M14,11 A3,3 0 1 1 13.99,11 Z M8,14 A6,6 0 0 1 14,8" },
-            new Format { Id = "game", Name = "PC game", W = .21, H = .3, D = .06, PriceFactor = 6, Back = true, Spine = true, Pages = "Screenshots", Media = true, CoverHint = "1050 x 1500",
+            new Format { Id = "game", Name = "PC game", W = .21, H = .3, D = .06, PriceFactor = 6, Back = true, Spine = true, Pages = "Screenshots", CoverHint = "1050 x 1500",
                 Icon = "M9,9 H19 A5,5 0 0 1 24,14 L25,19 A2.6,2.6 0 0 1 20.5,21 L18,18 H10 L7.5,21 A2.6,2.6 0 0 1 3,19 L4,14 A5,5 0 0 1 9,9 Z M8,13.5 H12 M10,11.5 V15.5 M18,12.5 V12.6 M20,14.6 V14.7" },
             new Format { Id = "goods", Name = "Goods", W = .08, H = .12, D = .02, PriceFactor = 1.2, Back = true, CoverHint = "800 x 1200",
                 Icon = "M14,3 A3,3 0 1 1 13.99,3 Z M14,9 V11 M8,11 H20 A2,2 0 0 1 22,13 V23 A2,2 0 0 1 20,25 H8 A2,2 0 0 1 6,23 V13 A2,2 0 0 1 8,11 Z M14,15 L15,17.2 L17.4,17.4 L15.6,19 L16.2,21.3 L14,20 L11.8,21.3 L12.4,19 L10.6,17.4 L13,17.2 Z" },
             new Format { Id = Charm.Id, Name = "Keychain", W = .064, H = .136, D = .019, PriceFactor = 1.2, CoverHint = "any shape",
                 Icon = "M14,2 A3,3 0 1 1 13.99,2 Z M14,8 V13.5 M7,11.5 L11,13.5 H17 L21,11.5 V19 A7,6 0 0 1 7,19 Z M11.3,18.4 V18.5 M16.7,18.4 V18.5 M13,21.4 H15" },
-            new Format { Id = "tapestry", Name = "Tapestry", W = .515, H = .728, D = .006, PriceFactor = 3, Kurofune = true, CoverHint = "1030 x 1456",
+            new Format { Id = "tapestry", Name = "Tapestry", W = .515, H = .728, D = .006, PriceFactor = 3, CoverHint = "1030 x 1456",
                 Icon = "M5,7 H23 M7,7 V23 H21 V7 M5,23 H23 M9,7 L14,3 L19,7 M10,19 L13,14 L15,17 L16.5,15 L18,19 Z" },
-            new Format { Id = "dakimakura", Name = "Dakimakura", W = .3, H = .42, D = .07, PriceFactor = 7, Kurofune = true, CoverHint = "1000 x 2400",
+            new Format { Id = "dakimakura", Name = "Dakimakura", W = .3, H = .42, D = .07, PriceFactor = 7, CoverHint = "1000 x 2400",
                 Icon = "M10,3 C12,4 16,4 18,3 C19.5,3 20,4 20,5 C19,11 19,17 20,23 C20,24.5 19.5,25 18,25 C16,24 12,24 10,25 C8.5,25 8,24.5 8,23 C9,17 9,11 8,5 C8,4 8.5,3 10,3 Z" },
-            new Format { Id = "figure", Name = "Boxed figure", W = .22, H = .32, D = .18, PriceFactor = 9, Back = true, Spine = true, Kurofune = true, CoverHint = "1000 x 1455",
+            new Format { Id = "figure", Name = "Boxed figure", W = .22, H = .32, D = .18, PriceFactor = 9, Back = true, Spine = true, CoverHint = "1000 x 1455",
                 Icon = "M5,8 L14,4 L23,8 V21 L14,25 L5,21 Z M5,8 L14,12 L23,8 M14,12 V25" },
-            new Format { Id = "figure_loose", Name = "Loose figure", W = .15, H = .25, D = .15, PriceFactor = 6, Kurofune = true, CoverHint = "900 x 1500",
+            new Format { Id = "figure_loose", Name = "Loose figure", W = .15, H = .25, D = .15, PriceFactor = 6, CoverHint = "900 x 1500",
                 Icon = "M14,3 A3.2,3.2 0 1 1 13.99,3 Z M14,9.4 V17 M9,13 L14,11 L19,13 M14,17 L11,22 M14,17 L17,22 M7,25 H21 A7,3 0 0 0 7,25 Z" },
             Deco("poster_framed", "Framed poster", "M6,3 H22 V25 H6 Z M9,6 H19 V22 H9 Z M9,18 L12.5,13.5 L15,16.5 L16.5,15 L19,18"),
             Deco("poster", "Taped poster", "M7,5 H21 V23 H7 Z M5,8 L10,3 M18,3 L23,8 M5,20 L10,25 M18,25 L23,20 M10,18 L13,13.5 L15,16 L18,18"),
@@ -95,21 +94,6 @@ namespace ItemMaker
 
         public static int Round10(double yen) => Math.Max(10, (int)Math.Round(yen / 10) * 10);
         public static int Wholesale(int retail, int heat) => Round10(retail * new[] { .58, .48, .43, .33, .25, .17 }[heat]);
-
-        /// Who sells it, and what the shop needs before it can be ordered.
-        public static void Source(Format f, int heat, bool limited, out string seller, out string needs)
-        {
-            int level = 1;
-            seller = "Nekomata Distribution";
-            if (limited) { seller = "The back route"; level = 9; }
-            else if (f.Kurofune) { seller = "Kurofune Trading"; level = 4; }
-            else if (f.Media && heat >= 3) { seller = "Sanji Direct"; level = 7; }
-            var parts = new List<string>();
-            if (level > 1) parts.Add("shop level " + level);
-            if (heat == 3) parts.Add("the 2F 18+ floor");
-            if (heat >= 4) parts.Add("the back room");
-            needs = parts.Count == 0 ? "Nothing, it is there from day one" : char.ToUpper(string.Join(" and ", parts)[0]) + string.Join(" and ", parts).Substring(1);
-        }
     }
 
     /// A picture held in memory, ready to be written as a file the game can read.

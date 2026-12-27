@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -163,8 +163,6 @@ namespace ItemMaker
                 a.Changed = () => { if (a.Value == null) Item.Appeal.Remove(key); else Item.Appeal[key] = a.Value.Value / 100; Touch(); };
                 appeal.Add(a); Get<StackPanel>("AppealRows").Children.Add(a);
             }
-            var lim = Get<CheckBox>("Limited");
-            lim.Click += (s, e) => { Item.Limited = lim.IsChecked == true; Touch(); ShowNumbers(); };
             Get<Button>("More").Click += (s, e) => ShowMore(Get<StackPanel>("MoreBox").Visibility != Visibility.Visible);
 
             // preview
@@ -199,7 +197,7 @@ namespace ItemMaker
             {
                 Item.Switch(!Item.On);
                 Fill(); RefreshList();
-                Say(Item.On ? "Switched on. Restart the game to see it." : "Switched off. It stays here, but the game will not load it.", true);
+                Say(Item.On ? "Switched on. Open the Custom Store on the shop PC to see it." : "Switched off. It stays here, but the game will not load it.", true);
             });
             Get<Button>("Copy").Click += (s, e) => Duplicate();
             Get<Button>("Delete").Click += (s, e) => DeleteItem();
@@ -233,9 +231,8 @@ namespace ItemMaker
             Box("CodeBox").Text = Item.Code;
             hype.Set(Item.Hype * 100); quality.Set(Item.Quality);
             for (int i = 0; i < appeal.Count; i++) appeal[i].Set(Item.Appeal.TryGetValue(Rules.Customers[i, 0], out double v) ? v * 100 : (double?)null);
-            Get<CheckBox>("Limited").IsChecked = Item.Limited;
             filling = false;
-            ShowMore(Item.Hype != null || Item.Quality != null || Item.Limited || Item.Appeal.Count > 0);
+            ShowMore(Item.Hype != null || Item.Quality != null || Item.Appeal.Count > 0);
             Get<StackPanel>("Actions").Visibility = Item.Dir != null ? Visibility.Visible : Visibility.Hidden;
             Get<Button>("Toggle").Content = Item.On ? "Switch off" : "Switch on";
             string notice = Item.Problem != null ? "Part of this item could not be read: " + Item.Problem.TrimEnd('.') + ". Fill in what is missing and save to repair it."
@@ -289,7 +286,7 @@ namespace ItemMaker
             bool deco = f.Decor != null;
             foreach (string n in new[] { "CircleCol", "TagsBox", "WholesaleCol" }) Get<StackPanel>(n).Visibility = deco || f.IsSet && (n != "CircleCol" || f.Id == Sets.Cards) ? Visibility.Collapsed : Visibility.Visible;
             Get<Button>("More").Visibility = deco || f.IsSet ? Visibility.Collapsed : Visibility.Visible;
-            if (deco || f.IsSet) Get<StackPanel>("MoreBox").Visibility = Visibility.Collapsed; else ShowMore(Item.Hype != null || Item.Quality != null || Item.Limited || Item.Appeal.Count > 0);
+            if (deco || f.IsSet) Get<StackPanel>("MoreBox").Visibility = Visibility.Collapsed; else ShowMore(Item.Hype != null || Item.Quality != null || Item.Appeal.Count > 0);
             Get<StackPanel>("LookBox").Visibility = deco ? Visibility.Visible : Visibility.Collapsed;
             if (deco) look.Range(0, 5, f.Decor.Appeal);
             Get<StackPanel>("SeriesBox").Visibility = !f.IsSet && (!deco || f.Id == "cutout") ? Visibility.Visible : Visibility.Collapsed;
@@ -364,7 +361,7 @@ namespace ItemMaker
                 cover.Show(Item.Cover, w, h);
                 if (Item.PictureReady) Error("CoverError", null);
                 bool solid = Item.Cover != null && Item.Cover.Outline.X.Length == 4;
-                Txt("CoverHint").Text = key ? KeyHint() : shape ? "This is what the Furniture app shows. PNG or JPG."
+                Txt("CoverHint").Text = key ? KeyHint() : shape ? "This is what the store shows. PNG or JPG."
                     : f.Id == "cutout" ? (solid ? "This picture has no see-through background, so the cutout is a plain rectangle. For a cut shape, use a PNG with a transparent background." : "Use a PNG with a transparent background. It is cut out around the edge, with a thin white border.")
                     : f.Id == "floor_sticker" ? "Any shape. A PNG with a transparent background is cut out around its edge."
                     : "Any shape, nothing is cut off. PNG or JPG, about 1000 x 1414 for a normal poster.";
@@ -544,34 +541,15 @@ namespace ItemMaker
             Format f = Item.Format;
             if (f.Decor != null)
             {
-                Txt("PriceHint").Text = "What one costs in the Furniture app. You get half of it back if you sell it.";
+                Txt("PriceHint").Text = "What one costs in the Custom Store. You get half of it back if you sell it.";
                 Txt("PriceHint").Foreground = Ui.Soft;
             }
             if (f.Id == Sets.Gacha) Txt("PriceHint").Text = "What one turn of the machine costs. You pay half of that for each capsule, " + (Sets.Big(Item.Kind) ? 30 : 50) + " in a carton.";
             if (f.Id == Sets.Cards) Txt("PriceHint").Text = "You pay about half of this for a pack. A box of 20 costs customers a little less than 20 packs.";
             if (f.IsSet) Txt("PriceHint").Foreground = Ui.Soft;
-            Rules.Source(Item.Format, Item.Heat, Item.Limited, out string seller, out string needs);
             var g = Get<Grid>("Facts");
             g.Children.Clear(); g.RowDefinitions.Clear();
-            string[,] rows = { { "Type", Item.Format.Name }, { "Rating", Rules.Ratings[Item.Heat] }, { "List price", "\u00A5" + retail.ToString("N0") }, { "You pay", "\u00A5" + cost.ToString("N0") }, { "Sold by", seller }, { "You need", needs } };
-            if (f.Decor != null)
-            {
-                double[] s = Item.Size();
-                string place = f.Decor.Mount == "wall" ? "On a wall" : f.Decor.Mount == "ceiling" ? "Hangs from the ceiling" : f.Decor.Mount == "flat" ? "Lies on the floor" : "Stands on the floor";
-                rows = new[,] { { "Type", f.Name }, { "Rating", Rules.Ratings[Item.Heat] }, { "Price", "\u00A5" + retail.ToString("N0") }, { "Size", s == null ? "-" : Cm(s[1]) + " x " + Cm(s[0]) }, { "Goes", place },
-                    { "Sold in", "Furniture app, Decorations" }, { "You need", Item.Heat >= 4 ? "The back room" : Item.Heat == 3 ? "The 2F 18+ floor" : Item.Heat == 2 ? "An 18+ area to put it in" : "Nothing, it is there from day one" } };
-            }
-            string place3 = Item.Heat >= 4 ? "The back room" : Item.Heat == 3 ? "The 2F 18+ floor" : Item.Heat == 2 ? "An 18+ area" : null;
-            if (f.Id == Sets.Gacha)
-                rows = new[,] { { "Type", Sets.Kinds[Sets.KindAt(Item.Kind), 1] }, { "Rating", Rules.Ratings[Item.Heat] }, { "One turn", "\u00A5" + (Item.Retail ?? 300) }, { "Prizes", Item.Entries.Count + (Item.Entries.Any(x => x.Secret) ? ", " + Item.Entries.Count(x => x.Secret) + " secret" : "") },
-                    { "A carton", "\u00A5" + ((Item.Retail ?? 300) / 2 * (Sets.Big(Item.Kind) ? 30 : 50)).ToString("N0") }, { "Sold by", "NEKO-PON, on the shop PC" }, { "You need", "A capsule machine" + (place3 != null ? " and " + char.ToLower(place3[0]) + place3.Substring(1) : "") } };
-            if (f.Id == Sets.Cards)
-            {
-                string all = string.Join(", ", Enumerable.Range(0, 6).Select(i => Tuple.Create(i, Item.Entries.Count(x => x.Power == i))).Where(x => x.Item2 > 0).Select(x => x.Item2 + " " + Sets.RarityNames[x.Item1].ToLower()));
-                int packYen = Rules.Round10(retail * (1 + .3 * Math.Max(0, Item.Heat - 1)));
-                rows = new[,] { { "Type", "Card set for YOIBANA" }, { "Rating", Rules.Ratings[Math.Max(1, Item.Heat)] }, { "Cards", Item.Entries.Count + (all.Length > 0 ? ": " + all : "") }, { "A pack", "\u00A5" + packYen.ToString("N0") + ", 5 cards" }, { "A box", "\u00A5" + Rules.Round10(packYen * 20 * .95).ToString("N0") + ", 20 packs" },
-                    { "Sold in", "The order site, as pack and box" }, { "You need", place3 ?? "Nothing, it is there from day one" } };
-            }
+            string[,] rows = Facts.Of(Item);
             for (int i = 0; i < rows.GetLength(0); i++)
             {
                 g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -611,7 +589,7 @@ namespace ItemMaker
                 Item.Save(ItemsDir);
                 Dirty = false;
                 Fill(); RefreshList();
-                Say(Item.On ? "Saved. Restart the game to see it." : "Saved. It is switched off, so the game will not load it yet.", true);
+                Say(Item.On ? "Saved. Open the Custom Store on the shop PC to see it." : "Saved. It is switched off, so the game will not load it yet.", true);
             });
         }
 
@@ -637,7 +615,7 @@ namespace ItemMaker
                     Item.Save(ItemsDir);
                     Dirty = false;
                     Fill(); RefreshList();
-                    Say(Item.On ? "Saved. Restart the game to see it." : "Saved. It is switched off, so the game will not load it yet.", true);
+                    Say(Item.On ? "Saved. Open the Custom Store on the shop PC to see it." : "Saved. It is switched off, so the game will not load it yet.", true);
                 });
             }
             finally { Mouse.OverrideCursor = null; }

@@ -19,12 +19,13 @@ namespace CustomItems
         private static readonly string[] Order = { "C", "UC", "R", "SR", "UR", "SEC" };
 
         public TcgSet set;
-        public string dir;
+        public string dir, itemId;
         private string pack, box;
         private bool framed;
         private Dictionary<string, string> files = new Dictionary<string, string>();   // card id -> its picture
 
-        private static readonly List<CardSet> all = new List<CardSet>();
+        internal static readonly List<CardSet> all = new List<CardSet>();
+        public static int Count => all.Count;
         private static readonly Dictionary<string, CardSet> owner = new Dictionary<string, CardSet>();
         private static readonly Dictionary<string, TcgLibrary.Entry> shown = new Dictionary<string, TcgLibrary.Entry>();
         private static readonly Dictionary<string, Texture2D> fronts = new Dictionary<string, Texture2D>();
@@ -120,13 +121,15 @@ namespace CustomItems
             return masks[name] = Art.Finish(t, "custom_fx_" + name);
         }
 
-        public static CardSet Load(string dir, Dictionary<string, object> json, int wave)
+        public static CardSet Load(string dir, Dictionary<string, object> json)
         {
             string folder = Path.GetFileName(dir), title = json.S("title") ?? json.S("title_en") ?? folder;
             TcgSet like = TcgSet.Load("yb01") ?? throw new Exception("this version of the game has no card game");
             // The game reads the set's id out of card ids, up to the first underscore.
             string id = "cs" + Regex.Replace(json.S("id").Substring("custom-".Length), "[^a-z0-9]", "");
-            if (all.Any(s => s.set.id == id)) throw new Exception("another card set has nearly the same folder name, so the game could not tell them apart. Rename this folder or add an \"id\"");
+            CardSet had = all.Find(s => s.set.id == id);
+            if (had != null && had.itemId != json.S("id")) throw new Exception("another card set has nearly the same folder name, so the game could not tell them apart. Rename this folder or add an \"id\"");
+            int wave = had?.set.wave ?? all.Select(s => s.set.wave).DefaultIfEmpty(2).Max() + 1;   // the game has two card sets of its own
             var set = new TcgSet
             {
                 id = id, en = title, ja = json.S("title_ja") ?? title, wave = wave, code = (json.S("code") ?? "CS" + wave.ToString("00")).ToUpperInvariant(),
@@ -143,7 +146,7 @@ namespace CustomItems
             foreach (var kv in like.factions) set.factions[kv.Key] = kv.Value;
             foreach (var kv in like.kinds) set.kinds[kv.Key] = kv.Value;
 
-            var mine = new CardSet { set = set, dir = dir, framed = !json.B("finished_cards") };
+            var mine = new CardSet { set = set, dir = dir, itemId = json.S("id"), framed = !json.B("finished_cards") };
             var byId = (Dictionary<string, TcgCardDef>)AccessTools.Field(typeof(TcgSet), "byId").GetValue(set);
             List<object> cards = json.Has("cards") ? json["cards"] as List<object> : null;
             int at = 0;
@@ -196,18 +199,37 @@ namespace CustomItems
 
         private static int Round10(float yen) => Mathf.RoundToInt(yen / 10f) * 10;
 
-        /// Makes the set known to the game.
+        /// Makes the set known to the game. An older version of the same set gives way; its cards may still be in use, so only the lists change.
         public void Keep()
         {
+            Drop(set.id);
             all.Add(this);
             foreach (string card in files.Keys) owner[card] = this;
             TcgLibrary lib = TcgLibrary.Load();
-            if (lib == null || lib.Set(set.id) != null) return;
+            if (lib == null) return;
+            lib.sets.RemoveAll(a => a != null && a.setId == set.id);
+            lib.sets.Add(Prints());
+        }
+
+        internal TcgLibrary.SetArt Prints()
+        {
             Texture2D front = Art.OnWhite(Art.Load(pack)), wide = Art.OnWhite(Art.Load(box));
             var a = new TcgLibrary.SetArt { setId = set.id, packSkin = Art.PackSheet(front, set.id), boxSkin = Art.BoxSheet(wide, front, set.id) };
             a.packFront = Art.Finish(front, set.id + "_pack");
             a.boxFront = Art.Finish(wide, set.id + "_box");
-            lib.sets.Add(a);
+            return a;
         }
+
+        /// Forgets a set and every picture of it, those on the game's card materials included.
+        public static void Drop(string id)
+        {
+            all.RemoveAll(s => s.set.id == id);
+            foreach (string card in owner.Keys.Where(k => k.StartsWith(id + "_")).ToList()) { owner.Remove(card); fronts.Remove(card); }
+            foreach (string key in shown.Keys.Where(k => k.StartsWith(id + "_")).ToList()) { shown.Remove(key); TcgCard.Forget(key); }
+        }
+
+        /// The game's own copies of the numbers used in duels.
+        private static readonly Dictionary<string, Hshop.Tcg.Duel.DuelCard> duel = AccessTools.Field(typeof(TcgDuelCards), "cache")?.GetValue(null) as Dictionary<string, Hshop.Tcg.Duel.DuelCard>;
+        public static void DropDuel(string id) { if (duel != null) foreach (string k in duel.Keys.Where(k => k.StartsWith(id + "_")).ToList()) duel.Remove(k); }
     }
 }

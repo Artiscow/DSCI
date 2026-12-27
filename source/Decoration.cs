@@ -16,7 +16,7 @@ namespace CustomItems
     /// pictures and sizes fixed. The front of every model faces +Z, as with the game's.
     internal class Decoration
     {
-        public string folder;
+        public string folder, id;    // the id in item.json; the game knows a cutout by another one
         public FurnitureDef def;
         public GameObject prefab;
         public Texture2D picture;    // what the Furniture app shows
@@ -52,7 +52,7 @@ namespace CustomItems
 
             int price = json.Has("retail") && json.I("retail") > 0 ? json.I("retail") : kind.Price;
             float appeal = json.Has("look") ? Mathf.Clamp(json.F("look"), 0f, 10f) : (float)kind.Appeal;
-            var deco = new Decoration { folder = folder, prefab = go, picture = picture };
+            var deco = new Decoration { folder = folder, id = id, prefab = go, picture = picture };
             deco.def = new FurnitureDef
             {
                 id = id, unit = go.name, nameEn = title, nameJa = ja, price = price, level = 1, w = Mathf.Max(.03f, w), d = Mathf.Max(.01f, d), h = Mathf.Max(.01f, h),

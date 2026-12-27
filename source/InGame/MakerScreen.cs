@@ -1,0 +1,677 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Windows.Media.Imaging;
+using CustomItems.Shared;
+using Hshop.UI;
+using Hshop.UI.ViewModels;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace CustomItems.Maker
+{
+    using ItemMaker;
+    using Item = ItemMaker.Item;
+    using static Kit;
+
+    /// The Item Maker as an app on the shop PC: the same fields, rules and files as the desktop program (ItemMaker/MainWindow.cs),
+    /// but what is saved goes straight into the running game.
+    internal partial class MakerScreen : HsScreen, IBackHandler
+    {
+        public HsUIRoot Ui => ui;
+        public Item Item = new Item();
+        public bool Dirty { get; private set; }
+
+        private PcAppBar bar;
+        private VisualElement list, types, decor, sets, modelRow, modelMenu, shapeBox, setBox, slots, pagesBox, pages, sizeBox, codeCol, circleCol, seriesBox, ratings, tagsBox, tags, turnPrices, priceBoxes, wholesaleCol, lookBox, moreBox, actions, notice, sides, facts, stage;
+        private Label heading, noticeText, modelLabel, modelHint, shapeName, shapeInfo, shapeError, picturesTitle, coverError, coverHint, pagesTitle, pagesEmpty, sizeHint, titleError, seriesHint, retailLabel, priceHint, status, stageHint, sumTitle, sumCircle, listEmpty;
+        private Button toggle, modelPick, shapeChoose, shapeRemove, more, save, visit;
+        private Box title, titleJa, circle, code, series, tag, retail, wholesale;
+        private Auto turn, height, look, hype, quality;
+        private readonly List<Auto> appeal = new List<Auto>();
+        private Slot cover, back, spine;
+        private ScrollView scroll;
+        private readonly Preview preview = new Preview();
+        private readonly List<Texture2D> thumbs = new List<Texture2D>();
+        private bool built, busy;
+
+        public MakerScreen(HsUIRoot ui) : base(ui, MakerApp.Screen, "DepthPc") { }
+        public override bool UseWipe => false;
+        public override bool HidesHud => true;
+
+        // ---- the window
+
+        protected override void Build()
+        {
+            Label name = Q<Label>("title");
+            bar = new PcAppBar(Root, name, Leave, null, () => { HsSfx.Back(); PcApps.Minimise(ui, Id); }, null);
+            foreach (string n in new[] { "money", "level", "cash-caption", "tabs", "subtitle" }) Q(n)?.Show(false);
+            Root.Q(null, "pc-winbtns").style.marginLeft = StyleKeyword.Auto;
+            Label hint = Q<Label>("hint");
+            if (hint != null) hint.text = "";
+            if (hint?.parent != null && hint.parent != Root && hint.parent.Q("body") == null) hint.parent.Show(false);
+
+            VisualElement body = Q("body");
+            body.Clear();
+            body.style.flexDirection = FlexDirection.Row; body.style.alignItems = Align.Stretch;
+            body.Pad(0, 0);
+            body.Put(Items(), Form(), Side());
+            Root.RegisterCallback<KeyDownEvent>(e =>
+            {
+                if (!e.ctrlKey || HsConfirm.IsOpen) return;
+                if (e.keyCode == KeyCode.S) { Save(); e.StopPropagation(); }
+                if (e.keyCode == KeyCode.N) { New(); e.StopPropagation(); }
+            }, TrickleDown.TrickleDown);
+            built = true;
+        }
+
+        private VisualElement Items()
+        {
+            VisualElement col = Col().Back(Pink).Round(10).Pad(14, 10).Gap(0, 12);
+            col.style.width = 268; col.style.flexShrink = 0;
+            col.Add(Primary("+  New item", New).Gap(0, 2, 16, 2));
+            col.Add(Caption("Your items").Gap(0, 0, 6, 6));
+            col.Add(listEmpty = Hint("Nothing here yet. Choose a type, add a cover, and press Save. Your item will appear here.").Gap(0, 6, 0, 6));
+            ScrollView s = Scroll(); list = s.contentContainer; col.Add(s);
+            col.Add(Link("Open the items folder", () => Application.OpenURL("file:///" + Plugin.ItemsDir.Replace('\\', '/'))).Gap(8));
+            return col;
+        }
+
+        private VisualElement Form()
+        {
+            scroll = Scroll(); scroll.style.flexBasis = 0;
+            VisualElement f = scroll.contentContainer; f.Pad(4, 22); f.style.paddingBottom = 50;
+            void H(string s) => f.Add(Title(s));
+
+            heading = Text("", 26, true, null, false); heading.style.flexShrink = 1; heading.style.flexGrow = 1;
+            actions = Row().Put(toggle = Small("", Toggle).Gap(0, 6), Small("Duplicate", Duplicate).Gap(0, 6), Small("Delete", Delete, Bad)); actions.style.flexShrink = 0;
+            VisualElement top = Row().Put(heading, actions); top.style.minHeight = 38; f.Add(top);
+            f.Add(notice = Col().Back(new Color(1, .945f, .84f)).Border(1, new Color(.9f, .72f, .36f)).Round(8).Pad(10, 14).Gap(12).Put(noticeText = Text("", 15)));
+
+            H("What is it?");
+            f.Add(Caption("Something to sell")); f.Add(types = Row(true));
+            f.Add(Caption("A decoration for your shop").Gap(8, 0, 6)); f.Add(decor = Row(true));
+            f.Add(Caption("A whole series").Gap(8, 0, 6)); f.Add(sets = Row(true));
+            foreach (Format x in Format.All)
+            {
+                Format format = x; bool wide = x.Decor != null || x.IsSet;
+                var c = new Choice(x.Name, () => Pick(format), Icon(x.Icon), !wide) { Tag = x };
+                c.style.width = wide ? 196 : 124; if (wide) c.style.justifyContent = Justify.FlexStart; else c.Pad(10, 4);
+                (x.IsSet ? sets : wide ? decor : types).Add(c);
+            }
+            modelPick = Tap(() => modelMenu.Show(!modelMenu.Shown()), Text("", 17, false, null, false), new HsIcon("chevron-down")).Back(White).Border(1.5f, Edge).Pad(8, 12); modelPick.style.justifyContent = Justify.SpaceBetween;
+            f.Add(modelRow = Col().Gap(10).Put(modelLabel = Caption(""), modelPick, modelMenu = Col().Back(White).Border(1.5f, Line).Round(8).Pad(4, 4).Gap(4), modelHint = Hint("").Gap(6)));
+            modelRow.style.maxWidth = 460;
+
+            // 3D model
+            shapeName = Text("", 17, true, null, false); shapeInfo = Hint("").Gap(2);
+            VisualElement about = Col().Put(shapeName, shapeInfo); about.style.flexGrow = 1; about.style.flexShrink = 1;
+            VisualElement card = Row().Back(Panel).Round(8).Pad(12, 14).Put(about, shapeRemove = Link("Remove", () => { Item.Shape = null; Touch(); ShowShape(); ShowPictures(); ShowSize(); }), shapeChoose = Small("Choose a file", () => One("Choose a 3D model", Dialogs.Models, SetShape)).Gap(0, 0, 0, 6));
+            turn = new Auto("Turn", 0, v => Math.Round(v) + "\u00B0"); turn.Range(-180, 180, 0); turn.style.flexGrow = 1;
+            turn.Changed = () => { Item.Turn = turn.Value ?? 0; Touch(); preview.Show(Item); ShowSize(); TurnTo(0, false); };
+            f.Add(shapeBox = Col().Put(Title("3D model"), card, shapeError = Error(), Row().Gap(14).Put(turn, Small("Tip it over", () => { Item.Tilt = Item.Tilt >= 180 ? -90 : Item.Tilt + 90; Touch(); preview.Show(Item); Redraw(); ShowSize(); }).Gap(0, 0, 8, 12))));
+
+            f.Add(setBox = Entries());
+
+            // pictures
+            f.Add(picturesTitle = Title("Pictures"));
+            f.Add(slots = Row()); slots.style.alignItems = Align.FlexStart;
+            cover = new Slot(); back = new Slot(); spine = new Slot(); back.Rename("Back", "Made from the cover"); spine.Rename("Spine", "");
+            slots.Put(cover, back, spine);
+            cover.Chosen = p => SetPicture(p, x => Item.Cover = x, -24); cover.Removed = () => { Item.Cover = null; Touch(); ShowPictures(); };
+            back.Chosen = p => SetPicture(p, x => Item.Back = x, 156); back.Removed = () => { Item.Back = null; Touch(); ShowPictures(); };
+            spine.Chosen = p => SetPicture(p, x => Item.Spine = x, Item.Format.SpineOnRight ? -68 : 68); spine.Removed = () => { Item.Spine = null; Touch(); ShowPictures(); };
+            f.Add(coverError = Error()); f.Add(coverHint = Hint("").Gap(10));
+
+            pagesTitle = Caption("").Gap(); pagesTitle.style.flexGrow = 1;
+            f.Add(pagesBox = Col().Gap(26).Put(Row().Put(pagesTitle, Small("Add pictures", () => AddPages(Dialogs.Choose("Choose one or more pictures", Dialogs.Pictures, true)))),
+                Col().Back(Panel).Round(8).Pad(12, 12).Gap(8).Put(pagesEmpty = Hint(""), pages = Row(true))));
+
+            height = new Auto("Height", 77, v => Math.Round(v) + " cm", 100, 1); height.Changed = () => { Item.Height = height.Value / 100; Touch(); ShowSize(); };
+            f.Add(sizeBox = Col().Put(Title("Size"), height, sizeHint = Hint("").Gap(2)));
+
+            // details
+            H("Details");
+            f.Add(Caption("Title"));
+            f.Add(title = new Box("", 120, v => { Item.Title = v.Trim(); Touch(); if (Item.Title.Length > 0) Fail(titleError, null); if (preview.Packed) { preview.Show(Item); Redraw(); } code.Hint = "Automatic: " + Sets.CodeFor(Item.Title); }));
+            f.Add(titleError = Error());
+            titleJa = new Box("Optional", 120, v => { Item.TitleJa = v.Trim(); Touch(); if (preview.Packed) { preview.Show(Item); Redraw(); } });
+            circle = new Box("Optional", 120, v => { Item.Circle = v.Trim(); Touch(); });
+            code = new Box("", 6, v => { Item.Code = Regex.Replace(v.ToUpperInvariant(), "[^A-Z0-9]", ""); Touch(); });
+            VisualElement names = Pair(Field("Japanese title", titleJa), circleCol = Field("Circle, author or maker", circle)); names.Add(codeCol = Field("Set code", code)); f.Add(names);
+            f.Add(seriesBox = Col().Gap(14).Put(Caption("Series"), series = new Box("Optional", 80, v => { Item.Series = v.Trim(); Touch(); }), seriesHint = Hint("").Gap(6)));
+            f.Add(Caption("Rating").Gap(18, 0, 7)); f.Add(ratings = Row(true));
+            for (int i = 0; i < 6; i++) { int heat = i; ratings.Add(new Choice(Rules.Ratings[i], () => { Item.Heat = heat; Touch(); Mark(ratings, r => (int)r.Tag == heat); ShowNumbers(); }) { Tag = i }); }
+            tag = new Box("Add your own tag", 40, v => { }); tag.style.width = 260; tag.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { AddTag(); e.StopPropagation(); } }, TrickleDown.TrickleDown);
+            f.Add(tagsBox = Col().Put(Caption("Tags").Gap(10, 0, 3), Hint("Customers look for the things they like. Pick what fits.").Gap(0, 0, 8), tags = Row(true), Row().Gap(3).Put(tag, Small("Add", AddTag).Gap(0, 0, 0, 8))));
+
+            // price
+            H("Price");
+            f.Add(turnPrices = Row(true));
+            foreach (int p in Sets.Prices) { int price = p; turnPrices.Add(new Choice("\u00A5" + p, () => { Item.Retail = price; Touch(); Mark(turnPrices, r => (int)r.Tag == price); ShowNumbers(); }) { Tag = p }); }
+            retail = new Box("", 6, v => { Item.Retail = Yen(v); Touch(); ShowNumbers(); }, true); wholesale = new Box("", 6, v => { Item.Wholesale = Yen(v); Touch(); ShowNumbers(); }, true);
+            f.Add(priceBoxes = Pair(Col().Put(retailLabel = Caption(""), retail), wholesaleCol = Col().Put(Caption("What you pay per copy"), wholesale)).Gap());
+            foreach (Box b in new[] { retail, wholesale }) b.style.width = 230;
+            f.Add(priceHint = Hint("").Gap(8));
+            look = new Auto("Adds to the look", 1, v => v.ToString("0.0", CultureInfo.InvariantCulture), 5, .1); look.Changed = () => { Item.Look = look.Value == null ? null : (double?)Math.Round(look.Value.Value, 1); Touch(); };
+            f.Add(lookBox = Col().Gap(18).Put(look, Hint("Better looks raise your shop's rating. The game's own decorations add 0.3 to 3.")));
+
+            // more
+            f.Add(more = Link("", () => ShowMore(!moreBox.Shown())).Gap(26, 0, 0, -8)); more.style.alignSelf = Align.FlexStart;
+            hype = new Auto("Popularity", 50); quality = new Auto("Quality", 50);
+            hype.Changed = () => { Item.Hype = hype.Value / 100; Touch(); }; quality.Changed = () => { Item.Quality = (int?)quality.Value; Touch(); };
+            f.Add(moreBox = Col().Gap(8).Put(Hint("All of this is optional. Anything left on Automatic is decided by the game.").Gap(0, 0, 12), hype, quality, Caption("How much each kind of customer wants it").Gap(16, 0, 8)));
+            for (int i = 0; i < Rules.Customers.GetLength(0); i++)
+            {
+                string key = Rules.Customers[i, 0]; var a = new Auto(Rules.Customers[i, 1], 50);
+                a.Changed = () => { if (a.Value == null) Item.Appeal.Remove(key); else Item.Appeal[key] = a.Value.Value / 100; Touch(); };
+                appeal.Add(a); moreBox.Add(a);
+            }
+            return scroll;
+        }
+
+        private VisualElement Side()
+        {
+            VisualElement col = Col().Back(White).Round(10).Gap(0, 0, 0, 12); col.style.width = 372; col.style.flexShrink = 0; col.style.overflow = Overflow.Hidden;
+            stage = Col().Back(Panel); stage.style.height = 330; stage.style.flexShrink = 0; stage.style.justifyContent = Justify.FlexEnd; stage.style.alignItems = Align.Center;
+            stage.Add(stageHint = Hint("").Gap(0, 0, 16)); stageHint.pickingMode = PickingMode.Ignore;
+            Stage();
+            sides = Row(true).Gap(12, 10, 0, 14); sides.style.justifyContent = Justify.Center; sides.style.flexShrink = 0;
+            foreach (string n in new[] { "Front", "Spine", "Back", "In its pack", "Prize", "Machine card", "Card", "Pack", "Box" }) { string side = n; var c = new Choice(n, () => Look(side)) { Tag = n }; c.Pad(4, 12).Gap(0, 6, 6); sides.Add(c); }
+            ScrollView s = Scroll(); s.contentContainer.Pad(8, 20);
+            s.Add(sumTitle = Text("", 21, true)); s.Add(sumCircle = Text("", 15, true, BerryDark, false).Gap(2)); s.Add(facts = Col().Gap(14));
+            VisualElement foot = Col().Pad(12, 20); foot.style.flexShrink = 0; foot.style.paddingBottom = 18;
+            foot.Put(status = Text("", 15, true).Gap(0, 0, 8), visit = Link("See it in the Custom Store", Visit).Gap(0, 0, 8, -8), save = Primary("Save item", Save));
+            visit.style.alignSelf = Align.FlexStart;
+            return col.Put(stage, sides, s, foot);
+        }
+
+        private readonly Dictionary<string, Texture2D> icons = new Dictionary<string, Texture2D>();
+        private Texture2D Icon(string data)
+        {
+            if (icons.TryGetValue(data, out Texture2D t) && t != null) return t;
+            var v = new System.Windows.Media.DrawingVisual();
+            using (var d = v.RenderOpen()) { d.PushTransform(new System.Windows.Media.ScaleTransform(3, 3)); d.DrawGeometry(null, new System.Windows.Media.Pen(System.Windows.Media.Brushes.White, 1.7), System.Windows.Media.Geometry.Parse(data)); d.Pop(); }
+            var b = new RenderTargetBitmap(84, 84, 96, 96, System.Windows.Media.PixelFormats.Pbgra32); b.Render(v);
+            t = b.Texture; BitmapSource.Textures.Remove(t);
+            return icons[data] = t;
+        }
+
+        // ---- opening and leaving
+
+        protected override void OnOpen()
+        {
+            bar.SetApp(MakerApp.App); bar.SetBrowser(null);
+            if (!Dirty) { if (Item.Dir != null && Directory.Exists(Item.Dir)) Open(Item.Load(Item.Dir, true)); else Open(new Item()); }
+            RefreshList();
+        }
+        /// What is not saved yet stays as it is until the app is opened again.
+        private void Leave() { HsSfx.Back(); PcApps.GoHome(ui, Id); }
+        public bool HandleBack()
+        {
+            if (Root.panel?.focusController?.focusedElement is VisualElement e && (e is TextField || e.GetFirstAncestorOfType<TextField>() != null)) { e.Blur(); return true; }
+            Leave();
+            return true;
+        }
+
+        public void Open(Item it)
+        {
+            foreach (Texture2D t in BitmapSource.Textures) UnityEngine.Object.Destroy(t);
+            BitmapSource.Textures.Clear();
+            Item = it; Dirty = false; Fill(); Say("", true); scroll.scrollOffset = Vector2.zero; SelectCurrent(); TurnTo(-24, false);
+        }
+        public void New() => LeaveItem(() => { Open(new Item()); });
+
+        /// Goes on when the item on screen may be replaced: nothing to save, saved now, or given up.
+        private void LeaveItem(Action then)
+        {
+            if (busy) return;
+            if (!Dirty) { then(); return; }
+            HsConfirm.Show(Root, new HsConfirm.Spec
+            {
+                Title = "Save your changes?", Body = "\u201C" + Item.Name + "\u201D has changes that are not saved yet.", Ok = "Save", Cancel = "Cancel", OnOk = () => Save(then),
+                Row = row => { var b = new Button(() => { HsConfirm.Close(); Dirty = false; then(); }) { text = "Don't save", name = "confirm-discard" }; b.AddToClassList("hs-btn"); b.AddToClassList("hs-confirm__cancel"); row.Add(b); row.schedule.Execute(() => { foreach (VisualElement x in row.Children()) { x.style.minWidth = 0; x.style.width = 168; x.style.marginLeft = x.style.marginRight = 6; x.style.paddingLeft = x.style.paddingRight = 4; } }); }
+            });
+        }
+
+        private void Fill()
+        {
+            series.Value = Item.Series ?? ""; series.SetEnabled(Item.Series != null);
+            look.Set(Item.Look); turn.Set(Item.Turn == 0 ? (double?)null : Item.Turn);
+            title.Value = Item.Title; titleJa.Value = Item.TitleJa; circle.Value = Item.Circle; code.Value = Item.Code; tag.Value = "";
+            retail.Value = Item.Retail?.ToString(); wholesale.Value = Item.Wholesale?.ToString();
+            hype.Set(Item.Hype * 100); quality.Set(Item.Quality);
+            for (int i = 0; i < appeal.Count; i++) appeal[i].Set(Item.Appeal.TryGetValue(Rules.Customers[i, 0], out double v) ? v * 100 : (double?)null);
+            actions.visible = Item.Dir != null;
+            toggle.Rename(Item.On ? "Switch off" : "Switch on");
+            string t = Item.Problem != null ? "Part of this item could not be read: " + Item.Problem.TrimEnd('.') + ". Fill in what is missing and save to repair it."
+                : !Item.On ? "This item is switched off, so the game does not load it."
+                : Item.HasSkin ? "This item has its own skin.png, so in the shop the game uses that instead of the cover, back and spine here." : null;
+            notice.Show(t != null); noticeText.text = t ?? "";
+            code.Hint = "Automatic: " + Sets.CodeFor(Item.Title);
+            foreach (Label l in new[] { titleError, coverError, shapeError }) Fail(l, null);
+            Entry was = current;
+            OpenEntries();
+            if (was != null && Item.Entries.Contains(was)) Select(was);
+            ShowTags(); ShowFormat();
+        }
+
+        private void Touch()
+        {
+            Dirty = true;
+            if (Item.Format.IsSet) seriesAt = Time.unscaledTime + .22f;
+            if (status.text.Length > 0) Say("", true);
+            Heading();
+        }
+
+        private void Heading()
+        {
+            heading.text = Item.Name; bar.SetTitle("Item Maker" + (Dirty ? "  \u2022  not saved" : ""));
+            sumTitle.text = Item.Title.Length > 0 ? Item.Title : "Untitled";
+            sumCircle.text = Item.Circle; sumCircle.Show(Item.Circle.Length > 0 && Item.Format.Decor == null && Item.Format.Id != Sets.Cards);
+        }
+
+        // ---- type
+
+        private void Pick(Format f)
+        {
+            if (f == Item.Format) return;
+            Item.Format = f; Item.Model = ""; Item.OwnShape = f.Id == "figure_loose"; Item.Height = null; Item.Retail = null; retail.Value = "";
+            Touch(); if (f.IsSet) OpenEntries(); ShowFormat(); TurnTo(-24);
+        }
+
+        private static void Mark(VisualElement row, Func<Choice, bool> on) { foreach (VisualElement c in row.Children()) if (c is Choice x) x.On = on(x); }
+
+        private static readonly string[,] kinds = KindNames();
+        private static string[,] KindNames() { var k = new string[5, 2]; for (int i = 0; i < 5; i++) { k[i, 0] = Sets.Kinds[i, 0]; k[i, 1] = Sets.Kinds[i, 1]; } return k; }
+
+        private void ShowFormat()
+        {
+            Format f = Item.Format;
+            foreach (VisualElement r in new[] { types, decor, sets }) Mark(r, c => c.Tag == f);
+            ShowModels();
+            bool deco = f.Decor != null;
+            circleCol.Show(!deco && f.Id != Sets.Cards); tagsBox.Show(!deco && !f.IsSet); wholesaleCol.Show(!deco && !f.IsSet);
+            more.Show(!deco && !f.IsSet);
+            if (deco || f.IsSet) moreBox.Show(false); else ShowMore(Item.Hype != null || Item.Quality != null || Item.Appeal.Count > 0);
+            lookBox.Show(deco); if (deco) look.Range(0, 5, f.Decor.Appeal);
+            seriesBox.Show(!f.IsSet && (!deco || f.Id == "cutout"));
+            seriesHint.text = f.Id == "cutout" ? "Products with exactly the same series sell a little better near this cutout." : "Needed only if a cutout should help sell it: give both the same series.";
+            retailLabel.text = f.Id == Sets.Cards ? "One pack, in yen" : deco ? "Price in yen" : "List price in yen";
+            // the game counts every card pack as at least mild
+            ratings[0].Show(f.Id != Sets.Cards);
+            int heat = f.Id == Sets.Cards ? Math.Max(1, Item.Heat) : Item.Heat; Mark(ratings, r => (int)r.Tag == heat);
+            setBox.Show(f.IsSet); codeCol.Show(f.Id == Sets.Cards);
+            turnPrices.Show(f.Id == Sets.Gacha); priceBoxes.Show(f.Id != Sets.Gacha); Mark(turnPrices, r => (int)r.Tag == (Item.Retail ?? 300));
+            height.Range(5, Item.MaxHeight * 100, Item.UsualHeight * 100); height.Set(Item.Height * 100);
+            back.Show(f.Back); spine.Show(f.Spine); pagesBox.Show(f.Pages != null);
+            foreach (Choice r in sides.Children())
+            {
+                string n = (string)r.Tag, of = n == "Prize" || n == "Machine card" ? Sets.Gacha : n == "Card" || n == "Pack" || n == "Box" ? Sets.Cards : null;
+                r.Show(!(of != (f.IsSet ? f.Id : null) || n == "Spine" && !f.Spine || n == "In its pack" && f.Id != Charm.Id || n == "Back" && deco && f.Decor.Mount != "floor" && f.Decor.Mount != "ceiling"));
+            }
+            NoSide();
+            preview.Packed = false; preview.Side = First;
+            ShowShape(); ShowPages(); ShowPictures(); ShowNumbers();
+        }
+
+        private void ShowModels()
+        {
+            Format f = Item.Format;
+            string[,] models = f.Id == "goods" ? Rules.GoodsModels : f.Id == "figure_loose" ? Rules.FigureModels : f.Id == Sets.Gacha ? kinds : null;
+            modelRow.Show(models != null); modelMenu.Show(false);
+            if (models == null) return;
+            modelLabel.text = f.Id == Sets.Gacha ? "What is in the capsules?" : f.Id == "goods" ? "What kind of goods?" : "Which model?";
+            string now = f.Id == Sets.Gacha ? Item.Kind : f.Id == "figure_loose" && Item.OwnShape ? Rules.Own : Item.Model, shown = now;   // else set by hand in item.json
+            modelMenu.Clear();
+            for (int i = 0; i < models.GetLength(0); i++)
+            {
+                string id = models[i, 0]; if (id == now) shown = models[i, 1];
+                Button b = Link(models[i, 1], () => PickModel(id)); b.style.justifyContent = Justify.FlexStart; modelMenu.Add(b);
+            }
+            modelPick.Rename(shown);
+            modelHint.text = f.Id == Sets.Gacha ? (Sets.Big(Item.Kind) ? "They come in large 65 mm capsules, 50 to a machine." : "They come in 50 mm capsules, 80 to a machine.") : f.Id == "figure_loose"
+                ? Item.OwnShape ? "Your model stands on the shelf. You can also order it and sell it like any other figure." : (Item.Model == "" ? "A flat card figure with your picture on it." : "The shop shows the game's own 3D figure. Your cover is used on the order site and in menus.")
+                : Item.Model == "" ? "A pack on a hook, with your picture on the front." : "Your picture is printed on the game's own model. The preview shows it as a plain pack.";
+        }
+
+        private void PickModel(string id)
+        {
+            if (Item.Format.Id == Sets.Gacha) { Item.Kind = id; Touch(); ShowModels(); RefreshEntries(); ShowPictures(); ShowNumbers(); TurnTo(-24); return; }
+            Item.OwnShape = id == Rules.Own; Item.Model = Item.OwnShape ? "" : id; Touch(); ShowModels(); ShowShape(); ShowPictures(); ShowNumbers();
+        }
+
+        // ---- 3D model and size
+
+        private void One(string what, string filter, Action<string> set) { string[] f = Dialogs.Choose(what, filter, false); if (f.Length > 0) set(f[0]); }
+
+        public void SetShape(string path) => Try("", () => { Item.Shape = Shape3D.Load(path); Item.Turn = Item.Tilt = 0; turn.Set(null); Touch(); ShowShape(); ShowPictures(); ShowNumbers(); NoSide(); TurnTo(-24); });
+
+        private void ShowShape()
+        {
+            shapeBox.Show(Item.UsesShape);
+            Shape3D s = Item.Shape; int n = s == null ? 0 : s.File.Triangles;
+            shapeName.text = s == null ? "Choose your 3D model" : s.Name;
+            shapeInfo.text = s == null ? "GLB works best. VRM, glTF, OBJ and STL work too." : n.ToString("N0") + " triangles." + (n > 150000 ? " That is a lot for one object. If the game slows down, use a simpler version." : "") + (s.File.Note != null ? " " + s.File.Note : "");
+            shapeChoose.Rename(s == null ? "Choose a file" : "Replace"); shapeRemove.Show(s != null); turn.parent.Show(s != null);
+            if (s != null) Fail(shapeError, null);
+        }
+
+        private static string Cm(double m) => Math.Max(1, Math.Round(m * 100)) + " cm";
+        private void ShowSize()
+        {
+            bool on = Item.Format.Decor != null || Item.UsesShape;
+            sizeBox.Show(on);
+            if (!on) return;
+            double[] s = Item.Size(); double wanted = Math.Min(Item.MaxHeight, Item.Height ?? Item.UsualHeight);
+            sizeHint.Show(s != null);
+            if (s != null) sizeHint.text = (Item.Format.Id == "floor_sticker" ? Cm(s[1]) + " long and " + Cm(s[0]) + " wide" : Cm(s[1]) + " tall and " + Cm(s[0]) + " wide") + (Item.UsesShape ? ", " + Cm(s[2]) + " deep" : "") + "."
+                + (s[1] < wanted - .005 ? " It is so wide that it was made smaller to fit." : Item.Format.Id == "cutout" ? " An adult is about 170 cm." : "");
+            ShowNumbers();
+        }
+
+        // ---- pictures
+
+        private void SetPicture(string path, Action<Pic> set, double angle)
+        {
+            if (Item.Format.IsSet) { Try("", () => { set(Pic.Load(path)); SetSide(Item.Format.Id == Sets.Cards ? "Pack" : "Machine card"); Touch(); ShowPictures(); TurnTo(0); }); return; }
+            Try("", () =>
+            {
+                Pic p = Pic.Load(path);
+                if (Item.Format.Id == Charm.Id)
+                    try { var c = p.Charm; }
+                    catch (Exception ex) { throw new Exception(Path.GetFileName(path) + " cannot be used: " + ex.Message + "."); }
+                set(p); Touch(); ShowPictures(); NoSide(); TurnTo(angle);
+            });
+        }
+        public void SetCover(string p) => cover.Chosen(p);
+        public void SetBack(string p) => back.Chosen(p);
+        public void SetSpine(string p) => spine.Chosen(p);
+
+        private void ShowPictures()
+        {
+            Format f = Item.Format;
+            if (f.IsSet)
+            {
+                bool cards = f.Id == Sets.Cards;
+                picturesTitle.text = cards ? "Pack and box" : "Machine card";
+                cover.Rename(cards ? "Pack picture" : "Banner picture", cards ? "Taken from your rarest card. Click to choose another picture" : "Made from your prizes. Click to choose a wide picture instead");
+                if (cards) cover.Show(Item.Cover, 236 * 832 / 1324f, 236); else cover.Show(Item.Cover, 440, 440 * 352 / 1024f);
+                coverHint.text = cards ? "Printed on the booster pack and the booster box, with your title over it. Best size: 832 x 1324." : "The card behind the machine's window. It also shows your title, the prizes and the price. Best size: 1024 x 352.";
+                Fail(coverError, null);
+                SetSide(preview.Side ?? First); ShowSeries(); ShowSize();
+                return;
+            }
+            double h = 250, w = h * f.W / f.H, bh = 165; bool deco = f.Decor != null, shape = Item.UsesShape, key = f.Id == Charm.Id;
+            if (key && Item.Cover != null)
+                try { var c = Item.Cover.Charm; }
+                catch (Exception ex) { Item.Cover = null; Fail(coverError, "That picture cannot be used: " + ex.Message + "."); }
+            picturesTitle.text = deco || key ? "Picture" : "Pictures";
+            cover.Rename(deco || key ? "Picture" : "Cover", shape ? "Made from your model. Click to choose a picture instead" : key ? "Click to choose a PNG with a transparent background" : deco ? "Click to choose your picture" : "Click to choose your cover");
+            if (deco || key)
+            {
+                // Decorations take the shape of their picture.
+                double shown = Item.Cover != null ? (double)Item.Cover.Image.PixelWidth / Item.Cover.Image.PixelHeight : shape || key ? 1 : .707;
+                h = Math.Min(250, 440 / shown); w = h * shown;
+                cover.Show(Item.Cover, (float)w, (float)h);
+                if (Item.PictureReady) Fail(coverError, null);
+                bool solid = Item.Cover != null && Item.Cover.Outline.X.Length == 4;
+                coverHint.text = key ? KeyHint() : shape ? "This is what the store shows. PNG or JPG."
+                    : f.Id == "cutout" ? (solid ? "This picture has no see-through background, so the cutout is a plain rectangle. For a cut shape, use a PNG with a transparent background." : "Use a PNG with a transparent background. It is cut out around the edge, with a thin white border.")
+                    : f.Id == "floor_sticker" ? "Any shape. A PNG with a transparent background is cut out around its edge." : "Any shape, nothing is cut off. PNG or JPG, about 1000 x 1414 for a normal poster.";
+                preview.Show(Item); Redraw(); ShowSize();
+                return;
+            }
+            cover.Show(Item.Cover, (float)w, (float)h); back.Show(Item.Back, (float)(bh * f.W / f.H), (float)bh); spine.Show(Item.Spine, (float)Math.Max(28, bh * f.D / f.H), (float)bh);
+            if (shape && Item.PictureReady) Fail(coverError, null);
+            string hint = shape ? "The cover is what the order site and menus show." : "Best size: " + f.CoverHint + " or the same shape. PNG or JPG.";
+            if (Item.Cover != null)
+            {
+                double a = (double)Item.Cover.Image.PixelWidth / Item.Cover.Image.PixelHeight / (f.W / f.H);
+                if (f.Id == "dakimakura") hint = "The box shows the middle of your picture. The full pillow, " + f.CoverHint + ", is used on display stands.";
+                else if (a > 1.12) hint = "Your cover is wider than a " + f.Word + ", so its sides are cut off as shown. Best size: " + f.CoverHint + ".";
+                else if (a < .88) hint = "Your cover is taller than a " + f.Word + ", so its top and bottom are cut off as shown. Best size: " + f.CoverHint + ".";
+                Fail(coverError, null);
+            }
+            if (f.Spine && Item.Spine == null) hint += " An empty spine is filled from the cover.";
+            coverHint.text = hint;
+            preview.Show(Item); Redraw(); ShowSize();
+        }
+
+        private string KeyHint()
+        {
+            if (Item.Cover == null) return "The charm is cut out around your picture, in clear acrylic with a thin white border. Your title goes on the card of its pack.";
+            Charm c = Item.Cover.Charm; string N(double v) => Math.Round(v * 100, 1).ToString(CultureInfo.InvariantCulture);
+            return (c.Solid ? "This picture has no see-through background, so the charm is a plain rectangle. For a cut shape, use a PNG with a transparent background."
+                : c.Dropped ? "Some parts were too far from the rest to hold on to, so they were left out. Move them closer in your picture to keep them."
+                : "Cut out around your picture, in clear acrylic with a thin white border.") + " The charm is " + N(c.Width) + " x " + N(c.Height) + " cm.";
+        }
+
+        public void AddPages(string[] files)
+        {
+            if (files.Length == 0) return;
+            var failed = new List<string>();
+            foreach (string f in Item.Sorted(files.Where(Pic.IsPicture)))
+                try { Item.Pages.Add(Pic.Load(f)); Item.PagesChanged = true; } catch (Exception) { failed.Add(Path.GetFileName(f)); }
+            Touch(); ShowPages();
+            if (failed.Count > 0) Say("These could not be read and were left out: " + string.Join(", ", failed), false);
+        }
+
+        private void ShowPages()
+        {
+            string kind = Item.Format.Pages ?? "Pages";
+            pagesTitle.text = kind + (Item.Pages.Count > 0 ? " (" + Item.Pages.Count + ")" : "");
+            pagesEmpty.text = kind == "Pages" ? "Optional. Add all pages in one go, and they are put in order by file name." : "Optional. Add screenshots, and they are put in order by file name.";
+            pagesEmpty.Show(Item.Pages.Count == 0);
+            pages.Clear();
+            for (int i = 0; i < Item.Pages.Count; i++)
+            {
+                int n = i; VisualElement pic = Col().Size(90, 122); pic.Picture(Item.Pages[i].Image.Texture, true);
+                Button B(string icon, string what, bool on, Action act) { var k = new HsIcon(icon); k.style.width = k.style.height = 16; Button b = Tap(act, k).Size(28, 28); b.tooltip = what; b.SetEnabled(on); return b; }
+                VisualElement row = Row().Put(B("chevron-left", "Move page " + (n + 1) + " earlier", n > 0, () => Move(n, -1)), B("close", "Remove page " + (n + 1), true, () => { Item.Pages.RemoveAt(n); PagesEdited(); }), B("chevron-right", "Move page " + (n + 1) + " later", n < Item.Pages.Count - 1, () => Move(n, 1)));
+                row.style.justifyContent = Justify.Center;
+                pages.Add(Col().Gap(0, 10, 10).Put(pic, row));
+            }
+        }
+        public void Move(int n, int by) { Pic p = Item.Pages[n]; Item.Pages.RemoveAt(n); Item.Pages.Insert(n + by, p); PagesEdited(); }
+        private void PagesEdited() { Item.PagesChanged = true; Touch(); ShowPages(); }
+
+        // ---- tags and numbers
+
+        private void ShowTags()
+        {
+            tags.Clear();
+            foreach (string t in Rules.Tags.Concat(Item.Tags.Where(x => !Rules.Tags.Contains(x))).ToList())
+            {
+                Choice c = null;
+                c = new Choice(t == "scifi" ? "sci-fi" : t.Replace('_', ' '), () => { c.On = !c.On; if (c.On) Item.Tags.Add(t); else Item.Tags.Remove(t); Touch(); }) { On = Item.Tags.Contains(t) };
+                tags.Add(c.Pad(4, 12));
+            }
+        }
+        private void AddTag()
+        {
+            foreach (string t in tag.Value.Split(','))
+            {
+                string s = Regex.Replace(t.Trim().ToLowerInvariant(), "\\s+", "-");
+                if (s == "sci-fi") s = "scifi"; if (s == "slice-of-life") s = "slice_of_life";
+                if (s.Length > 0 && !Item.Tags.Contains(s)) { Item.Tags.Add(s); Touch(); }
+            }
+            tag.Value = ""; ShowTags();
+        }
+        private static int? Yen(string v) => int.TryParse(v, out int n) && n > 0 ? n : (int?)null;
+
+        private void ShowNumbers()
+        {
+            int autoRetail = Item.Format.Retail(Item.Heat), price = Item.Retail ?? autoRetail, autoCost = Rules.Wholesale(price, Item.Heat), cost = Item.Wholesale ?? autoCost, gain = price - cost;
+            retail.Hint = "Automatic: " + autoRetail.ToString("N0"); wholesale.Hint = "Automatic: " + autoCost.ToString("N0");
+            Format f = Item.Format;
+            priceHint.text = f.Decor != null ? "What one costs in the Custom Store. You get half of it back if you sell it."
+                : f.Id == Sets.Gacha ? "What one turn of the machine costs. You pay half of that for each capsule, " + (Sets.Big(Item.Kind) ? 30 : 50) + " in a carton."
+                : f.Id == Sets.Cards ? "You pay about half of this for a pack. A box of 20 costs customers a little less than 20 packs."
+                : gain > 0 ? "You earn about \u00A5" + gain.ToString("N0") + " on every copy sold at list price. Prices drift a little with demand." : "At this price you lose money on every copy. Raise the list price or lower what you pay.";
+            priceHint.style.color = f.Decor == null && !f.IsSet && gain <= 0 ? Bad : Soft;
+            string[,] rows = Facts.Of(Item);
+            facts.Clear();
+            for (int i = 0; i < rows.GetLength(0); i++)
+            {
+                Label a = Text(rows[i, 0], 15, false, Soft), b = Text(rows[i, 1], 15, true); a.style.width = 96; a.style.flexShrink = 0; b.style.flexShrink = 1; b.style.flexGrow = 1; b.style.flexBasis = 0;
+                VisualElement r = Row().Gap(0, 0, 7).Put(a, b); r.style.alignItems = Align.FlexStart; facts.Add(r);
+            }
+            Heading();
+        }
+
+        private void ShowMore(bool on) { moreBox.Show(on); more.Rename(on ? "Hide more options" : "More options: popularity, quality, customers"); }
+
+        // ---- saving
+
+        public void Save() => Save(null);
+        private void Save(Action then)
+        {
+            if (busy) return;
+            bool noTitle = Item.Title.Length == 0;
+            Fail(titleError, noTitle ? "Give your item a title." : null);
+            VisualElement at = null; string wrong = null;
+            if (Item.Format.IsSet)
+            {
+                bool cards = Item.Format.Id == Sets.Cards; string one = cards ? "card" : "prize";
+                int bare = Item.Entries.Count(e => e.Art == null && !(e.Shape != null && Item.Kind == "minifig"));
+                string set = cards && Item.Entries.Count < Sets.MinCards ? "Add at least 5 cards. A pack holds 5 different ones." : Item.Entries.Count == 0 ? "Add at least one prize." : bare > 0 ? (bare == 1 ? "One " + one + " has no picture yet." : bare + " " + one + "s have no picture yet.") : null;
+                Fail(coverError, null); Fail(shapeError, null); Fail(entryError, set);
+                if (set != null) { wrong = set; at = setBox; } else if (noTitle) { wrong = "It still needs a title."; at = title; }
+            }
+            else
+            {
+                bool plain = Item.Format.Decor != null || Item.Format.Id == Charm.Id, noShape = Item.UsesShape && Item.Shape == null, noPicture = !Item.UsesShape && Item.Cover == null;
+                Fail(shapeError, noShape ? "Add a 3D model file." : null);
+                Fail(coverError, noPicture ? (plain ? "Add a picture. There is nothing to show without one." : "Add a cover picture. The game cannot show the item without one.") : null);
+                if (noShape || noPicture || noTitle)
+                {
+                    wrong = "It still needs " + string.Join(" and ", new[] { noShape ? "a 3D model" : null, noPicture ? (plain ? "a picture" : "a cover") : null, noTitle ? "a title" : null }.Where(x => x != null)) + ".";
+                    at = noShape ? shapeBox : noPicture ? slots : title;
+                }
+            }
+            if (wrong != null) { HsSfx.Error(); Say("Not saved yet. " + wrong, false); if (at == title) title.Focus(); Root.schedule.Execute(() => scroll.ScrollTo(at)); return; }
+
+            Work("Saving\u2026", () => Try("The item could not be saved. ", () =>
+            {
+                Item.Save(Plugin.ItemsDir);
+                Dirty = false;
+                string error = Item.On ? Live.Update(Item.Dir) : null;
+                Fill(); RefreshList();
+                if (error != null) Say("Saved, but the game cannot use it yet: " + error + ".", false);
+                else Say(Item.On ? "Saved. It is in the Custom Store now." : "Saved. It is switched off, so the store does not have it.", true);
+                visit.Show(Item.On && error == null);
+                then?.Invoke();
+            }));
+        }
+
+        /// Says what is going on, lets the page show it, and then does it: drawing cards and packs takes a moment.
+        private void Work(string what, Action act)
+        {
+            busy = true; Say(what, true); save.SetEnabled(false);
+            Root.schedule.Execute(() => { try { act(); } finally { busy = false; save.SetEnabled(true); } }).StartingIn(60);
+        }
+
+        private void Visit() => Store.Leave(this, ui, Item.Format.Decor != null ? Store.Decor : Item.Format.Id == Sets.Gacha ? Store.Toys : Store.Goods);
+
+        private void Toggle() { if (busy) return; Work("One moment\u2026", () => Try("The item could not be switched. ", () =>
+        {
+            string old = Item.Dir;
+            Item.Switch(!Item.On);
+            string error = null;
+            if (Item.On) error = Live.Update(Item.Dir); else Live.Withdraw(old);
+            Fill(); RefreshList();
+            Say(error != null ? "Switched on, but the game cannot use it yet: " + error + "." : Item.On ? "Switched on. It is in the Custom Store now." : "Switched off. The store no longer has it. What your shop still has of it disappears the next time you load the save.", error == null);
+        })); }
+
+        private void Duplicate() => LeaveItem(() => Try("The item could not be duplicated. ", () =>
+        {
+            Item copy = Item.Load(Item.Dir, true);
+            copy.PrintsFrom = copy.Dir; copy.Dir = null; copy.HasSkin = false; copy.Json.Remove("id"); copy.Title += " (copy)";
+            Open(copy); Touch(); Say("This is a copy. Change it and save it as a new item.", true);
+        }));
+
+        private void Delete()
+        {
+            if (busy) return;
+            string text = Item.Format.Id == Sets.Cards ? "The set goes to the Recycle Bin. Its cards leave your binder and decks, and its packs and boxes your shop, the next time you load the save." : Item.Format.Id == Sets.Gacha ? "The series goes to the Recycle Bin. Machines loaded with it are empty the next time you load the save." : Item.Format.Decor != null ? "The item goes to the Recycle Bin. Any you have in your shop disappear the next time you load the save." : "The item goes to the Recycle Bin. Copies on your shop's shelves disappear the next time you load the save, and unopened boxes of it can no longer be used.";
+            HsConfirm.Show(Root, "Delete \u201C" + Item.Name + "\u201D?", text, "Delete item", () => Try("The item could not be deleted. ", () =>
+            {
+                string name = Item.Name, dir = Item.Dir;
+                Item.Recycle(dir, true); Live.Withdraw(dir);
+                RefreshList(); Open(new Item()); Say(name + " was moved to the Recycle Bin.", true);
+            }), true, "Cancel");
+        }
+
+        // ---- the list
+
+        public void RefreshList()
+        {
+            foreach (Texture2D t in thumbs) UnityEngine.Object.Destroy(t);
+            thumbs.Clear(); list.Clear();
+            foreach (string d in Directory.GetDirectories(Plugin.ItemsDir).Where(d => !Path.GetFileName(d).StartsWith(".")).OrderBy(d => Path.GetFileName(d).TrimStart('_'), StringComparer.OrdinalIgnoreCase))
+            {
+                string dir = d; Item it = Item.Load(dir, false);
+                Texture2D img = Thumb(Item.Find(dir, "cover") ?? Item.Find(dir, "pack") ?? Item.Find(dir, "header"));
+                bool broken = it.Problem != null || it.Format.IsSet && it.Entries.Count == 0 || img == null && !it.Format.IsSet && !(it.Format.Id == "prop" && Shape3D.Find(dir) != null);
+                VisualElement pic = Col().Size(38, 50).Round(4).Back(Panel).Gap(0, 10); pic.style.flexShrink = 0; if (img != null) pic.Picture(img);
+                VisualElement text = Col().Put(Text(it.Name, 15, true, null, false), Text(broken ? "Needs fixing" : it.Format.Name + (it.On ? "" : ", off"), 14, false, broken ? Bad : Soft, false)); text.style.flexShrink = 1; text.style.flexGrow = 1; text.style.minWidth = 0;
+                Button b = Tap(() => { if (dir != Item.Dir) LeaveItem(() => Open(Item.Load(dir, true))); }, pic, text).Pad(6, 8).Gap(0, 0, 3); b.style.justifyContent = Justify.FlexStart; b.style.opacity = it.On ? 1 : .6f; b.userData = dir;
+                list.Add(b);
+            }
+            listEmpty.Show(list.childCount == 0);
+            SelectCurrent();
+        }
+        private void SelectCurrent() { if (!built) return; foreach (VisualElement e in list.Children()) e.Back(Item.Dir != null && (string)e.userData == Item.Dir ? White : None); }
+
+        private Texture2D Thumb(string path)
+        {
+            if (path == null) return null;
+            try
+            {
+                var b = new BitmapImage(); b.BeginInit(); b.DecodePixelHeight = 100; b.StreamSource = new MemoryStream(File.ReadAllBytes(path)); b.EndInit();
+                Texture2D t = b.Texture; BitmapSource.Textures.Remove(t); thumbs.Add(t);
+                return t;
+            }
+            catch (Exception) { return null; }
+        }
+
+        // ---- small things
+
+        private static void Fail(Label l, string text) { l.text = text ?? ""; l.Show(text != null); }
+        private void Say(string text, bool good) { status.text = text; status.style.color = good ? Good : Bad; status.Show(text.Length > 0); visit.Show(false); }
+        private void Try(string what, Action act)
+        {
+            try { act(); }
+            catch (UnauthorizedAccessException) { Say(what + "Windows did not allow writing to the items folder.", false); }
+            catch (Exception ex) { Plugin.Log.LogDebug(ex); Say(what + ex.Message, false); }
+        }
+
+        /// A place for one picture.
+        private class Slot : VisualElement
+        {
+            public Action<string> Chosen; public Action Removed;
+            private readonly Button button; private readonly Label empty, label; private readonly Button remove; private string what = "";
+            public Slot()
+            {
+                this.Gap(0, 20); style.flexShrink = 0;
+                empty = Text("", 15, false, Soft); empty.style.unityTextAlign = TextAnchor.MiddleCenter;
+                button = Tap(() => { string[] f = Dialogs.Choose("Choose the " + what.ToLower(), Dialogs.Pictures, false); if (f.Length > 0) Chosen(f[0]); }, empty).Pad(6, 6); button.style.alignSelf = Align.FlexStart; button.style.overflow = Overflow.Hidden;
+                button.RegisterCallback<PointerEnterEvent>(_ => Rim(Berry)); button.RegisterCallback<PointerLeaveEvent>(_ => Rim(Edge));
+                remove = Link("Remove", () => Removed()).Gap(0, 0, 0, -8); remove.style.alignSelf = Align.FlexStart;
+                this.Put(button, label = Text("", 15, true).Gap(7), remove);
+            }
+            private bool full;
+            private void Rim(Color c) => button.Border(full ? 0 : 1.5f, c);
+            public void Rename(string text, string emptyText) { what = label.text = text; empty.text = emptyText; }
+            public void Show(Pic pic, float w, float h)
+            {
+                full = pic != null; button.Size(w, h).Back(full ? None : White); Rim(Edge);
+                button.Picture(pic?.Image.Texture); empty.Show(!full); remove.visible = full;
+            }
+        }
+    }
+}

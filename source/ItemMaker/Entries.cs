@@ -95,9 +95,8 @@ namespace ItemMaker
         private void SetShape(Entry e, string file)
         {
             e.Shape = Shape3D.Load(file);
-            if (e.Own == null) e.Art = Preview.Portrait(Figure(e));
+            if (e.Own == null) e.Art = Preview.Portrait(Preview.Figure(e));
         }
-        internal static Item Figure(Entry e) => new Item { Format = Format.Get("figure_loose"), OwnShape = true, Shape = e.Shape };
 
         public void Refresh()
         {

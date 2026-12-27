@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -24,7 +24,8 @@ namespace CustomItems
         public GachaConfig.SeriesArt art;
         public readonly List<GachaConfig.FigurePrefab> figures = new List<GachaConfig.FigurePrefab>();
 
-        private static readonly List<GachaSeries> all = new List<GachaSeries>();
+        internal static readonly List<GachaSeries> all = new List<GachaSeries>();
+        public static int Count => all.Count;
 
         public static void Patch(Harmony h)
         {
@@ -38,7 +39,6 @@ namespace CustomItems
         {
             Plugin.Prepare();
             foreach (GachaSeries s in all) if (__result.Get(s.def.id) == null) __result.series.Add(s.def);
-            if (all.Count > 0) Plugin.Log.LogInfo(all.Count + " custom capsule toy series");
         }
 
         private static void AfterConfig(GachaConfig __result)

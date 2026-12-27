@@ -1,0 +1,36 @@
+using System;
+using System.Linq;
+
+namespace ItemMaker
+{
+    /// The table beside the preview: what an item costs, where it is sold, and what the shop needs for it.
+    public static class Facts
+    {
+        private static string Cm(double m) => Math.Max(1, Math.Round(m * 100)) + " cm";
+
+        public static string[,] Of(Item it)
+        {
+            Format f = it.Format;
+            int retail = it.Retail ?? f.Retail(it.Heat), cost = it.Wholesale ?? Rules.Wholesale(retail, it.Heat);
+            string place = it.Heat >= 4 ? "The back room" : it.Heat == 3 ? "The 2F 18+ floor" : null, area = place ?? (it.Heat == 2 ? "An 18+ area" : null), free = "Nothing, it is there from day one";
+            if (f.Decor != null)
+            {
+                double[] s = it.Size();
+                string goes = f.Decor.Mount == "wall" ? "On a wall" : f.Decor.Mount == "ceiling" ? "Hangs from the ceiling" : f.Decor.Mount == "flat" ? "Lies on the floor" : "Stands on the floor";
+                return new[,] { { "Type", f.Name }, { "Rating", Rules.Ratings[it.Heat] }, { "Price", "\u00A5" + retail.ToString("N0") }, { "Size", s == null ? "-" : Cm(s[1]) + " x " + Cm(s[0]) }, { "Goes", goes },
+                    { "Sold in", "Custom Store, Decorations" }, { "You need", place ?? (it.Heat == 2 ? "An 18+ area to put it in" : free) } };
+            }
+            if (f.Id == Sets.Gacha)
+                return new[,] { { "Type", Sets.Kinds[Sets.KindAt(it.Kind), 1] }, { "Rating", Rules.Ratings[it.Heat] }, { "One turn", "\u00A5" + (it.Retail ?? 300) }, { "Prizes", it.Entries.Count + (it.Entries.Any(x => x.Secret) ? ", " + it.Entries.Count(x => x.Secret) + " secret" : "") },
+                    { "A carton", "\u00A5" + ((it.Retail ?? 300) / 2 * (Sets.Big(it.Kind) ? 30 : 50)).ToString("N0") }, { "Sold in", "Custom Store, Capsule toys" }, { "You need", "A capsule machine" + (area != null ? " and " + char.ToLower(area[0]) + area.Substring(1) : "") } };
+            if (f.Id == Sets.Cards)
+            {
+                string all = string.Join(", ", Enumerable.Range(0, 6).Select(i => Tuple.Create(i, it.Entries.Count(x => x.Power == i))).Where(x => x.Item2 > 0).Select(x => x.Item2 + " " + Sets.RarityNames[x.Item1].ToLower()));
+                int pack = Rules.Round10(retail * (1 + .3 * Math.Max(0, it.Heat - 1)));
+                return new[,] { { "Type", "Card set for YOIBANA" }, { "Rating", Rules.Ratings[Math.Max(1, it.Heat)] }, { "Cards", it.Entries.Count + (all.Length > 0 ? ": " + all : "") }, { "A pack", "\u00A5" + pack.ToString("N0") + ", 5 cards" }, { "A box", "\u00A5" + Rules.Round10(pack * 20 * .95).ToString("N0") + ", 20 packs" },
+                    { "Sold in", "Custom Store, as pack and box" }, { "You need", area ?? free } };
+            }
+            return new[,] { { "Type", f.Name }, { "Rating", Rules.Ratings[it.Heat] }, { "List price", "\u00A5" + retail.ToString("N0") }, { "You pay", "\u00A5" + cost.ToString("N0") }, { "Sold in", "Custom Store, Goods and cards" }, { "You need", place ?? free } };
+        }
+    }
+}

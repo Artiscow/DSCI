@@ -3,6 +3,7 @@
     <TargetFramework>netstandard2.1</TargetFramework>
     <AssemblyName>CustomItems</AssemblyName>
     <LangVersion>9</LangVersion>
+    <DefineConstants>$(DefineConstants);GAME</DefineConstants>
     <DebugType>none</DebugType>
     <GenerateDependencyFile>false</GenerateDependencyFile>
     <GameDir>$(MSBuildThisFileDirectory)..\..\..\..\</GameDir>
@@ -16,11 +17,27 @@
     <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\Hshop.UI.ViewModels.dll" Private="false" />
     <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\UnityEngine.PhysicsModule.dll" Private="false" />
     <Reference Include="$(GameDir)BepInEx\core\0Harmony.dll" Private="false" />
-    <Compile Remove="ItemMaker\**;obj\**" />
+    <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\Hshop.UI.dll" Private="false" />
+    <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\Hshop.UI.Depth.dll" Private="false" />
+    <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\Hshop.UI.Gacha.dll" Private="false" />
+    <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\Hshop.Tcg.Duel.dll" Private="false" />
+    <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\UnityEngine.UIElementsModule.dll" Private="false" />
+    <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\UnityEngine.InputLegacyModule.dll" Private="false" />
+    <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\Unity.RenderPipelines.Universal.Runtime.dll" Private="false" />
+    <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\Unity.RenderPipelines.Core.Runtime.dll" Private="false" />
+    <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\Unity.InputSystem.dll" Private="false" />
+    <Compile Remove="ItemMaker\**;obj\**;bin\**" />
     <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\UnityEngine.dll" Private="false" />
     <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\UnityEngine.CoreModule.dll" Private="false" />
     <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\UnityEngine.ImageConversionModule.dll" Private="false" />
     <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\UnityEngine.TextRenderingModule.dll" Private="false" />
     <Reference Include="$(GameDir)BepInEx\core\BepInEx.dll" Private="false" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- the item format and its print shop are shared with the desktop program -->
+    <Compile Include="ItemMaker\Model.cs;ItemMaker\Sets.cs;ItemMaker\Shapes.cs;ItemMaker\Facts.cs" />
+    <EmbeddedResource Include="InGame\icon_*.png" LogicalName="%(Filename)" />
+  </ItemGroup>
+  <!-- .NET Standard has an empty System.Drawing; the game ships the real one -->
+  <Target Name="Drawing" BeforeTargets="CoreCompile"><ItemGroup><ReferencePathWithRefAssemblies Include="$(GameDir)DoujinShopSimulator_Data\Managed\System.Drawing.dll" Aliases="GDI" /></ItemGroup></Target>
 </Project>

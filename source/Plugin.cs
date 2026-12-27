@@ -11,7 +11,6 @@ using HarmonyLib;
 using Hshop;
 using Hshop.Game;
 using Hshop.Game.Depth;
-using Hshop.UI.ViewModels.Depth;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -19,80 +18,136 @@ namespace CustomItems
 {
     /// Loads every folder in CustomItems/Items as a product or a decoration. Products go in through the game's own
     /// CatalogueHooks and ShopWorld.Extra. The furniture list has no such opening, so its loading is patched.
-    [BepInPlugin("doujinshop.customitems", "Custom Items", "1.3.0")]
+    /// Live.cs changes the same lists while a game is running.
+    [BepInPlugin("doujinshop.customitems", "Custom Items", "1.4.0")]
     public class Plugin : BaseUnityPlugin
     {
         internal static ManualLogSource Log;
-        private string itemsDir;
-        private List<Item> items;   // built once per launch, when the game first asks for its catalogue or furniture
-        private readonly List<Decoration> decorations = new List<Decoration>();
-        private static Plugin instance;
+        internal static string ItemsDir;
+        internal static List<Item> items;   // built once per launch, when the game first asks for its catalogue or furniture
+        internal static readonly List<Decoration> decorations = new List<Decoration>();
 
         private void Awake()
         {
             Log = Logger;
-            instance = this;
-            itemsDir = Path.Combine(Path.GetDirectoryName(Info.Location), "Items");
-            Directory.CreateDirectory(itemsDir);
+            ItemsDir = Path.Combine(Path.GetDirectoryName(Info.Location), "Items");
+            Directory.CreateDirectory(ItemsDir);
             CatalogueHooks.Extenders.Add(Extend);
-            Log.LogInfo("Items folder: " + itemsDir);
-            try { new Harmony("doujinshop.customitems").Patch(AccessTools.Method(typeof(FurnitureCatalog), nameof(FurnitureCatalog.Parse)), new HarmonyMethod(typeof(Plugin), nameof(BeforeFurniture)), new HarmonyMethod(typeof(Plugin), nameof(AfterFurniture))); }
+            Log.LogInfo("Items folder: " + ItemsDir);
+            try { new Harmony("doujinshop.customitems").Patch(AccessTools.Method(typeof(FurnitureCatalog), nameof(FurnitureCatalog.Parse)), new HarmonyMethod(typeof(Plugin), nameof(Prepare)), new HarmonyMethod(typeof(Plugin), nameof(AfterFurniture))); }
             catch (Exception ex) { Log.LogError("Decorations are off, this version of the game loads its furniture differently: " + ex.Message); }
             Extra("Capsule toys", GachaSeries.Patch);
             Extra("Card sets", CardSet.Patch);
+            Extra("Changes while a game is running", Live.Patch);
+            Extra("The Custom Store", Store.Patch);
+            Extra("The Item Maker on the shop PC", Maker.MakerApp.Patch);
         }
 
         private static void Extra(string what, Action<Harmony> patch)
         {
             try { patch(new Harmony("doujinshop.customitems")); }
-            catch (Exception ex) { Log.LogError(what + " are off, this version of the game loads them differently: " + ex.Message); }
+            catch (Exception ex) { Log.LogError(what + ": off, this version of the game works differently: " + ex.Message); }
         }
 
         private void Update() => CardSet.Tick();
 
         /// For the patches: everything is read before the game sees any of its lists.
-        internal static void Prepare() => BeforeFurniture();
+        internal static void Prepare()
+        {
+            try { Ready(); }
+            catch (Exception ex) { Log.LogError(ex); }
+        }
 
         /// Reads the folders, the first time it is called.
-        private void Ready()
+        private static void Ready()
         {
             if (items != null) return;
-            GameConfig cfg = GameConfig.Load();
             items = new List<Item>();
-            LoadAll(cfg);
-            foreach (Item item in items)
+            Stopwatch clock = Stopwatch.StartNew();
+            int read = 0;
+            foreach (string dir in Directory.GetDirectories(ItemsDir).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
             {
+                if (Off(dir)) continue;
+                // one bad item never stops the others
+                try { object it = Read(dir); Place(it); Live.Own(it, dir); read++; }
+                catch (Exception ex) { Log.LogError(Path.GetFileName(dir) + " was not loaded: " + ex.Message); }
+                Live.Seen(dir);
+            }
+            Log.LogInfo($"{read} item(s) read in {clock.ElapsedMilliseconds} ms");
+        }
+
+        /// "_name" switches an item off.
+        internal static bool Off(string dir) => Path.GetFileName(dir).StartsWith("_") || Path.GetFileName(dir).StartsWith(".");
+
+        /// Makes what a folder describes, without telling the game about it.
+        internal static object Read(string dir)
+        {
+            string folder = Path.GetFileName(dir);
+            Dictionary<string, object> json = Item.ReadJson(dir);
+            string id = json.S("id"), other = Live.FolderOf(id);
+            if (other != null && !string.Equals(other, dir, StringComparison.OrdinalIgnoreCase) && Directory.Exists(other)) throw new Exception("another folder already uses the id '" + id + "'");
+            string format = (json.S("format") ?? "").Trim().ToLowerInvariant();
+            if (format == GachaSeries.Format)
+            {
+                GachaSeries g = GachaSeries.Load(dir, json);
+                Log.LogInfo($"{folder}: \"{g.def.en}\" (capsule toys, {g.def.kind}, heat {g.def.heat}, {g.def.price} yen a turn, {g.def.items.Count} prizes)");
+                return g;
+            }
+            if (format == CardSet.Format)
+            {
+                CardSet c = CardSet.Load(dir, json);
+                Log.LogInfo($"{folder}: \"{c.set.en}\" (card set {c.set.code}, {c.set.cards.Count} cards, pack {Hshop.Tcg.TcgCatalogue.PackRetail(c.set)} yen, box {Hshop.Tcg.TcgCatalogue.BoxRetail(c.set)} yen)");
+                return c;
+            }
+            DecorKind kind = DecorKind.Get(format);
+            if (kind != null)
+            {
+                Decoration d = Decoration.Load(dir, json, kind);
+                Log.LogInfo($"{folder}: \"{d.def.nameEn}\" ({kind.Id}, heat {d.def.heat}, {d.def.price} yen, {d.def.w:F2} x {d.def.h:F2} m)");
+                return d;
+            }
+            Item item = Item.Load(dir, json, GameConfig.Load());
+            Log.LogInfo($"{folder}: \"{item.line.titleEn}\" ({ProductFormats.Id(item.line.format)}, heat {item.line.heat}, retail {item.line.retail}, wholesale {item.line.wholesale}, {item.line.samples.Length} pages)");
+            return item;
+        }
+
+        /// Puts it where the game's lists are filled from.
+        internal static void Place(object it)
+        {
+            if (it is GachaSeries g) g.Keep();
+            else if (it is CardSet c) c.Keep();
+            else if (it is Decoration d)
+            {
+                decorations.Add(d);
+                DepthConfig.Load().units.Add(new DepthConfig.UnitPrefab { unit = d.def.unit, prefab = d.prefab });
+                if (d.picture != null && Live.Pictures != null) Live.Pictures[d.def.id] = d.picture;
+                // Cutouts go into the game's own list of them, from which it makes the furniture entries itself.
+                if (d.standee != null) StandeeCatalog.Override(StandeeCatalog.All.Where(s => s.id != d.standee.id).Concat(new[] { d.standee }).ToList());
+            }
+            else if (it is Item item)
+            {
+                items.Add(item);
                 // Pillow covers are two products to the game: the cover itself (display stands) and "<id>_pack", its box.
-                if (item.pillow == null) continue;
+                if (item.pillow == null) return;
+                GameConfig cfg = GameConfig.Load();
                 cfg.productCatalog.products.Add(item.pillow);
                 cfg.productCatalog.products.Add(item.data);
             }
-            foreach (Decoration d in decorations) DepthConfig.Load().units.Add(new DepthConfig.UnitPrefab { unit = d.def.unit, prefab = d.prefab });
-            var shown = AccessTools.Field(typeof(DepthHub), "pictures")?.GetValue(null) as Dictionary<string, Texture2D>;
-            if (shown != null) foreach (Decoration d in decorations) if (d.picture != null) shown[d.def.id] = d.picture;
-            // Cutouts go into the game's own list of them, from which it makes the furniture entries itself.
-            if (decorations.Any(d => d.standee != null)) StandeeCatalog.Override(StandeeCatalog.All.Concat(decorations.Where(d => d.standee != null).Select(d => d.standee)).ToList());
-        }
-
-        private static void BeforeFurniture()
-        {
-            try { instance.Ready(); }
-            catch (Exception ex) { Log.LogError(ex); }
         }
 
         private static void AfterFurniture(FurnitureCatalog __result)
         {
-            foreach (Decoration d in instance.decorations)
+            foreach (Decoration d in decorations)
             {
                 FurnitureDef own = __result.Get(d.def.id);
                 if (own == null) __result.defs.Add(d.def);
                 else if (d.standee != null) { own.level = 1; own.descriptionEn = d.def.descriptionEn; own.descriptionJa = d.def.descriptionJa; }
             }
-            if (instance.decorations.Count > 0) Log.LogInfo(instance.decorations.Count + " custom decoration(s) in the furniture list");
         }
 
-        private void Extend(Catalogue cat)
+        private static void Extend(Catalogue cat)
         {
+            Live.Forget();
             Ready();
             int added = 0;
             foreach (Item item in items)
@@ -107,56 +162,7 @@ namespace CustomItems
                 added++;
             }
             if (added > 0) cat.Source += " + " + added + " custom items";
-            Log.LogInfo(added + " custom item(s) in the catalogue");
-        }
-
-        private void LoadAll(GameConfig cfg)
-        {
-            var ids = new HashSet<string>();
-            int others = 0, wave = 3;   // the game has two card sets of its own
-            Stopwatch clock = Stopwatch.StartNew();
-            foreach (string dir in Directory.GetDirectories(itemsDir).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
-            {
-                string folder = Path.GetFileName(dir);
-                if (folder.StartsWith("_") || folder.StartsWith(".")) continue;   // "_name" switches an item off
-                try
-                {
-                    Dictionary<string, object> json = Item.ReadJson(dir);
-                    if (!ids.Add(json.S("id"))) throw new Exception("another folder already uses the id '" + json.S("id") + "'");
-                    string format = (json.S("format") ?? "").Trim().ToLowerInvariant();
-                    if (format == GachaSeries.Format)
-                    {
-                        GachaSeries g = GachaSeries.Load(dir, json);
-                        g.Keep(); others++;
-                        Log.LogInfo($"{folder}: \"{g.def.en}\" (capsule toys, {g.def.kind}, heat {g.def.heat}, {g.def.price} yen a turn, {g.def.items.Count} prizes)");
-                        continue;
-                    }
-                    if (format == CardSet.Format)
-                    {
-                        CardSet c = CardSet.Load(dir, json, wave);
-                        c.Keep(); others++; wave++;
-                        Log.LogInfo($"{folder}: \"{c.set.en}\" (card set {c.set.code}, {c.set.cards.Count} cards, pack {Hshop.Tcg.TcgCatalogue.PackRetail(c.set)} yen, box {Hshop.Tcg.TcgCatalogue.BoxRetail(c.set)} yen)");
-                        continue;
-                    }
-                    DecorKind kind = DecorKind.Get(format);
-                    if (kind != null)
-                    {
-                        Decoration d = Decoration.Load(dir, json, kind);
-                        decorations.Add(d);
-                        Log.LogInfo($"{folder}: \"{d.def.nameEn}\" ({kind.Id}, heat {d.def.heat}, {d.def.price} yen, {d.def.w:F2} x {d.def.h:F2} m)");
-                        continue;
-                    }
-                    Item item = Item.Load(dir, json, cfg);
-                    items.Add(item);
-                    Log.LogInfo($"{folder}: \"{item.line.titleEn}\" ({ProductFormats.Id(item.line.format)}, heat {item.line.heat}, " +
-                                $"retail {item.line.retail}, wholesale {item.line.wholesale}, {item.line.samples.Length} pages, from {Distributors.Of(item.line)})");
-                }
-                catch (Exception ex)
-                {
-                    Log.LogError(folder + " was not loaded: " + ex.Message);   // one bad item never stops the others
-                }
-            }
-            Log.LogInfo($"{items.Count + decorations.Count + others} item(s) read in {clock.ElapsedMilliseconds} ms");
+            Log.LogInfo($"{added} custom product(s) in the catalogue, {decorations.Count} decoration(s), {GachaSeries.Count} capsule toy series, {CardSet.Count} card set(s)");
         }
     }
 
