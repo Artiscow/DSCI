@@ -126,7 +126,21 @@ namespace ItemMaker
             turn = new AutoSlider("Turn", 0, res, v => Math.Round(v) + "\u00B0"); turn.Range(-180, 180, 0);
             turn.Changed = () => { Item.Turn = turn.Value ?? 0; Touch(); preview.Show(Item); ShowSize(); preview.TurnTo(0, false); };
             Get<StackPanel>("TurnRow").Children.Add(turn);
-            Get<Button>("Tip").Click += (s, e) => { Item.Tilt = Item.Tilt >= 180 ? -90 : Item.Tilt + 90; Touch(); preview.Show(Item); ShowSize(); };
+            Get<Button>("Front").Content = Shape3D.FrontText; Txt("FrontHint").Text = Shape3D.FrontHint;
+            Get<Button>("Front").Click += (s, e) =>
+            {
+                double now = Shape3D.Front(Item.Turn, preview.Seen); bool same = now == Item.Turn;
+                if (!same) { Item.Turn = now; turn.Set(now == 0 ? (double?)null : now); Touch(); preview.Show(Item); ShowSize(); }
+                NoSide(); preview.TurnTo(0, same); Say(same ? Shape3D.FrontSame : Shape3D.FrontSet, true);
+            };
+            entries.Front = x =>
+            {
+                if (preview.Side != First) { Side(First); ShowSeries(); preview.TurnTo(0); return; }
+                double now = Shape3D.Front(x.Turn, preview.Seen); bool same = now == x.Turn;
+                if (!same) { x.Turn = now; x.Portrait(); Touch(); entries.Refresh(); ShowSeries(); }
+                preview.TurnTo(0, same); Say(same ? Shape3D.FrontSame : Shape3D.FrontSet, true);
+            };
+            Get<Button>("Tip").Click += (s, e) => { Item.Tilt = Shape3D.Tipped(Item.Tilt); Touch(); preview.Show(Item); ShowSize(); };
             height = new AutoSlider("Height", 77, res, v => Math.Round(v) + " cm", 100, 1);
             height.Changed = () => { Item.Height = height.Value / 100; Touch(); ShowSize(); };
             Get<StackPanel>("SizeRow").Children.Add(height);
@@ -495,7 +509,7 @@ namespace ItemMaker
             Get<Button>("ShapeChoose").Content = s == null ? "Choose a file" : "Replace";
             Get<Button>("ShapeRemove").Visibility = Txt("ShapeInfo").Visibility = Visibility.Visible;
             if (s == null) Get<Button>("ShapeRemove").Visibility = Visibility.Collapsed; else Error("ShapeError", null);
-            Get<DockPanel>("ShapeTurn").Visibility = s == null ? Visibility.Collapsed : Visibility.Visible;
+            Get<DockPanel>("FrontRow").Visibility = Get<DockPanel>("ShapeTurn").Visibility = s == null ? Visibility.Collapsed : Visibility.Visible;
         }
 
         public void SetShape(string path)

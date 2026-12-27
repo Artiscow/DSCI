@@ -118,7 +118,7 @@ namespace CustomItems.Maker
             VisualElement card = Row().Back(Panel).Round(8).Pad(12, 14).Put(about, shapeRemove = Link("Remove", () => { Item.Shape = null; Touch(); ShowShape(); ShowPictures(); ShowSize(); }), shapeChoose = Small("Choose a file", () => One("Choose a 3D model", Dialogs.Models, SetShape)).Gap(0, 0, 0, 6));
             turn = new Auto("Turn", 0, v => Math.Round(v) + "\u00B0"); turn.Range(-180, 180, 0); turn.style.flexGrow = 1;
             turn.Changed = () => { Item.Turn = turn.Value ?? 0; Touch(); preview.Show(Item); ShowSize(); TurnTo(0, false); };
-            f.Add(shapeBox = Col().Put(Title("3D model"), card, shapeError = Error(), Row().Gap(14).Put(turn, Small("Tip it over", () => { Item.Tilt = Item.Tilt >= 180 ? -90 : Item.Tilt + 90; Touch(); preview.Show(Item); Redraw(); ShowSize(); }).Gap(0, 0, 8, 12))));
+            f.Add(shapeBox = Col().Put(Title("3D model"), card, shapeError = Error(), frontRow = FrontRow(Small(Shape3D.FrontText, SetFront)), Row().Gap(14).Put(turn, Small("Tip it over", () => { Item.Tilt = Shape3D.Tipped(Item.Tilt); Touch(); preview.Show(Item); Redraw(); ShowSize(); }).Gap(0, 0, 8, 12))));
 
             f.Add(setBox = Entries());
 
@@ -366,13 +366,35 @@ namespace CustomItems.Maker
 
         public void SetShape(string path) => Try("", () => { Item.Shape = Shape3D.Load(path); Item.Turn = Item.Tilt = 0; turn.Set(null); Touch(); ShowShape(); ShowPictures(); ShowNumbers(); NoSide(); TurnTo(-24); });
 
+        private VisualElement frontRow;
+        private static VisualElement FrontRow(params VisualElement[] buttons)
+        {
+            VisualElement row = Row().Gap(12); foreach (VisualElement b in buttons) { b.style.flexShrink = 0; row.Add(b); }
+            Label hint = Hint(Shape3D.FrontHint).Gap(0, 0, 0, 12); hint.style.flexShrink = 1; hint.style.flexGrow = 1; row.Add(hint); return row;
+        }
+
+        /// What the preview shows becomes the front of the 3D model.
+        private void SetFront()
+        {
+            double now = Shape3D.Front(Item.Turn, angle); bool same = now == Item.Turn;
+            if (!same) { Item.Turn = now; turn.Set(now == 0 ? (double?)null : now); Touch(); preview.Show(Item); ShowSize(); }
+            NoSide(); TurnTo(0, same); Say(same ? Shape3D.FrontSame : Shape3D.FrontSet, true);
+        }
+        private void SetFront(Entry e)
+        {
+            if (preview.Side != First) { SetSide(First); ShowSeries(); TurnTo(0); return; }
+            double now = Shape3D.Front(e.Turn, angle); bool same = now == e.Turn;
+            if (!same) { e.Turn = now; e.Portrait(); Changed(); RefreshEntries(); ShowSeries(); }
+            TurnTo(0, same); Say(same ? Shape3D.FrontSame : Shape3D.FrontSet, true);
+        }
+
         private void ShowShape()
         {
             shapeBox.Show(Item.UsesShape);
             Shape3D s = Item.Shape; int n = s == null ? 0 : s.File.Triangles;
             shapeName.text = s == null ? "Choose your 3D model" : s.Name;
             shapeInfo.text = s == null ? "GLB works best. VRM, glTF, OBJ and STL work too." : n.ToString("N0") + " triangles." + (n > 150000 ? " That is a lot for one object. If the game slows down, use a simpler version." : "") + (s.File.Note != null ? " " + s.File.Note : "");
-            shapeChoose.Rename(s == null ? "Choose a file" : "Replace"); shapeRemove.Show(s != null); turn.parent.Show(s != null);
+            shapeChoose.Rename(s == null ? "Choose a file" : "Replace"); shapeRemove.Show(s != null); turn.parent.Show(s != null); frontRow.Show(s != null);
             if (s != null) Fail(shapeError, null);
         }
 

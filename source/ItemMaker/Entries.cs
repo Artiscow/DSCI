@@ -17,6 +17,7 @@ namespace ItemMaker
         public Action<string, bool> Say;
         public Action Make;                    // draw new ones
         public Action<Entry> Edit, Enlarge, Crop;    // text on one, and one seen large
+        public Action<Entry> Front;            // what the preview shows is the front of its 3D model
         public Action<Entry> Cut;              // take the background out of one
         public Entry Current { get; private set; }
 
@@ -99,8 +100,8 @@ namespace ItemMaker
 
         private void SetShape(Entry e, string file)
         {
-            e.Shape = Shape3D.Load(file);
-            if (e.Own == null) e.Art = Preview.Portrait(Preview.Figure(e));
+            e.Shape = Shape3D.Load(file); e.Turn = e.Tilt = 0;
+            e.Portrait();
         }
 
         public void Refresh()
@@ -190,6 +191,15 @@ namespace ItemMaker
                 var secret = new CheckBox { Content = "Secret prize, four times as rare and shown as a question mark", IsChecked = e.Secret, Margin = new Thickness(0, 14, 0, 0) };
                 secret.Click += (s, a) => { e.Secret = secret.IsChecked == true; Changed(); Refresh(); Selected(); };
                 form.Children.Add(secret);
+                if (figure && e.Shape != null)
+                {
+                    var side = new DockPanel { Margin = new Thickness(0, 14, 0, 0) };
+                    var front = new Button { Style = (Style)res["Small"], Content = Shape3D.FrontText, VerticalAlignment = VerticalAlignment.Center }; front.Click += (s, a) => Front(e);
+                    var tip = new Button { Style = (Style)res["Small"], Content = "Tip it over", ToolTip = "For models that lie on their back or stand on their head", Margin = new Thickness(6, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+                    tip.Click += (s, a) => { e.Tilt = Shape3D.Tipped(e.Tilt); e.Portrait(); Changed(); Refresh(); Selected(); };
+                    side.Children.Add(front); side.Children.Add(tip); side.Children.Add(new TextBlock { Text = Shape3D.FrontHint, Style = (Style)res["Hint"], VerticalAlignment = VerticalAlignment.Center });
+                    form.Children.Add(side);
+                }
                 return;
             }
             form.Children.Add(new TextBlock { Text = "Rarity", Style = (Style)res["Label"], Margin = new Thickness(0, 14, 0, 7) });

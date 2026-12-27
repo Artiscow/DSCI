@@ -12,7 +12,7 @@ namespace ItemMaker
     internal partial class Preview
     {
         /// The little figure of a prize with a 3D model.
-        internal static Item Figure(Entry e) => new Item { Format = Format.Get("figure_loose"), OwnShape = true, Shape = e.Shape };
+        internal static Item Figure(Entry e) => new Item { Format = Format.Get("figure_loose"), OwnShape = true, Shape = e.Shape, Turn = e.Turn, Tilt = e.Tilt };
 
         private static Model3DGroup Build(Item it, out double width)
         {

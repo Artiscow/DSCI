@@ -177,7 +177,7 @@ Your editable text and uncropped pictures stay out unless you tick the box for t
 | `appeal` | no | Per customer type, 0 to 1, e.g. `{"collector": 0.9, "tourist": 0.2}` |
 | `series` | no | Give a product and a cutout the same series, and the cutout helps sell it nearby |
 | `height` | no | Height in metres, for decorations and own 3D models |
-| `model_turn`, `model_tilt` | no | Turns or tips a 3D model, in degrees |
+| `model_turn`, `model_tilt` | no | Turns or tips a 3D model, in degrees. Prizes with a model can have them too |
 | `look` | no | Decorations: how much they add to the shop's look, 0 to 10 |
 | `model_from` | no | Use the model of one of the game's products of the same format, e.g. `"goods_file_yukemuri"` or `"fig3d_kimono"` |
 | `id` | no | What saves know the item by, letters a to z, digits and dashes. Default is the folder name. **Changing it makes it a different item to your saves** |
@@ -300,6 +300,7 @@ pieces are dropped. Heat 2 and up only goes in 18+ areas. For a `prop`, `cover.p
 
 - **GLB** is best. VRM, glTF, OBJ (with its .mtl and textures next to it) and STL work too.
 - FBX, BLEND, PMX and others: open them in Blender and export as GLB, without compression.
+- **Choose the front:** turn the model in the preview until you see its front, then press "This side is the front". That side faces the customer. The Turn slider is for fine changes, and "Tip it over" is for models that lie down.
 - Models are shown in the pose they were saved in. There is no animation.
 - The colour texture is used, and the normal map unless the material is see-through. Glass and glow are not. Textures must be PNG or JPG.
 - Figures can be up to 0.4 m high and 0.3 m wide, props 2.3 m high. Larger models are made smaller.

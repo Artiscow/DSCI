@@ -64,7 +64,7 @@ namespace CustomItems.Maker
             return char.ToUpper(s[0]) + s.Substring(1);
         }
 
-        private static void SetShape(Entry e, string file) { e.Shape = Shape3D.Load(file); if (e.Own == null) e.Art = Preview.Portrait(Preview.Figure(e)); }
+        private static void SetShape(Entry e, string file) { e.Shape = Shape3D.Load(file); e.Turn = e.Tilt = 0; e.Portrait(); }
         private string Label(Entry e) => e.Name.Length > 0 ? e.Name : e.NameJa.Length > 0 ? e.NameJa : (Cards ? "Card " : "Prize ") + e.No;
 
         private void RefreshEntries()
@@ -122,6 +122,7 @@ namespace CustomItems.Maker
             {
                 Button secret = Check("Secret prize, four times as rare and shown as a question mark", v => { e.Secret = v; Changed(); RefreshEntries(); Selected(); }, out Action<bool> show); show(e.Secret);
                 entryForm.Add(secret.Gap(14));
+                if (Item.Kind == "minifig" && e.Shape != null) entryForm.Add(FrontRow(Small(Shape3D.FrontText, () => SetFront(e)), Small("Tip it over", () => { e.Tilt = Shape3D.Tipped(e.Tilt); e.Portrait(); Changed(); RefreshEntries(); Selected(); }).Gap(0, 0, 0, 6)));
                 return;
             }
             VisualElement rarity = Row(true), element = Row(true), stats = Row().Gap(6);

@@ -19,6 +19,10 @@ namespace ItemMaker
         public int? Cost, Attack, Health;
         public Pic Art;
         public Shape3D Shape;          // mini figures only
+        public double Turn, Tilt;      // and which side of it is the front
+
+        /// The picture of a prize that has only a 3D model.
+        internal void Portrait() { if (Own == null && Shape != null) Art = Preview.Portrait(Preview.Figure(this)); }
         public Dictionary<string, object> Json = new Dictionary<string, object>();
         internal Pic Own;              // the picture itself, null when Art was made from the 3D model
         public int Power => Math.Max(0, Array.IndexOf(Sets.Rarities, Rarity));

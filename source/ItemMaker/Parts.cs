@@ -164,6 +164,7 @@ namespace ItemMaker
         private Point? grab;
         private double grabTurn;
         public Action Turned;
+        public double Seen => turn.Angle;      // how far the item is turned right now
         public bool Packed;      // keychains: shown in their pack
         public Entry Entry;      // the chosen prize or card
         public string Side;      // series: which of its things is shown

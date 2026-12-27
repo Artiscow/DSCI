@@ -257,6 +257,16 @@ namespace ItemMaker
         public ModelFile File;
         public const string Filter = "3D models|*.glb;*.gltf;*.vrm;*.obj;*.stl";
 
+        /// How far a model is turned once the side now seen in the preview is its front. Nearly every model faces a quarter turn, so a view close to one counts as that.
+        public static double Front(double turn, double seen)
+        {
+            seen = Math.IEEERemainder(seen, 360);
+            double quarter = Math.Round(seen / 90) * 90, t = Math.Round(Math.IEEERemainder(turn + (Math.Abs(seen - quarter) <= 30 ? quarter : seen), 360));
+            return t == -180 ? 180 : t;
+        }
+        public static double Tipped(double tilt) => tilt >= 180 ? -90 : tilt + 90;
+        public const string FrontText = "This side is the front", FrontHint = "Turn the model in the preview until you see its front, then press the button.", FrontSet = "The front is set.", FrontSame = "This side is the front already.";
+
         public static bool IsModel(string path) => ModelFile.Types.Contains(Path.GetExtension(path).ToLowerInvariant());
 
         public static Shape3D Load(string path)
@@ -533,7 +543,8 @@ namespace ItemMaker
                 var e = new Entry
                 {
                     Json = d, No = N("no", 1, Sets.MaxCards) ?? at, Name = Text(V("name")), NameJa = Text(V("name_ja")), Secret = V("secret") is bool x && x, Rarity = Sets.Rarities.Contains(rarity) ? rarity : "C",
-                    Element = Text(V("element")).Trim().ToLowerInvariant(), Flavor = Text(V("flavor")), FlavorJa = Text(V("flavor_ja")), Cost = N("cost", 0, 6), Attack = N("attack", 0, 99), Health = N("health", 1, 99)
+                    Element = Text(V("element")).Trim().ToLowerInvariant(), Flavor = Text(V("flavor")), FlavorJa = Text(V("flavor_ja")), Cost = N("cost", 0, 6), Attack = N("attack", 0, 99), Health = N("health", 1, 99),
+                    Turn = Num(V("model_turn")) ?? 0, Tilt = Num(V("model_tilt")) ?? 0
                 };
                 if (Entries.All(o => o.No != e.No)) Entries.Add(e);
             }
@@ -562,7 +573,7 @@ namespace ItemMaker
         private List<object> EntriesJson()
         {
             bool cards = Format.Id == Sets.Cards;
-            string[] mine = { "no", "name", "name_ja", "secret", "rarity", "element", "flavor", "flavor_ja", "cost", "attack", "health", "picture", "model", "picture_auto" };
+            string[] mine = { "no", "name", "name_ja", "secret", "rarity", "element", "flavor", "flavor_ja", "cost", "attack", "health", "picture", "model", "picture_auto", "model_turn", "model_tilt" };
             return Entries.OrderBy(e => e.No).Select(e =>
             {
                 var o = new Dictionary<string, object> { ["no"] = e.No };
@@ -570,6 +581,8 @@ namespace ItemMaker
                 if (e.NameJa.Length > 0) o["name_ja"] = e.NameJa;
                 if (!cards && e.Secret) o["secret"] = true;
                 if (!cards && e.Own == null && e.Shape != null) o["picture_auto"] = true;
+                if (!cards && e.Shape != null && e.Turn != 0) o["model_turn"] = e.Turn;
+                if (!cards && e.Shape != null && e.Tilt != 0) o["model_tilt"] = e.Tilt;
                 if (cards)
                 {
                     o["rarity"] = e.Rarity; o["element"] = e.ElementOrUsual;
