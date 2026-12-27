@@ -224,7 +224,7 @@
       <TextBlock x:Name="PicturesTitle" Text="Pictures" Style="{StaticResource H2}"/>
       <StackPanel x:Name="Slots" Orientation="Horizontal"/>
       <TextBlock x:Name="CoverError" Style="{StaticResource Error}"/>
-      <StackPanel x:Name="PictureTools" Orientation="Horizontal" Margin="0,10,0,0"><Button x:Name="MakePicture" Style="{StaticResource Small}" Content="Make a picture" ToolTip="Describe it, and ComfyUI on your computer draws it"/><Button x:Name="CutPicture" Style="{StaticResource Small}" Content="Remove background" Margin="6,0,0,0"/></StackPanel>
+      <StackPanel x:Name="PictureTools" Orientation="Horizontal" Margin="0,10,0,0"><Button x:Name="EditPicture" Style="{StaticResource Small}" Content="Text and layout" Margin="0,0,6,0" ToolTip="Put a title, a spine and more on your pictures"/><Button x:Name="MakePicture" Style="{StaticResource Small}" Content="Make a picture" ToolTip="Describe it, and ComfyUI on your computer draws it"/><Button x:Name="CutPicture" Style="{StaticResource Small}" Content="Remove background" Margin="6,0,0,0"/></StackPanel>
       <TextBlock x:Name="CoverHint" Style="{StaticResource Hint}" Margin="0,10,0,0"/>
       <StackPanel x:Name="PagesBox">
         <DockPanel Margin="0,24,0,8" LastChildFill="False"><TextBlock x:Name="PagesTitle" Style="{StaticResource Label}" Margin="0" VerticalAlignment="Center"/><Button x:Name="AddPages" Style="{StaticResource Small}" DockPanel.Dock="Right" Content="Add pictures"/><Button x:Name="MakePages" Style="{StaticResource Small}" DockPanel.Dock="Right" Content="Make pictures" Margin="0,0,6,0"/></DockPanel>

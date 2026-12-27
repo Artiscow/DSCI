@@ -73,6 +73,7 @@ namespace System.Windows.Media
 
     internal abstract class Transform { internal abstract D2.Matrix M { get; } }
     internal class ScaleTransform : Transform { public double X, Y; public ScaleTransform(double x, double y) { X = x; Y = y; } internal override D2.Matrix M => new D2.Matrix((float)X, 0, 0, (float)Y, 0, 0); }
+    internal class RotateTransform : Transform { public double A; public RotateTransform(double a) { A = a; } internal override D2.Matrix M { get { var m = new D2.Matrix(); m.Rotate((float)A); return m; } } }
     internal class TranslateTransform : Transform { public double X, Y; public TranslateTransform(double x, double y) { X = x; Y = y; } internal override D2.Matrix M => new D2.Matrix(1, 0, 0, 1, (float)X, (float)Y); }
     internal class TransformGroup : Transform
     {
@@ -98,6 +99,7 @@ namespace System.Windows.Media
                 float x0 = x, y0 = y;
                 switch (c)
                 {
+                    case 'F': g.Path.FillMode = N() == 1 ? D2.FillMode.Winding : D2.FillMode.Alternate; break;
                     case 'M': g.Path.StartFigure(); sx = x = N(); sy = y = N(); break;
                     case 'L': x = N(); y = N(); g.Path.AddLine(x0, y0, x, y); break;
                     case 'H': x = N(); g.Path.AddLine(x0, y0, x, y); break;
@@ -342,6 +344,8 @@ namespace System.Windows.Media.Imaging
             if (System.Threading.Interlocked.Add(ref held, size) > 500_000_000) { GC.Collect(); GC.WaitForPendingFinalizers(); }
         }
         private long size;
+        /// Gives the pixels back at once, for pictures that are made many times a second.
+        internal void Free() { if (size == 0) return; System.Threading.Interlocked.Add(ref held, -size); size = 0; Bitmap.Dispose(); GC.SuppressFinalize(this); }
         ~BitmapSource() { System.Threading.Interlocked.Add(ref held, -size); if (size > 0) Bitmap.Dispose(); }
 
         /// Rows from the top, 4 bytes each: blue, green, red, alpha.

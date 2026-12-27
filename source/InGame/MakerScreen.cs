@@ -124,10 +124,13 @@ namespace CustomItems.Maker
             cover.Chosen = p => SetPicture(p, x => Item.Cover = x, -24); cover.Removed = () => { Item.Cover = null; Touch(); ShowPictures(); };
             back.Chosen = p => SetPicture(p, x => Item.Back = x, 156); back.Removed = () => { Item.Back = null; Touch(); ShowPictures(); };
             spine.Chosen = p => SetPicture(p, x => Item.Spine = x, Item.Format.SpineOnRight ? -68 : 68); spine.Removed = () => { Item.Spine = null; Touch(); ShowPictures(); };
+            cover.Make = () => MakeFor("cover"); spine.Make = () => MakeFor("spine"); back.Make = () => MakeFor("back");
+            cover.Crop = () => CropPicture(new ArtSession(Item, "cover"), PicturesChanged); spine.Crop = () => CropPicture(new ArtSession(Item, "spine"), PicturesChanged); back.Crop = () => CropPicture(new ArtSession(Item, "back"), PicturesChanged);
+            cover.Enlarge = () => Enlarge("cover"); spine.Enlarge = () => Enlarge("spine"); back.Enlarge = () => Enlarge("back");
             f.Add(PictureTools()); f.Add(coverError = Error()); f.Add(coverHint = Hint("").Gap(10));
 
             pagesTitle = Caption("").Gap(); pagesTitle.style.flexGrow = 1;
-            f.Add(pagesBox = Col().Gap(26).Put(Row().Put(pagesTitle, Small("Make pictures", () => Draw(new List<PictureUse> { PictureUse.Pages(Item) }, null, true, (x, at) => AddPages(x))).Gap(0, 6), Small("Add pictures", () => AddPages(Dialogs.Choose("Choose one or more pictures", Dialogs.Pictures, true)))),
+            f.Add(pagesBox = Col().Gap(26).Put(Row().Put(pagesTitle, Small("Make pictures", () => Draw(new List<PictureUse> { PictureUse.Pages(Item) }, null, true, (x, at) => { foreach (string o in x) Try("", () => { Item.Pages.Add(PictureUse.Pages(Item).Crop(Pic.Load(o))); Item.PagesChanged = true; }); Touch(); ShowPages(); })).Gap(0, 6), Small("Add pictures", () => AddPages(Dialogs.Choose("Choose one or more pictures", Dialogs.Pictures, true)))),
                 Col().Back(Panel).Round(8).Pad(12, 12).Gap(8).Put(pagesEmpty = Hint(""), pages = Row(true))));
 
             height = new Auto("Height", 77, v => Math.Round(v) + " cm", 100, 1); height.Changed = () => { Item.Height = height.Value / 100; Touch(); ShowSize(); };
@@ -209,11 +212,11 @@ namespace CustomItems.Maker
             RefreshList();
         }
         /// What is not saved yet stays as it is until the app is opened again.
-        private void Leave() { panel?.Close(); HsSfx.Back(); PcApps.GoHome(ui, Id); }
+        private void Leave() { while (panel != null) { Sheet s = panel; s.Close(); sheets.Remove(s); } HsSfx.Back(); PcApps.GoHome(ui, Id); }
         public bool HandleBack()
         {
             if (Root.panel?.focusController?.focusedElement is VisualElement e && (e is TextField || e.GetFirstAncestorOfType<TextField>() != null)) { e.Blur(); return true; }
-            if (panel != null) { panel.Close(); return true; }
+            if (panel != null) { panel.Back(); return true; }
             Leave();
             return true;
         }
@@ -376,17 +379,14 @@ namespace CustomItems.Maker
 
         // ---- pictures
 
-        private void SetPicture(string path, Action<Pic> set, double angle)
+        private void SetPicture(string path, Action<Pic> set, double angle) => Try("", () => SetPicture(Pic.Load(path), set, angle));
+        private void SetPicture(Pic p, Action<Pic> set, double angle)
         {
-            if (Item.Format.IsSet) { Try("", () => { set(Pic.Load(path)); SetSide(Item.Format.Id == Sets.Cards ? "Pack" : "Machine card"); Touch(); ShowPictures(); TurnTo(0); }); return; }
-            Try("", () =>
-            {
-                Pic p = Pic.Load(path);
-                if (Item.Format.Id == Charm.Id)
-                    try { var c = p.Charm; }
-                    catch (Exception ex) { throw new Exception(Path.GetFileName(path) + " cannot be used: " + ex.Message + "."); }
-                set(p); Touch(); ShowPictures(); NoSide(); TurnTo(angle);
-            });
+            if (Item.Format.IsSet) { set(p); SetSide(Item.Format.Id == Sets.Cards ? "Pack" : "Machine card"); Touch(); ShowPictures(); TurnTo(0); return; }
+            if (Item.Format.Id == Charm.Id)
+                try { var c = p.Charm; }
+                catch (Exception ex) { throw new Exception("That picture cannot be used: " + ex.Message + "."); }
+            set(p); Touch(); ShowPictures(); NoSide(); TurnTo(angle);
         }
         public void SetCover(string p) => cover.Chosen(p);
         public void SetBack(string p) => back.Chosen(p);
@@ -395,6 +395,7 @@ namespace CustomItems.Maker
         private void ShowPictures()
         {
             Format f = Item.Format;
+            cover.CanCrop = Item.Cover != null && new ArtSession(Item, "cover").CanCrop; back.CanCrop = Item.Back?.Edit == null || Item.Back.Edit.Base != null; spine.CanCrop = Item.Spine?.Edit == null || Item.Spine.Edit.Base != null;
             cutPicture.Show(Item.Cover != null && PictureUse.Cover(Item).Cut);
             if (f.IsSet)
             {
@@ -427,7 +428,7 @@ namespace CustomItems.Maker
                 preview.Show(Item); Redraw(); ShowSize();
                 return;
             }
-            cover.Show(Item.Cover, (float)w, (float)h); back.Show(Item.Back, (float)(bh * f.W / f.H), (float)bh); spine.Show(Item.Spine, (float)Math.Max(28, bh * f.D / f.H), (float)bh);
+            cover.Show(Item.Cover, (float)w, (float)h); back.Show(Item.Back, (float)(bh * f.W / f.H), (float)bh); spine.Show(Item.Spine, (float)(Item.Spine != null ? bh * f.D / f.H : Math.Max(28, bh * f.D / f.H)), (float)bh);
             if (shape && Item.PictureReady) Fail(coverError, null);
             string hint = shape ? "The cover is what the order site and menus show." : "Best size: " + f.CoverHint + " or the same shape. PNG or JPG.";
             if (Item.Cover != null)
@@ -471,9 +472,9 @@ namespace CustomItems.Maker
             pages.Clear();
             for (int i = 0; i < Item.Pages.Count; i++)
             {
-                int n = i; VisualElement pic = Col().Size(90, 122); pic.Picture(Item.Pages[i].Image.Texture, true);
-                Button B(string icon, string what, bool on, Action act) { var k = new HsIcon(icon); k.style.width = k.style.height = 16; Button b = Tap(act, k).Size(28, 28); b.tooltip = what; b.SetEnabled(on); return b; }
-                VisualElement row = Row().Put(B("chevron-left", "Move page " + (n + 1) + " earlier", n > 0, () => Move(n, -1)), B("close", "Remove page " + (n + 1), true, () => { Item.Pages.RemoveAt(n); PagesEdited(); }), B("chevron-right", "Move page " + (n + 1) + " later", n < Item.Pages.Count - 1, () => Move(n, 1)));
+                int n = i; VisualElement pic = Tap(() => EnlargePage(n)).Size(118, 122); pic.tooltip = "See it large"; pic.Picture(Item.Pages[i].Image.Texture, true);
+                Button B(string icon, string what, bool on, Action act) { VisualElement k = icon == "edit" ? Sign(icon) : new HsIcon(icon); k.style.width = k.style.height = icon == "edit" ? 18 : 16; Button b = Tap(act, k).Size(28, 28); b.tooltip = what; b.SetEnabled(on); return b; }
+                VisualElement row = Row().Put(B("chevron-left", "Move page " + (n + 1) + " earlier", n > 0, () => Move(n, -1)), B("edit", "Put text on page " + (n + 1), true, () => Edit(new ArtSession(Item, "Page " + (n + 1), Item.Pages[n], q => { Item.Pages[n] = q; Item.PagesChanged = true; }), PagesEdited)), B("close", "Remove page " + (n + 1), true, () => { Item.Pages.RemoveAt(n); PagesEdited(); }), B("chevron-right", "Move page " + (n + 1) + " later", n < Item.Pages.Count - 1, () => Move(n, 1)));
                 row.style.justifyContent = Justify.Center;
                 pages.Add(Col().Gap(0, 10, 10).Put(pic, row));
             }
@@ -655,8 +656,8 @@ namespace CustomItems.Maker
         /// A place for one picture.
         private class Slot : VisualElement
         {
-            public Action<string> Chosen; public Action Removed;
-            private readonly Button button; private readonly Label empty, label; private readonly Button remove; private string what = "";
+            public Action<string> Chosen; public Action Removed, Make, Enlarge, Crop; public bool CanCrop = true;
+            private readonly Button button, large, crop; private readonly Label empty, label; private readonly Button remove; private string what = "";
             public Slot()
             {
                 this.Gap(0, 20); style.flexShrink = 0;
@@ -664,15 +665,17 @@ namespace CustomItems.Maker
                 button = Tap(() => { string[] f = Dialogs.Choose("Choose the " + what.ToLower(), Dialogs.Pictures, false); if (f.Length > 0) Chosen(f[0]); }, empty).Pad(6, 6); button.style.alignSelf = Align.FlexStart; button.style.overflow = Overflow.Hidden;
                 button.RegisterCallback<PointerEnterEvent>(_ => Rim(Berry)); button.RegisterCallback<PointerLeaveEvent>(_ => Rim(Edge));
                 remove = Link("Remove", () => Removed()).Gap(0, 0, 0, -8); remove.style.alignSelf = Align.FlexStart;
-                this.Put(button, label = Text("", 15, true).Gap(7), remove);
+                Button make = Link("Make", () => Make()).Gap(0, 0, 0, -8); make.style.alignSelf = Align.FlexStart;
+                large = Link("Enlarge", () => Enlarge()).Gap(0, 0, 0, -8); large.style.alignSelf = Align.FlexStart;
+                this.Put(button, label = Text("", 15, true).Gap(7), make, crop = Link("Crop", () => Crop()).Gap(0, 0, 0, -8), large, remove); crop.style.alignSelf = Align.FlexStart; crop.tooltip = "Choose which part of the picture shows";
             }
             private bool full;
             private void Rim(Color c) => button.Border(full ? 0 : 1.5f, c);
-            public void Rename(string text, string emptyText) { what = label.text = text; empty.text = emptyText; }
+            public string Name => what; public void Rename(string text, string emptyText) { what = label.text = text; empty.text = emptyText; }
             public void Show(Pic pic, float w, float h)
             {
                 full = pic != null; button.Size(w, h).Back(full ? None : White); Rim(Edge);
-                button.Picture(pic?.Image.Texture); empty.Show(!full); remove.visible = full;
+                button.Picture(pic?.Image.Texture); empty.Show(!full); large.visible = remove.visible = full; crop.Show(full && CanCrop);
             }
         }
     }

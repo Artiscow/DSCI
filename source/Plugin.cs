@@ -19,7 +19,7 @@ namespace CustomItems
     /// Loads every folder in CustomItems/Items as a product or a decoration. Products go in through the game's own
     /// CatalogueHooks and ShopWorld.Extra. The furniture list has no such opening, so its loading is patched.
     /// Live.cs changes the same lists while a game is running.
-    [BepInPlugin("doujinshop.customitems", "Custom Items", "1.5.0")]
+    [BepInPlugin("doujinshop.customitems", "Custom Items", "1.6.0")]
     public class Plugin : BaseUnityPlugin
     {
         internal static ManualLogSource Log;
@@ -32,6 +32,7 @@ namespace CustomItems
             Log = Logger;
             ItemsDir = Path.Combine(Path.GetDirectoryName(Info.Location), "Items");
             Directory.CreateDirectory(ItemsDir);
+            ItemMaker.FontFile.Folder = Path.Combine(Path.GetDirectoryName(Info.Location), "Fonts");
             CatalogueHooks.Extenders.Add(Extend);
             Log.LogInfo("Items folder: " + ItemsDir);
             try { new Harmony("doujinshop.customitems").Patch(AccessTools.Method(typeof(FurnitureCatalog), nameof(FurnitureCatalog.Parse)), new HarmonyMethod(typeof(Plugin), nameof(Prepare)), new HarmonyMethod(typeof(Plugin), nameof(AfterFurniture))); }

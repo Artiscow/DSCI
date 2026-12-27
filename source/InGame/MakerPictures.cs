@@ -16,41 +16,56 @@ namespace CustomItems.Maker
     internal partial class MakerScreen
     {
         private static PictureWork drawing;
-        private PicturePanel panel;
+        /// Pages that lie over the editor, the last one on top.
+        internal abstract class Sheet : VisualElement
+        {
+            protected Sheet() { style.position = Position.Absolute; style.left = style.top = style.right = style.bottom = 0; }
+            public abstract void Close();
+            /// The back key. False when it has something to ask first.
+            public virtual void Back() => Close();
+        }
+        private readonly List<Sheet> sheets = new List<Sheet>();
+        internal Sheet panel => sheets.LastOrDefault();
+        internal void Lay(Sheet s) { sheets.Add(s); s.RegisterCallback<DetachFromPanelEvent>(_ => sheets.Remove(s)); Q("body").Add(s); }
         private Button cutPicture;
 
-        private VisualElement PictureTools() => Row().Gap(10).Put(Small("Make a picture", () =>
-        {
-            var uses = new List<PictureUse> { PictureUse.Cover(Item) };
-            if (Item.Format.Back && !Item.Format.IsSet) uses.Add(PictureUse.Back(Item));
-            Draw(uses, null, false, (f, at) => (at == 0 ? cover : back).Chosen(f[0]));
-        }), cutPicture = Small("Remove background", () => Draw(new List<PictureUse> { PictureUse.Cover(Item) }, Item.Cover, false, (f, at) => cover.Chosen(f[0]))).Gap(0, 0, 0, 6));
+        private VisualElement PictureTools() => Row().Gap(10).Put(Small("Text and layout", () => EditPictures("cover")).Gap(0, 6), Small("Make a picture", () => MakeFor("cover")), cutPicture = Small("Remove background", () => Draw(new List<PictureUse> { PictureUse.Cover(Item) }, Item.Cover, false, (f, at) => cover.Chosen(f[0]))).Gap(0, 0, 0, 6));
 
-        private void Draw(List<PictureUse> uses, Pic cut, bool many, Action<string[], int> use)
+        private void MakeFor(string side)
         {
-            if (panel != null || busy) return;
-            drawing = drawing ?? new PictureWork(ComfySettings.Load(Plugin.ItemsDir));
-            panel = new PicturePanel(drawing, uses, cut, many, use, () => panel = null);
-            Q("body").Add(panel);
+            List<PictureUse> uses = PictureUse.Sides(Item);
+            Draw(uses, null, false, (f, at) => Try("", () =>
+            {
+                PictureUse u = uses[at]; Pic whole = Pic.Load(f[0]), p = u.Crop(whole);
+                void Set(Pic q) { if (u.Side == "spine") SetPicture(q, x => Item.Spine = x, Item.Format.SpineOnRight ? -68 : 68); else if (u.Side == "back") SetPicture(q, x => Item.Back = x, 156); else SetPicture(q, x => Item.Cover = x, -24); }
+                Set(p);
+                if (u.Narrower(whole)) Lay(new CropPanel(p.Edit, a => Try("", () => Set(a.Render()))));
+            }), Math.Max(0, uses.FindIndex(u => u.Side == side)));
+        }
+        private void Draw(List<PictureUse> uses, Pic cut, bool many, Action<string[], int> use, int first = 0, bool over = false)
+        {
+            if (panel != null && !over || busy) return;
+            drawing = drawing ?? new PictureWork(ComfySettings.Load(Plugin.ItemsDir), Plugin.ItemsDir);
+            Lay(new PicturePanel(this, drawing, uses, cut, many, use, first));
         }
 
-        internal class PicturePanel : VisualElement
+        internal class PicturePanel : Sheet
         {
             private static string text = "";
-            private readonly PictureWork work; private readonly List<PictureUse> uses; private readonly Pic cutting; private readonly bool many; private readonly Action<string[], int> use; private readonly Action gone;
+            private readonly PictureWork work; private readonly List<PictureUse> uses; private readonly Pic cutting; private readonly bool many; private readonly Action<string[], int> use; private readonly MakerScreen screen; private Label tip, sizes; private Button clean;
             private readonly VisualElement form, wall; private readonly Label status, wallEmpty; private readonly Button go, take; private readonly IVisualElementScheduledItem timer;
-            private readonly List<string> picked = new List<string>(); private readonly List<Texture2D> textures = new List<Texture2D>(); private readonly int before;
+            private readonly List<string> picked = new List<string>(); private readonly List<Texture2D> textures = new List<Texture2D>(); private int before;
             private int at, seen = -1, shown; private bool started, more, clear, closed; private object state; private ComfyStyle editing, original;
 
             private Comfy C => work.Comfy;
             private ComfyModel Model => C.Models.FirstOrDefault(m => m.File == work.Set.Model) ?? C.Models.FirstOrDefault();
 
-            public PicturePanel(PictureWork work, List<PictureUse> uses, Pic cutting, bool many, Action<string[], int> use, Action gone)
+            public PicturePanel(MakerScreen screen, PictureWork work, List<PictureUse> uses, Pic cutting, bool many, Action<string[], int> use, int first)
             {
-                this.work = work; this.uses = uses; this.cutting = cutting; this.many = many; this.use = use; this.gone = gone;
-                clear = uses[0].Cut;
-                lock (work.Done) { before = work.Done.Count; shown = cutting != null ? before : 0; }
-                style.position = Position.Absolute; style.left = style.top = style.right = style.bottom = 0; style.flexDirection = FlexDirection.Row; this.Back(Page).Round(10);
+                this.work = work; this.uses = uses; this.cutting = cutting; this.many = many; this.use = use; this.screen = screen; at = first;
+                clear = uses[at].Cut;
+                before = work.For(uses[at]).Length; shown = cutting != null ? before : 0;
+                style.flexDirection = FlexDirection.Row; this.Back(Page).Round(10);
 
                 VisualElement left = Col(); left.style.width = 470; left.style.flexShrink = 0;
                 ScrollView s = Scroll(); s.style.flexBasis = 0; form = s.contentContainer.Pad(14, 24); left.Add(s);
@@ -63,7 +78,7 @@ namespace CustomItems.Maker
                 wallEmpty = Hint(cutting != null ? "The picture without its background appears here." : "Your pictures appear here. " + (many ? "Pick as many as you like." : "Pick the one you like best."));
                 right.Put(wallEmpty.Gap(24, 24, 0, 24), r);
                 VisualElement row = Row().Pad(12, 20); row.style.justifyContent = Justify.FlexEnd;
-                right.Add(row.Put(Small("Close", Close).Pad(12, 18), take = Primary("Use this picture", Take).Gap(0, 0, 0, 8)));
+                right.Add(row.Put(clean = Link("Delete all", () => Delete(work.For(uses[at]))), Kit.Fill(), Small("Close", Close).Pad(12, 18), take = Primary("Use this picture", Take).Gap(0, 0, 0, 8)));
                 Add(right);
 
                 timer = schedule.Execute(Look).Every(150);
@@ -71,12 +86,11 @@ namespace CustomItems.Maker
                 Look();
             }
 
-            public void Close()
+            public override void Close()
             {
                 if (closed) return;
                 closed = true; timer.Pause(); work.Set.Save(); if (work.Busy && !work.Fetching) work.Stop();
                 RemoveFromHierarchy(); foreach (Texture2D t in textures) UnityEngine.Object.Destroy(t);
-                gone();
             }
             private void Take() { if (picked.Count == 0) return; string[] files = work.Done.Where(picked.Contains).ToArray(); Close(); use(files, at); }
 
@@ -84,7 +98,7 @@ namespace CustomItems.Maker
             internal void Go()
             {
                 if (C == null) { work.Connect(); return; }
-                if (cutting != null) { work.Cut(cutting.Bytes); return; }
+                if (cutting != null) { work.Cut(uses[at], cutting.Bytes); return; }
                 if (text.Trim().Length == 0) { Status("Describe the picture first.", true); form.Q<Box>()?.Focus(); return; }
                 if (editing != null) { Status("Save the style first, or cancel it.", true); return; }
                 work.Set.Save();
@@ -99,7 +113,7 @@ namespace CustomItems.Maker
                 bool busy = work.Busy;
                 object now = (C, busy && C == null, C?.Models.Count, C?.CanCut, work.Fetching, work.Set.Model);
                 if (!Equals(now, state)) { state = now; Form(); }
-                if (!busy && C != null && cutting != null && C.CanCut && !started) { started = true; work.Cut(cutting.Bytes); return; }
+                if (!busy && C != null && cutting != null && C.CanCut && !started) { started = true; work.Cut(uses[at], cutting.Bytes); return; }
                 Status(busy ? work.Status + "\u2026" : C != null ? work.Error : null, !busy);
                 bool can = C != null && (cutting != null ? C.CanCut : C.Models.Count > 0);
                 go.Show(can || busy && C != null);
@@ -110,18 +124,44 @@ namespace CustomItems.Maker
 
             private void Wall()
             {
-                string[] all; lock (work.Done) all = work.Done.ToArray();
+                string[] all = work.For(uses[at]);
                 for (; shown < all.Length; shown++)
                 {
                     string file = all[shown]; Texture2D t;
                     try { t = Load(file); } catch (Exception) { continue; }
                     float k = Mathf.Min(230f / t.width, 280f / t.height);
                     VisualElement pic = Col().Size(t.width * k, t.height * k).Round(4).Back(Pink); pic.Picture(t);
+                    Button see = Tap(() => Enlarge(file), new Hshop.UI.HsIcon("search")).Back(White).Pad(5, 5).Round(6); see.style.position = Position.Absolute; see.style.right = see.style.bottom = 6; see.tooltip = "See it large";
+                    Button bin = Tap(() => Delete(new[] { file }), Sign("bin", Bad)).Back(White).Pad(5, 5).Round(6); bin.style.position = Position.Absolute; bin.style.left = bin.style.bottom = 6; bin.tooltip = "Delete it from this computer";
+                    pic.Add(see); pic.Add(bin); pic.pickingMode = PickingMode.Position;
                     Button b = null; b = Tap(() => Pick(b), pic).Pad(5, 5).Gap(0, 8, 8).Border(2.5f, None); b.userData = file;
                     wall.Insert(0, b);
                     if (shown >= before && (cutting != null || !many && picked.Count == 0)) Pick(b);
                 }
-                wallEmpty.Show(wall.childCount == 0); Taken();
+                clean.Show(wall.childCount > 1 && cutting == null); wallEmpty.Show(wall.childCount == 0); Taken();
+            }
+            private void Delete(string[] files)
+            {
+                if (files.Length == 0 || work.Busy) return;
+                Hshop.UI.HsConfirm.Show(screen.Root, "Delete from this computer?", (files.Length == 1 ? "This picture is" : "All " + files.Length + " pictures made for this are") + " deleted for good. Items that already use " + (files.Length == 1 ? "it" : "one") + " keep their own copy.", "Delete", () => Gone(files));
+            }
+            internal void Gone(string[] files)
+            {
+                try { work.Delete(files); } catch (Exception ex) { Status("It could not be deleted: " + ex.Message, true); }
+                string[] left = work.For(uses[at]);
+                foreach (VisualElement t in wall.Children().ToList()) if (!left.Contains((string)t.userData)) { t.RemoveFromHierarchy(); picked.Remove((string)t.userData); }
+                before = Math.Min(before, left.Length); shown = left.Length; Wall();
+            }
+            private void Sized() { if (sizes == null || C == null || C.Models.Count == 0) return; uses[at].Final(Model, out int w, out int h); sizes.text = uses[at].SizeText(w, h); }
+
+            private void Enlarge(string file)
+            {
+                List<string> files = wall.Children().Select(e => (string)e.userData).ToList();
+                screen.Lay(new ZoomPanel(files.Select((f, i) => new ZoomPanel.Shot("Picture " + (i + 1) + " of " + files.Count, () => Pic.Load(f))).ToList(), files.IndexOf(file), many ? "Pick this picture" : "Use this picture", i =>
+                {
+                    if (!picked.Contains(files[i])) Pick((Button)wall.Children().First(e => (string)e.userData == files[i]));
+                    if (!many) Take();
+                }));
             }
             private Texture2D Load(string path)
             {
@@ -142,7 +182,7 @@ namespace CustomItems.Maker
 
             private void Tell(string s, float top = 6) => form.Add(Hint(s).Gap(top));
             private void Head(string s, float top = 18) => form.Add(Caption(s).Gap(top, 0, 6));
-            private static Box Many(string hint, int max, string value, float height, Action<string> set)
+            internal static Box Many(string hint, int max, string value, float height, Action<string> set)
             {
                 var b = new Box(hint, max, set) { multiline = true, Value = value };
                 VisualElement i = b.Q(TextField.textInputUssName) ?? b; i.style.height = height; i.style.whiteSpace = WhiteSpace.Normal; i.style.unityTextAlign = TextAnchor.UpperLeft; b.style.whiteSpace = WhiteSpace.Normal;
@@ -171,11 +211,12 @@ namespace CustomItems.Maker
                 if (uses.Count > 1)
                 {
                     VisualElement row = Row().Gap(14); var both = new List<Choice>();
-                    for (int i = 0; i < uses.Count; i++) { int n = i; Choice c = null; c = new Choice(n == 0 ? "Front cover" : "Back", () => { at = n; foreach (Choice o in both) o.On = o == c; }) { On = at == n }; both.Add(c); row.Add(c); }
-                    form.Add(row);
+                    for (int i = 0; i < uses.Count; i++) { int n = i; Choice c = null; c = new Choice(uses[n].SideName, () => { at = n; clear = uses[at].Cut; wall.Clear(); picked.Clear(); shown = 0; before = work.For(uses[at]).Length; Wall(); Sized(); tip.text = uses[at].Tip; tip.Show(tip.text.Length > 0); foreach (Choice o in both) o.On = o == c; }) { On = at == n }; both.Add(c); row.Add(c); }
+                    form.Add(row); form.Add(tip = Hint(uses[at].Tip)); tip.Show(uses[at].Tip.Length > 0);
                 }
                 Head("What should it show?", uses.Count > 1 ? 6 : 16);
                 form.Add(Many("For example: 1girl, witch, red cloak, holding a lantern, night forest, smile", 1500, text, 104, v => text = v));
+                form.Add(sizes = Hint("").Gap(6)); Sized();
                 Tell("Short tags with commas work best." + (many ? " For different " + uses[at].Name + ", change the words and press the button again." : ""));
                 Styles();
                 if (uses[at].Cut)

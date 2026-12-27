@@ -5,3 +5,4 @@ obj/
 bin/
 /Items/*
 !/Items/example-starlight-courier/
+/Generated/

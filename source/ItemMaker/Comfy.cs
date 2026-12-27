@@ -143,26 +143,61 @@ namespace ItemMaker
     /// What a picture is for: its shape, and what has to be said to the model about it.
     public class PictureUse
     {
-        public string Name; public double Aspect; public bool Cut; public string Extra = "";
+        public string Key, Name, Side = "", Tip = ""; public int W, H; public double Aspect; public bool Cut; public string Extra = "";
+        /// The size of the finished picture: what the game shows, or as large as the model draws in exactly this shape.
+        public void Final(ComfyModel m, out int w, out int h)
+        {
+            if (W > 0) { w = W; h = H; return; }
+            m.Size(Aspect, out w, out h); Fit(ref w, ref h);
+        }
+        public string SizeText(int w, int h) => Cut ? "Made for a " + Name + "." : "The finished picture is " + w + " x " + h + ", the exact shape of the " + Name + ".";
+        private double Real => Side == "spine" ? Narrow : Aspect;
+        public double Narrow;                          // the true shape of a spine
+        private void Fit(ref int w, ref int h) { if ((double)w / h > Real) w = Math.Max(16, (int)Math.Round(h * Real)); else h = Math.Max(16, (int)Math.Round(w / Real)); }
+
+        /// A drawn picture cut to exactly the shape and size it is for, around its middle. The whole picture is kept with it, so another part can be chosen.
+        public Pic Crop(Pic whole)
+        {
+            if (Cut || W == 0 && Math.Abs((double)whole.Image.PixelWidth / whole.Image.PixelHeight - Real) < .002) return whole;
+            return new Artwork { Base = whole, Aspect = Real, Tall = H }.Render();
+        }
+        /// So much is cut off that the person should see which part stays.
+        public bool Narrower(Pic whole) { double a = (double)whole.Image.PixelWidth / whole.Image.PixelHeight; return !Cut && Math.Max(a / Real, Real / a) > 1.12; }
+
         private const string Whole = "full body, centered, simple background, grey background";
 
         public static PictureUse Cover(Item it)
         {
             Format f = it.Format;
-            if (f.Id == Sets.Gacha) return new PictureUse { Name = "banner", Aspect = 1024 / 352.0 };
-            if (f.Id == Sets.Cards) return new PictureUse { Name = "pack picture", Aspect = 832 / 1324.0 };
-            if (f.Id == CustomItems.Shared.Charm.Id) return new PictureUse { Name = "keychain", Aspect = .8, Cut = true, Extra = Whole };
-            if (f.Id == "cutout") return new PictureUse { Name = "cutout", Aspect = .5, Cut = true, Extra = Whole + ", standing" };
-            if (f.Id == "floor_sticker") return new PictureUse { Name = "floor sticker", Aspect = 1, Cut = true, Extra = Whole };
-            return new PictureUse { Name = f.Decor != null ? f.Word : f.Word + " cover", Aspect = f.Id == "dakimakura" ? 1000 / 2400.0 : f.W / f.H };
+            if (f.Id == Sets.Gacha) return new PictureUse { Key = "gacha-banner", W = 1024, H = 352, Name = "banner", Aspect = 1024 / 352.0 };
+            if (f.Id == Sets.Cards) return new PictureUse { Key = "cards-pack", W = 832, H = 1324, Name = "pack picture", Aspect = 832 / 1324.0 };
+            if (f.Id == CustomItems.Shared.Charm.Id) return new PictureUse { Key = "keychain", Name = "keychain", Aspect = .8, Cut = true, Extra = Whole };
+            if (f.Id == "cutout") return new PictureUse { Key = "cutout", Name = "cutout", Aspect = .5, Cut = true, Extra = Whole + ", standing" };
+            if (f.Id == "floor_sticker") return new PictureUse { Key = "floor_sticker", Name = "floor sticker", Aspect = 1, Cut = true, Extra = Whole };
+            return new PictureUse { Key = f.Id + "-cover", W = f.Id == "dakimakura" ? 1000 : 0, H = f.Id == "dakimakura" ? 2400 : 0, Name = f.Decor != null ? f.Word : f.Word + " cover", Aspect = f.Id == "dakimakura" ? 1000 / 2400.0 : f.W / f.H };
         }
-        public static PictureUse Pages(Item it) => it.Format.Pages == "Screenshots" ? new PictureUse { Name = "screenshots", Aspect = 1.5 } : new PictureUse { Name = "pages", Aspect = it.Format.W / it.Format.H };
-        public static PictureUse Back(Item it) => new PictureUse { Name = it.Format.Word + " back", Aspect = it.Format.W / it.Format.H };
+        public static PictureUse Pages(Item it) => it.Format.Pages == "Screenshots" ? new PictureUse { Key = it.Format.Id + "-screens", Name = "screenshots", Aspect = 1.5 } : new PictureUse { Key = it.Format.Id + "-pages", Name = "pages", Aspect = it.Format.W / it.Format.H };
+        public static PictureUse Back(Item it) => new PictureUse { Key = it.Format.Id + "-back", Name = it.Format.Word + " back", Aspect = it.Format.W / it.Format.H };
+        /// No model can draw anything as narrow as a spine, so a wider picture is drawn and a part of it is used.
+        public static PictureUse Spine(Item it) => new PictureUse { Key = it.Format.Id + "-spine", Narrow = it.Format.D / it.Format.H, Name = it.Format.Word + " spine", Aspect = 1 / 3.0, Tip = "A spine is very narrow. A wider picture is drawn, and you choose which part of it shows." };
+        /// All sides of an item that can have a picture.
+        public static List<PictureUse> Sides(Item it)
+        {
+            var all = new List<PictureUse> { Cover(it) }; all[0].Side = "cover";
+            if (it.Format.IsSet) return all;
+            if (it.Format.Spine) { PictureUse s = Spine(it); s.Side = "spine"; all.Add(s); }
+            if (it.Format.Back) { PictureUse b = Back(it); b.Side = "back"; all.Add(b); }
+            return all;
+        }
+        public string SideName => Side == "cover" ? "Front cover" : Side == "spine" ? "Spine" : "Back";
+        /// For the picture editor: something to lay on the picture, or the picture behind everything.
+        public static PictureUse Sticker => new PictureUse { Key = "added", Name = "added picture", Aspect = .8, Cut = true, Extra = Whole };
+        public static PictureUse Under(ArtSession s) => Sides(s.Item).FirstOrDefault(u => u.Side == s.Side.Id) ?? new PictureUse { Key = s.Item.Format.Id + "-inside", Name = "background", Aspect = Math.Max(1 / 3.0, Math.Min(3, s.Art.Aspect)) };
         public static PictureUse Entry(Item it)
         {
-            if (it.Format.Id == Sets.Cards) return new PictureUse { Name = "cards", Aspect = it.Finished ? 756 / 1056.0 : .98 };
-            if (it.Kind == "badge") return new PictureUse { Name = "badges", Aspect = 1, Extra = "centered, close-up" };
-            return new PictureUse { Name = "prizes", Aspect = .8, Cut = true, Extra = Whole };
+            if (it.Format.Id == Sets.Cards) return new PictureUse { Key = it.Finished ? "cards-full" : "cards-art", W = it.Finished ? 756 : 0, H = it.Finished ? 1056 : 0, Name = "cards", Aspect = it.Finished ? 756 / 1056.0 : .98 };
+            if (it.Kind == "badge") return new PictureUse { Key = "badges", Name = "badges", Aspect = 1, Extra = "centered, close-up" };
+            return new PictureUse { Key = "prizes", Name = "prizes", Aspect = .8, Cut = true, Extra = Whole };
         }
     }
 
@@ -530,9 +565,31 @@ namespace ItemMaker
         public int Version { get; private set; }      // goes up with every change
         public readonly List<string> Done = new List<string>();   // the finished pictures, newest last
         private volatile bool stop;
-        private static readonly string Folder = Path.Combine(Path.GetTempPath(), "CustomItemMaker");
+        /// Where the pictures stay until somebody deletes them. The name of a file says what it was made for.
+        public readonly string Folder;
 
-        public PictureWork(ComfySettings set) { Set = set; }
+        public PictureWork(ComfySettings set, string itemsDir)
+        {
+            Set = set; Folder = Path.GetFullPath(Path.Combine(itemsDir, "..", "Generated"));
+            if (Directory.Exists(Folder)) Done.AddRange(Directory.GetFiles(Folder, "*.png").Where(f => KeyOf(f) != null).OrderBy(f => File.GetLastWriteTimeUtc(f)));
+            // earlier versions left theirs among the temporary files
+            string old = Path.Combine(Path.GetTempPath(), "CustomItemMaker");
+            if (Directory.Exists(old)) foreach (string f in Directory.GetFiles(old, "img_*.png")) try { if (File.GetLastWriteTimeUtc(f) < DateTime.UtcNow.AddDays(-2)) File.Delete(f); } catch (Exception) { }
+        }
+        private static string KeyOf(string file) { string n = Path.GetFileNameWithoutExtension(file); int i = n.LastIndexOf('_'); return i > 0 && n.Substring(i + 1).All(char.IsDigit) ? n.Substring(0, i) : null; }
+
+        /// The pictures that were made for this, oldest first.
+        public string[] For(PictureUse use) { lock (Done) return Done.Where(f => KeyOf(f) == use.Key).ToArray(); }
+
+        /// Deletes pictures from the computer. Items that use one have their own copy.
+        public void Delete(IEnumerable<string> files)
+        {
+            foreach (string f in files.ToArray())
+            {
+                if (!string.Equals(Path.GetDirectoryName(Path.GetFullPath(f)), Folder, StringComparison.OrdinalIgnoreCase)) continue;
+                File.Delete(f); lock (Done) Done.Remove(f);
+            }
+        }
 
         private void Start(string status, Action act)
         {
@@ -570,18 +627,17 @@ namespace ItemMaker
                 for (int i = 0; i < n && !stop; i++)
                 {
                     string head = n > 1 ? "Picture " + (i + 1) + " of " + n + ". " : "";
-                    Keep(Comfy.Draw(model, use, text, Set, cut, s => { if (!stop) Say(head + s); }, () => stop));
+                    byte[] png = Comfy.Draw(model, use, text, Set, cut, s => { if (!stop) Say(head + s); }, () => stop); Keep(use, png);
                 }
             });
         }
 
-        public void Cut(byte[] picture) => Start("Starting", () => Keep(Comfy.Cut(picture, s => { if (!stop) Say(s.Replace("Drawing", "Removing the background")); }, () => stop)));
+        public void Cut(PictureUse use, byte[] picture) => Start("Starting", () => Keep(use, Comfy.Cut(picture, s => { if (!stop) Say(s.Replace("Drawing", "Removing the background")); }, () => stop)));
 
-        private void Keep(byte[] png)
+        private void Keep(PictureUse use, byte[] png)
         {
             Directory.CreateDirectory(Folder);
-            foreach (string old in Directory.GetFiles(Folder, "img_*.png")) try { if (File.GetLastWriteTimeUtc(old) < DateTime.UtcNow.AddDays(-2)) File.Delete(old); } catch (Exception) { }
-            string f = Path.Combine(Folder, "img_" + DateTime.Now.ToString("yyMMddHHmmssfff") + ".png");
+            string f = Path.Combine(Folder, use.Key + "_" + DateTime.Now.ToString("yyMMddHHmmssfff") + ".png");
             File.WriteAllBytes(f, png);
             lock (Done) Done.Add(f);
             Version++;

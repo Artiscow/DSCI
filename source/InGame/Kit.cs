@@ -176,6 +176,20 @@ namespace CustomItems.Maker
             }
         }
 
+        /// Two signs the game has no icon for.
+        public static VisualElement Sign(string what, Color? c = null)
+        {
+            float[][] lines = what == "bin" ? new[] { new float[] { 3, 5, 15, 5 }, new float[] { 7, 5, 7, 3, 11, 3, 11, 5 }, new float[] { 4.5f, 5, 5.3f, 15.5f, 12.7f, 15.5f, 13.5f, 5 }, new float[] { 7.6f, 8, 7.6f, 12.5f }, new float[] { 10.4f, 8, 10.4f, 12.5f } }
+                : new[] { new float[] { 3, 15, 4, 11.4f, 12, 3.4f, 14.6f, 6, 6.6f, 14, 3, 15 }, new float[] { 10, 5.4f, 12.6f, 8 } };
+            var e = new VisualElement { pickingMode = PickingMode.Ignore }.Size(18, 18);
+            e.generateVisualContent += m =>
+            {
+                Painter2D d = m.painter2D; d.strokeColor = c ?? Ink; d.lineWidth = 1.7f; d.lineCap = LineCap.Round; d.lineJoin = LineJoin.Round;
+                foreach (float[] l in lines) { d.BeginPath(); d.MoveTo(new Vector2(l[0], l[1])); for (int i = 2; i < l.Length; i += 2) d.LineTo(new Vector2(l[i], l[i + 1])); d.Stroke(); }
+            };
+            return e;
+        }
+
         public static ScrollView Scroll()
         {
             var s = new ScrollView(ScrollViewMode.Vertical) { horizontalScrollerVisibility = ScrollerVisibility.Hidden };

@@ -31,7 +31,32 @@ namespace CustomItems
 
         internal static readonly Dictionary<string, Texture2D> Pictures = AccessTools.Field(typeof(DepthHub), "pictures")?.GetValue(null) as Dictionary<string, Texture2D>;
 
-        public static void Patch(Harmony h) => h.Patch(AccessTools.Method(typeof(CatalogueHooks), nameof(CatalogueHooks.Apply)), new HarmonyMethod(typeof(Live), nameof(Forget)));
+        public static void Patch(Harmony h)
+        {
+            h.Patch(AccessTools.Method(typeof(CatalogueHooks), nameof(CatalogueHooks.Apply)), new HarmonyMethod(typeof(Live), nameof(Forget)));
+            h.Patch(AccessTools.Method(typeof(PriceTags), "Make") ?? throw new Exception("PriceTags.Make is missing"), new HarmonyMethod(typeof(Live), nameof(BeforeTag)));
+        }
+
+        // ---- shelf labels
+
+        /// A new price tag. The game would start it at today's market price; an item from here starts at its own list price.
+        private static void BeforeTag(string id)
+        {
+            GameState s = Game?.state;
+            if (s != null && known.Values.Any(k => k.what is Item i && i.line.id == id || k.what is CardSet c && (TcgCatalogue.PackId(c.set) == id || TcgCatalogue.BoxId(c.set) == id))) Price(s, s.Item(id));
+        }
+
+        /// The price in the shop follows the list price when that is changed. A price the player set stays until then.
+        /// The save remembers which list price it last saw, so this also works for changes made while the game was closed.
+        private static void Price(GameState s, CatalogueItem line)
+        {
+            if (line == null) return;
+            var note = new CatalogueItem { id = "customitems_list:" + line.id };
+            int list = PriceBook.Clamp(line.retail);
+            bool noted = s.prices.HasPrice(note.id), changed = noted && s.prices.Get(note) != list;
+            if (changed || !s.prices.HasPrice(line.id)) s.prices.Set(line.id, list);
+            if (changed || !noted) s.prices.Set(note.id, list);
+        }
 
         /// Before a game is loaded: withdrawn items are now gone for good.
         internal static void Forget()
@@ -119,7 +144,9 @@ namespace CustomItems
             if (cat == null) return line;
             CatalogueItem had = cat.Get(line.id);
             if (had == null) { cat.Add(line); return line; }
+            Price(Game.state, had);
             Copy(line, had);
+            Price(Game.state, had);
             if (!cat.Items.Contains(had)) cat.Items.Add(had);   // it had been withdrawn
             return had;
         }
@@ -281,6 +308,9 @@ namespace CustomItems
         /// The shop's pages show their lists anew.
         private static void Refresh()
         {
+            // The labels on the storage racks are printed with the name and picture, and again only when told to.
+            if (StorageLabels.Instance != null && AccessTools.Field(typeof(StorageLabels), "cards")?.GetValue(StorageLabels.Instance) is Dictionary<StorageRack, StorageLabels.Card[]> cards)
+                foreach (StorageLabels.Card c in cards.Values.SelectMany(a => a)) if (c != null) AccessTools.Field(typeof(StorageLabels.Card), "key")?.SetValue(c, null);
             if (UiHub.Order is GameUiModels.OrderModel order)
             {
                 AccessTools.Field(typeof(GameUiModels.OrderModel), "offers").SetValue(order, null);

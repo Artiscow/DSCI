@@ -48,13 +48,13 @@ namespace ItemMaker
     internal class Slot : StackPanel
     {
         public Action<string> Chosen;
-        public Action Removed;
-        private readonly Button button;
+        public Action Removed, Enlarge, Make, Crop; private readonly Button crop; public bool CanCrop = true;
+        private readonly Button button, large;
         private readonly Border art;
         private readonly Rectangle dash;
         private readonly TextBlock empty;
         private readonly Button remove;
-        private string name;
+        private string name; public string Label => name;
         private readonly TextBlock label;
 
         public Slot(string name, string emptyText, ResourceDictionary res)
@@ -84,14 +84,22 @@ namespace ItemMaker
             remove = new Button { Content = "Remove", Style = (Style)res["Link"], HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-8, 0, 0, 0) };
             AutomationProperties.SetName(remove, "Remove the " + name.ToLower());
             remove.Click += (s, e) => Removed();
-            Children.Add(remove);
+            large = new Button { Content = "Enlarge", Style = (Style)res["Link"], HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-8, 0, 0, 0) };
+            AutomationProperties.SetName(large, "See the " + name.ToLower() + " large");
+            large.Click += (s, e) => Enlarge();
+            var make = new Button { Content = "Make", Style = (Style)res["Link"], HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-8, 0, 0, 0), ToolTip = "Describe it, and ComfyUI on your computer draws it" };
+            AutomationProperties.SetName(make, "Make a picture for the " + name.ToLower());
+            make.Click += (s, e) => Make();
+            crop = new Button { Content = "Crop", Style = (Style)res["Link"], HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-8, 0, 0, 0), ToolTip = "Choose which part of the picture shows" };
+            AutomationProperties.SetName(crop, "Choose which part of the picture shows on the " + name.ToLower()); crop.Click += (s, e) => Crop();
+            Children.Add(make); Children.Add(crop); Children.Add(large); Children.Add(remove);
         }
 
         public void Rename(string text, string emptyText)
         {
             name = label.Text = text;
             empty.Text = emptyText;
-            AutomationProperties.SetName(remove, "Remove the " + text.ToLower());
+            AutomationProperties.SetName(remove, "Remove the " + text.ToLower()); AutomationProperties.SetName(large, "See the " + text.ToLower() + " large");
         }
 
         public void Show(Pic pic, double width, double height)
@@ -99,7 +107,8 @@ namespace ItemMaker
             button.Width = width; button.Height = height;
             art.Background = pic != null ? Ui.Crop(pic.Image, width / height) : null;
             dash.Visibility = empty.Visibility = pic == null ? Visibility.Visible : Visibility.Hidden;
-            remove.Visibility = pic != null ? Visibility.Visible : Visibility.Hidden;
+            crop.Visibility = pic != null && CanCrop ? Visibility.Visible : Visibility.Collapsed;
+            large.Visibility = remove.Visibility = pic != null ? Visibility.Visible : Visibility.Hidden;
             AutomationProperties.SetName(button, name + (pic == null ? ", empty, choose a picture" : ", choose another picture"));
         }
     }

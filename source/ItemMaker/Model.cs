@@ -104,6 +104,14 @@ namespace ItemMaker
         public byte[] Mosaic;     // the "_mosaic" twin of a page, kept with it
         public string MosaicExt;
         public BitmapSource Image;
+        /// The whole picture; Image is a smaller one for the screen.
+        public BitmapSource Full()
+        {
+            var i = new BitmapImage();
+            i.BeginInit(); i.CacheOption = BitmapCacheOption.OnLoad; i.CreateOptions = BitmapCreateOptions.IgnoreColorProfile; i.StreamSource = new MemoryStream(Bytes); i.EndInit(); i.Freeze();
+            return i;
+        }
+        public Artwork Edit;      // what it was put together from in the picture editor
         private Outline outline;
         /// Where a cutout of this picture is cut.
         public Outline Outline
@@ -377,6 +385,7 @@ namespace ItemMaker
                         if (twin != null) { p.Mosaic = File.ReadAllBytes(twin); p.MosaicExt = Path.GetExtension(twin); }
                         it.Pages.Add(p);
                     }
+                foreach (var one in it.Pictures()) one.Value.Edit = Artwork.Read(Path.Combine(dir, "edit"), one.Key, one.Value);
             }
             return it;
         }
@@ -632,10 +641,21 @@ namespace ItemMaker
                 if (Directory.Exists(fresh)) Directory.Move(fresh, pages);
                 PagesChanged = false;
             }
+            Artwork.Keep(Path.Combine(Dir, "edit"), Pictures().Where(p => p.Value.Edit != null));
             Dictionary<string, object> json = ToJson();
             Replace(Path.Combine(Dir, "item.json"), new UTF8Encoding(false).GetBytes(JsonText.Write(json)));
             Json = json;
             Problem = null;
+        }
+
+        /// Everything that can be changed in the picture editor, with the name its parts are kept under.
+        private IEnumerable<KeyValuePair<string, Pic>> Pictures()
+        {
+            var all = new List<KeyValuePair<string, Pic>>(); void Add(string name, Pic p) { if (p != null) all.Add(new KeyValuePair<string, Pic>(name, p)); }
+            Add("cover", Cover); Add("back", Back); Add("spine", Spine);
+            foreach (Entry e in Entries) Add("n" + e.No, e.Own);
+            for (int i = 0; i < Pages.Count; i++) Add("p" + (i + 1), Pages[i]);
+            return all;
         }
 
         private void PutShape()

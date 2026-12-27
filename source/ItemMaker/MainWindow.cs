@@ -42,7 +42,7 @@ namespace ItemMaker
 
         public MainWindow(string itemsDir)
         {
-            ItemsDir = itemsDir;
+            ItemsDir = itemsDir; FontFile.Folder = System.IO.Path.GetFullPath(System.IO.Path.Combine(itemsDir, "..", "Fonts"));
             Assembly me = Assembly.GetExecutingAssembly();
             using (Stream s = me.GetManifestResourceStream("ui.xaml")) root = (Grid)XamlReader.Load(s);
             using (Stream s = me.GetManifestResourceStream("app.ico")) Icon = BitmapFrame.Create(s, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
@@ -99,15 +99,27 @@ namespace ItemMaker
             spine.Chosen = p => SetPicture(p, x => Item.Spine = x, Item.Format.SpineOnRight ? -68 : 68); spine.Removed = () => { Item.Spine = null; Touch(); ShowPictures(); };
 
             // drawn by ComfyUI
-            Get<Button>("MakePicture").Click += (s, e) =>
+            void MakeFor(string side)
             {
-                var uses = new List<PictureUse> { PictureUse.Cover(Item) };
-                if (Item.Format.Back && !Item.Format.IsSet) uses.Add(PictureUse.Back(Item));
-                Draw(uses, null, false, (f, at) => (at == 0 ? cover : back).Chosen(f[0]));
-            };
+                List<PictureUse> uses = PictureUse.Sides(Item);
+                Draw(uses, null, false, (f, at) => Try("", () =>
+                {
+                    PictureUse u = uses[at]; Pic whole = Pic.Load(f[0]), p = u.Crop(whole);
+                    if (u.Narrower(whole)) { var c = new CropWindow(this, res, p.Edit); if (c.ShowDialog() == true) p = c.Art.Render(); }
+                    if (u.Side == "spine") SetPicture(p, x => Item.Spine = x, Item.Format.SpineOnRight ? -68 : 68); else if (u.Side == "back") SetPicture(p, x => Item.Back = x, 156); else SetPicture(p, x => Item.Cover = x, -24);
+                }), Math.Max(0, uses.FindIndex(u => u.Side == side)));
+            }
+            Get<Button>("MakePicture").Click += (s, e) => MakeFor("cover");
+            cover.Make = () => MakeFor("cover"); spine.Make = () => MakeFor("spine"); back.Make = () => MakeFor("back");
+            cover.Crop = () => CropPicture(new ArtSession(Item, "cover"), PicturesChanged); spine.Crop = () => CropPicture(new ArtSession(Item, "spine"), PicturesChanged); back.Crop = () => CropPicture(new ArtSession(Item, "back"), PicturesChanged);
+            entries.Crop = x => CropPicture(new ArtSession(Item, "", x.Own, p => x.Art = x.Own = p, PictureUse.Entry(Item)), () => { Touch(); entries.Refresh(); ShowSeries(); });
+            cover.Enlarge = () => Enlarge("cover"); back.Enlarge = () => Enlarge("back"); spine.Enlarge = () => Enlarge("spine");
+            Get<Button>("EditPicture").Click += (s, e) => EditPictures("cover");
+            entries.Edit = x => Edit(new ArtSession(Item, Item.Format.Id == Sets.Cards ? "Card " + x.No : "Prize " + x.No, x.Own, p => x.Art = x.Own = p, PictureUse.Entry(Item)), () => { Touch(); entries.Refresh(); ShowSeries(); });
+            entries.Enlarge = x => new ZoomWindow(this, res, Item.Entries.Where(q => q.Art != null).OrderBy(q => q.No).Select(q => new ZoomWindow.Shot(q.Name.Length > 0 ? q.Name : "Number " + q.No, q.Art)).ToList(), Item.Entries.Where(q => q.Art != null).OrderBy(q => q.No).ToList().IndexOf(x)).ShowDialog();
             Get<Button>("CutPicture").Click += (s, e) => Draw(new List<PictureUse> { PictureUse.Cover(Item) }, Item.Cover, false, (f, at) => cover.Chosen(f[0]));
-            Get<Button>("MakePages").Click += (s, e) => Draw(new List<PictureUse> { PictureUse.Pages(Item) }, null, true, (f, at) => AddPages(f));
-            entries.Make = () => Draw(new List<PictureUse> { PictureUse.Entry(Item) }, null, true, (f, at) => AddEntries(f));
+            Get<Button>("MakePages").Click += (s, e) => Draw(new List<PictureUse> { PictureUse.Pages(Item) }, null, true, (f, at) => { foreach (string x in f) Try("", () => { Item.Pages.Add(PictureUse.Pages(Item).Crop(Pic.Load(x))); Item.PagesChanged = true; }); Touch(); ShowPages(); });
+            entries.Make = () => Draw(new List<PictureUse> { PictureUse.Entry(Item) }, null, true, (f, at) => AddEntries(f, PictureUse.Entry(Item)));
             entries.Cut = x => Draw(new List<PictureUse> { PictureUse.Entry(Item) }, x.Own, false, (f, at) => Try("", () => { x.Art = x.Own = Pic.Load(f[0]); Touch(); entries.Refresh(); ShowSeries(); }));
 
             // 3D model and size
@@ -331,7 +343,7 @@ namespace ItemMaker
         private string First => Item.Format.Id == Sets.Cards ? "Card" : "Prize";
         private void Side(string name) { preview.Side = name; foreach (RadioButton r in Get<StackPanel>("Sides").Children) r.IsChecked = Item.Format.IsSet && (string)r.Tag == name; }
         private void ShowSeries() { preview.Entry = entries.Current; preview.Show(Item); }
-        public void AddEntries(IEnumerable<string> files) => entries.Add(files);
+        public void AddEntries(IEnumerable<string> files, PictureUse use = null) => entries.Add(files, use);
         internal EntryEditor Entries => entries;
 
         private void ShowModelHint()
@@ -344,16 +356,52 @@ namespace ItemMaker
         }
 
         private PictureWork drawing;
-        private void Draw(List<PictureUse> uses, Pic cut, bool many, Action<string[], int> use)
+        private void Draw(List<PictureUse> uses, Pic cut, bool many, Action<string[], int> use, int first = 0, Window over = null)
         {
-            drawing = drawing ?? new PictureWork(ComfySettings.Load(ItemsDir));
-            var w = new PictureWindow(this, res, drawing, uses, cut, many);
+            drawing = drawing ?? new PictureWork(ComfySettings.Load(ItemsDir), ItemsDir);
+            var w = new PictureWindow(over ?? this, res, drawing, uses, cut, many, first);
             if (w.ShowDialog() == true) use(w.Chosen, w.At);
+        }
+
+        // ---- the picture editor, and pictures seen large
+
+        private void PicturesChanged() { Touch(); ShowPictures(); if (Item.Format.IsSet) Side(Item.Format.Id == Sets.Cards ? "Pack" : "Machine card"); else NoSide(); }
+        public void EditPictures(string side) => Edit(new ArtSession(Item, side), PicturesChanged);
+        /// Which part of a picture shows. What was put on it stays where it is.
+        private void CropPicture(ArtSession s, Action after)
+        {
+            if (!s.CanCrop) return;
+            var c = new CropWindow(this, res, s.Art); if (c.ShowDialog() != true) return;
+            Try("The picture could not be finished. ", () => { s.Side.Art = c.Art; s.Side.Touched = true; s.Finish(); after(); });
+        }
+        private void Edit(ArtSession s, Action after)
+        {
+            var w = new EditorWindow(this, res, s); w.Make = (use, then) => Draw(new List<PictureUse> { use }, null, false, (f, at) => then(f[0]), 0, w);
+            if (w.ShowDialog() != true) return;
+            Pic was = Item.Cover;
+            Try("The picture could not be finished. ", () =>
+            {
+                Mouse.OverrideCursor = Cursors.Wait;
+                try
+                {
+                    s.Finish();
+                    if (Item.Format.Id == Charm.Id && Item.Cover != null) try { var c = Item.Cover.Charm; } catch (Exception ex) { Item.Cover = was; throw new Exception(ex.Message + "."); }
+                }
+                finally { Mouse.OverrideCursor = null; }
+                after();
+            });
+        }
+        private void Enlarge(string side)
+        {
+            var all = new List<ZoomWindow.Shot>(); int at = 0;
+            foreach (var x in new[] { ("cover", cover.Label, Item.Cover), ("spine", "Spine", Item.Spine), ("back", "Back", Item.Back) }) if (x.Item3 != null) { if (x.Item1 == side) at = all.Count; all.Add(new ZoomWindow.Shot(x.Item2, x.Item3)); }
+            new ZoomWindow(this, res, all, at).ShowDialog();
         }
 
         private void ShowPictures()
         {
             Format f = Item.Format;
+            cover.CanCrop = Item.Cover != null && new ArtSession(Item, "cover").CanCrop; back.CanCrop = Item.Back?.Edit == null || Item.Back.Edit.Base != null; spine.CanCrop = Item.Spine?.Edit == null || Item.Spine.Edit.Base != null;
             Get<Button>("CutPicture").Visibility = Item.Cover != null && PictureUse.Cover(Item).Cut ? Visibility.Visible : Visibility.Collapsed;
             if (f.IsSet)
             {
@@ -392,7 +440,7 @@ namespace ItemMaker
             }
             cover.Show(Item.Cover, w, h);
             back.Show(Item.Back, bh * f.W / f.H, bh);
-            spine.Show(Item.Spine, Math.Max(26, bh * f.D / f.H), bh);
+            spine.Show(Item.Spine, Item.Spine != null ? bh * f.D / f.H : Math.Max(26, bh * f.D / f.H), bh);
             if (shape && Item.PictureReady) Error("CoverError", null);
             string hint = shape ? "The cover is what the order site and menus show." : "Best size: " + f.CoverHint + " or the same shape. PNG or JPG. You can drop files straight onto the boxes.";
             if (Item.Cover != null)
@@ -460,20 +508,14 @@ namespace ItemMaker
             ShowNumbers();
         }
 
-        private void SetPicture(string path, Action<Pic> set, double angle)
+        private void SetPicture(string path, Action<Pic> set, double angle) => Try("", () => SetPicture(Pic.Load(path), set, angle));
+        private void SetPicture(Pic p, Action<Pic> set, double angle)
         {
-            if (Item.Format.IsSet)
-            {
-                Try("", () => { set(Pic.Load(path)); Side(Item.Format.Id == Sets.Cards ? "Pack" : "Machine card"); Touch(); ShowPictures(); preview.TurnTo(0); });
-                return;
-            }
-            Try("", () =>
-            {
-                Pic p = Pic.Load(path);
-                if (Item.Format.Id == Charm.Id)
-                    try { var c = p.Charm; }
-                    catch (Exception ex) { throw new Exception(System.IO.Path.GetFileName(path) + " cannot be used: " + ex.Message + "."); }
-                set(p); Touch(); ShowPictures(); NoSide(); preview.TurnTo(angle); });
+            if (Item.Format.IsSet) { set(p); Side(Item.Format.Id == Sets.Cards ? "Pack" : "Machine card"); Touch(); ShowPictures(); preview.TurnTo(0); return; }
+            if (Item.Format.Id == Charm.Id)
+                try { var c = p.Charm; }
+                catch (Exception ex) { throw new Exception("That picture cannot be used: " + ex.Message + "."); }
+            set(p); Touch(); ShowPictures(); NoSide(); preview.TurnTo(angle);
         }
         public void SetCover(string p) => cover.Chosen(p);
         public void SetBack(string p) => back.Chosen(p);
@@ -503,12 +545,16 @@ namespace ItemMaker
             {
                 int n = i;
                 Pic p = Item.Pages[i];
-                var sp = new StackPanel { Margin = new Thickness(0, 0, 9, 10), Width = 82 };
+                var sp = new StackPanel { Margin = new Thickness(0, 0, 9, 10), Width = 100 };
                 var pic = new Image { Source = p.Image, Stretch = Stretch.Uniform };
                 RenderOptions.SetBitmapScalingMode(pic, BitmapScalingMode.HighQuality);
-                sp.Children.Add(new Border { Height = 112, Child = pic });
+                var see = new Button { Height = 112, Content = pic, Padding = new Thickness(0), BorderThickness = new Thickness(0), Background = Brushes.Transparent, ToolTip = "See it large" };
+                AutomationProperties.SetName(see, "See page " + (n + 1) + " large");
+                see.Click += (s, e) => new ZoomWindow(this, res, Item.Pages.Select((q, k) => new ZoomWindow.Shot("Page " + (k + 1), q)).ToList(), n).ShowDialog();
+                sp.Children.Add(see);
                 var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 0) };
                 row.Children.Add(PageButton("M5,0 L0,5 L5,10", "Move page " + (n + 1) + " earlier", n > 0, () => Move(n, -1)));
+                row.Children.Add(PageButton("M0,10 L1,7 L8,0 L10,2 L3,9 Z", "Put text on page " + (n + 1), true, () => Edit(new ArtSession(Item, "Page " + (n + 1), p, q => { Item.Pages[n] = q; Item.PagesChanged = true; }), PagesEdited)));
                 row.Children.Add(PageButton("M0,0 L8,8 M8,0 L0,8", "Remove page " + (n + 1), true, () => { Item.Pages.RemoveAt(n); PagesEdited(); }));
                 row.Children.Add(PageButton("M0,0 L5,5 L0,10", "Move page " + (n + 1) + " later", n < Item.Pages.Count - 1, () => Move(n, 1)));
                 sp.Children.Add(row);

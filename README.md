@@ -19,6 +19,7 @@ For **capsule toys** and **card sets**, add all the pictures in one go. The mach
 
 - It opens and changes the items you already have, too. You can switch them off and on, duplicate and delete them.
 - Changes show on what you buy from then on. Copies already in your shop may keep their old look until you load the save again.
+- On the shelf, an item's price tag starts at its list price and follows when you change the list price. A price you set yourself with the price gun stays until then. The labels on storage racks show the new name and picture as soon as you save.
 - If you leave the app without saving, your changes wait there until you quit the game.
 - Ctrl+S saves, Ctrl+N starts a new item.
 
@@ -28,10 +29,24 @@ There you can also drop files onto the window. What you save there while the gam
 A few rare things are only possible by hand, and the editors leave them as they are:
 `pages_en`, `skin.png`, `id` and `print_run`, and the exact odds and card values of a series.
 
+## Text, layout and cropping
+
+Press **Text and layout** under the pictures to put words on a cover, spine or back, or on a capsule toy or card.
+
+- **Ready-made** gives you a finished look in one click: Action manga, Romance, Comedy, Dark tale, Magazine, Retro game or Simple. It uses the title, number and circle you filled in and also makes the spine and the back. You can change every part afterwards.
+- Add text, pictures, boxes, circles, bursts, speech bubbles and a barcode. Drag them to move them. The corners change the size, the round handle turns them.
+- Text can have an outline, run down the spine, or stand in Japanese columns.
+- Your text stays editable when you open the item again. If you replace the finished picture file by hand, the mod uses your file and forgets the text.
+- **Crop** under a picture lets you choose which part shows: drag the frame, and scroll to make it smaller or larger. The whole picture is kept, so you can choose again later.
+- **Enlarge** shows a picture large. Scroll to zoom in and drag to look around. The magnifier on a generated picture does the same.
+
+There are 11 fonts. Dela Gothic One, Rounded M+ and Yusei Magic look like the game's own lettering, the others suit action, romance, comedy, horror and retro covers.
+**Add a font** adds your own (TTF, OTF or TTC). It is copied to `Fonts` in the mod's folder.
+
 ## Let ComfyUI draw the pictures
 
 Both editors have a **Make a picture** button. You describe the picture, [ComfyUI](https://www.comfy.org/download) on your own computer draws a few, and you pick one.
-It works for covers, backs, pages, decorations, capsule toys and cards, in the shape each of them needs. This is optional, everything else works without it.
+It works for every picture: covers, spines, backs, pages, decorations, capsule toys and cards. It can also fill a background or add a picture in **Text and layout**. This is optional, everything else works without it.
 
 1. Install ComfyUI and start it. The editor finds it by itself. If yours runs at another address, type it in under "Address of ComfyUI".
 2. Choose a model. The list shows the Stable Diffusion 1.5, SDXL and Anima models you already have. If you have none, the editor offers to download **Anima Turbo**, a small anime model (5.6 GB with its two helper files).
@@ -40,6 +55,9 @@ It works for covers, backs, pages, decorations, capsule toys and cards, in the s
 For keychains, cutouts, floor stickers and capsule toys the background is made transparent. **Remove background** does the same with a picture you already have.
 This needs a ComfyUI with the RemoveBackground node and the model **BiRefNet** (0.44 GB), which the editor also offers to download.
 
+- Each picture is made for the item you are working on and finished in exactly its shape. The window tells you the size. A spine is so narrow that a wider picture is drawn, and you choose which part of it shows.
+- You only see the pictures made for the kind of item and side you are filling. They are kept in `Generated` in the mod's folder.
+- The bin on a picture, or **Delete all**, deletes them from your computer for good, after asking. Items that already use a picture keep their own copy. ComfyUI may keep a temporary copy until it is restarted.
 - A **style** gives all your pictures the same look. Choose a ready-made one, or press "New style" and describe your own. It can include a LoRA from ComfyUI, made for the kind of model you use. The chosen style is used for every picture, in both editors, until you change it.
 - "More settings" has the words that are always added or kept out, the steps and the guidance. Left empty, they suit the model.
 - To use any other kind of model, build a workflow for it in ComfyUI, save it with **Export (API)** and choose it under "Your own workflow". Write `%prompt%` where the description goes. `%negative%`, `%width%`, `%height%` and `%seed%` work too.
@@ -80,6 +98,7 @@ The game's own shops only sell the game's own things. Nothing in the Custom Stor
 | `back.png`, `spine.png` | no | Back and spine art. Without them they are made from the cover |
 | `pages/1.png, 2.png, ...` | no | Sample pages (manga, doujin, magazine) or screenshots (dvd, game) |
 | `pages_en/` | no | English pages, if they differ from the Japanese ones in `pages` |
+| `edit/` | no | Made by the editors: your text and the uncropped pictures. Without it the item works, but its text can no longer be changed |
 | `skin.png` | no | A full square packaging sheet in the game's own layout. Replaces all the automatic art |
 
 ## Fields in item.json
@@ -241,5 +260,7 @@ pieces are dropped. Heat 2 and up only goes in 18+ areas. For a `prop`, `cover.p
 You need the .NET SDK and the game with BepInEx installed. The code has to be in `BepInEx/plugins/CustomItems` in the game folder,
 because it is built against the game's own files, which are not included here. Then run `source/build.bat` for the mod
 and `source/ItemMaker/build.bat` for Custom Item Maker.
+
+The fonts in `Fonts` are under the SIL Open Font License, see `Fonts/LICENSES.txt`.
 
 This is an unofficial fan-made mod, not connected to the makers of the game.

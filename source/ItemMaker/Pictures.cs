@@ -31,8 +31,9 @@ namespace ItemMaker
         private readonly Button go, use;
         private readonly System.Windows.Threading.DispatcherTimer timer;
         private readonly HashSet<string> picked = new HashSet<string>();
+        private TextBlock sizes; private Button clean;
         private int seen = -1, shown;
-        private readonly int before;                   // pictures of an earlier time, shown but not chosen
+        private int before;                   // pictures of an earlier time, shown but not chosen
         private bool started, more, clear;
         private string text = lastText;
         private object state;
@@ -42,15 +43,15 @@ namespace ItemMaker
         private PictureUse Use => uses[At];
         private ComfyModel Model => C == null ? null : C.Models.FirstOrDefault(m => m.File == work.Set.Model) ?? C.Models.FirstOrDefault();
 
-        public PictureWindow(Window owner, ResourceDictionary res, PictureWork work, List<PictureUse> uses, Pic cutting, bool many)
+        public PictureWindow(Window owner, ResourceDictionary res, PictureWork work, List<PictureUse> uses, Pic cutting, bool many, int at = 0)
         {
-            this.res = res; this.work = work; this.uses = uses; this.cutting = cutting; this.many = many;
+            this.res = res; this.work = work; this.uses = uses; this.cutting = cutting; this.many = many; At = at;
             Owner = owner; Title = "Custom Item Maker"; Icon = owner.Icon; ShowInTaskbar = false; WindowStartupLocation = WindowStartupLocation.CenterOwner;
             Width = 940; Height = Math.Min(720, SystemParameters.WorkArea.Height); MinWidth = 760; MinHeight = 480;
             Background = Ui.Brush("#FCF3F5"); Foreground = Ui.Brush("#2A1830"); FontFamily = new FontFamily("Segoe UI, Yu Gothic UI"); FontSize = 14; UseLayoutRounding = true;
             Resources.MergedDictionaries.Add(res);
             clear = Use.Cut;
-            lock (work.Done) { before = work.Done.Count; shown = cutting != null ? before : 0; }
+            before = work.For(Use).Length; shown = cutting != null ? before : 0;
 
             var g = new Grid();
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(400) }); g.ColumnDefinitions.Add(new ColumnDefinition());
@@ -69,7 +70,8 @@ namespace ItemMaker
             use.Click += (s, e) => { lock (work.Done) Chosen = work.Done.Where(picked.Contains).ToArray(); DialogResult = true; };
             var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(20, 12, 20, 20) };
             row.Children.Add(new Button { Content = "Close", IsCancel = true }); row.Children.Add(use);
-            DockPanel.SetDock(row, Dock.Bottom); right.Children.Add(row);
+            clean = new Button { Content = "Delete all", Style = (Style)res["Link"], HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 8) }; clean.Click += (s, e) => Delete(work.For(Use));
+            var low = new Grid(); low.Children.Add(clean); low.Children.Add(row); DockPanel.SetDock(low, Dock.Bottom); right.Children.Add(low);
             wallEmpty = new TextBlock { Style = (Style)res["Hint"], TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 280 };
             var inside = new Grid(); inside.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Content = wall }); inside.Children.Add(wallEmpty);
             right.Children.Add(inside);
@@ -87,7 +89,7 @@ namespace ItemMaker
         private void Go()
         {
             if (C == null) { work.Connect(); return; }
-            if (cutting != null) { work.Cut(cutting.Bytes); return; }
+            if (cutting != null) { work.Cut(Use, cutting.Bytes); return; }
             if (text.Trim().Length == 0) { Status("Describe the picture first.", true); (form.Children.OfType<TextBox>().FirstOrDefault())?.Focus(); return; }
             if (editing != null) { Status("Save the style first, or cancel it.", true); return; }
             work.Set.Save(); lastText = text;
@@ -104,7 +106,7 @@ namespace ItemMaker
             // the form is made again only when it would be another one, so that nobody loses the cursor
             object now = (C, busy && C == null, C?.Models.Count, C?.CanCut, work.Fetching, work.Set.Model);
             if (!Equals(now, state)) { state = now; Form(); }
-            if (!busy && C != null && cutting != null && C.CanCut && !started) { started = true; work.Cut(cutting.Bytes); return; }
+            if (!busy && C != null && cutting != null && C.CanCut && !started) { started = true; work.Cut(Use, cutting.Bytes); return; }
             Status(busy ? work.Status + "\u2026" : work.Error, !busy);
             if (work.Error != null && C == null) Status(null);
             bool can = C != null && (cutting != null ? C.CanCut : C.Models.Count > 0);
@@ -117,7 +119,7 @@ namespace ItemMaker
 
         private void Wall()
         {
-            string[] all; lock (work.Done) all = work.Done.ToArray();
+            string[] all = work.For(Use);
             for (; shown < all.Length; shown++)
             {
                 string file = all[shown];
@@ -125,17 +127,54 @@ namespace ItemMaker
                 try { p = Pic.Load(file); } catch (Exception) { continue; }
                 double k = Math.Min(220.0 / p.Image.PixelWidth, 260.0 / p.Image.PixelHeight), w = p.Image.PixelWidth * k, h = p.Image.PixelHeight * k;
                 var pic = new Border { Width = w, Height = h, CornerRadius = new CornerRadius(4), Background = Checks, Child = new Border { CornerRadius = new CornerRadius(4), Background = new ImageBrush(p.Image) } };
-                var b = new ToggleButton { Style = (Style)res["Pick"], Content = pic, Tag = file };
+                var see = new Button { Style = (Style)res["Tiny"], Content = Ui.Icon("M9,9 L13,13 M5.5,0.5 A5,5 0 1 1 5.49,0.5 Z", Ui.Brush("#2A1830"), 1.8), ToolTip = "See it large", HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(6), Background = Brushes.White };
+                AutomationProperties.SetName(see, "See picture " + (shown + 1) + " large");
+                see.Click += (s, e) => { e.Handled = true; Enlarge(file); };
+                see.MouseDoubleClick += (s, e) => e.Handled = true;
+                var both = new Grid(); both.Children.Add(pic); both.Children.Add(see); both.Children.Add(Bin(file));
+                var b = new ToggleButton { Style = (Style)res["Pick"], Content = both, Tag = file };
                 AutomationProperties.SetName(b, "Picture " + (shown + 1));
                 b.Click += (s, e) => Pick(b);
                 b.MouseDoubleClick += (s, e) => { if (many) return; b.IsChecked = true; Pick(b); use.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); };
                 wall.Children.Insert(0, b);
                 if (shown >= before && (cutting != null || !many && picked.Count == 0)) { b.IsChecked = true; Pick(b); }
             }
+            clean.Visibility = wall.Children.Count > 1 && cutting == null ? Visibility.Visible : Visibility.Collapsed; clean.IsEnabled = !work.Busy;
             wallEmpty.Visibility = wall.Children.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             wallEmpty.Text = cutting != null ? "The picture without its background appears here." : "Your pictures appear here." + (many ? " Pick as many as you like." : " Pick the one you like best.");
             use.Content = picked.Count > 1 ? "Use " + picked.Count + " pictures" : "Use this picture";
             use.IsEnabled = picked.Count > 0;
+        }
+
+        internal static Func<Window, string, bool> Sure = (w, s) => MessageBox.Show(w, s, "Delete from this computer?", MessageBoxButton.OKCancel, MessageBoxImage.Warning) == MessageBoxResult.OK;
+        private Button Bin(string file)
+        {
+            var b = new Button { Style = (Style)res["Tiny"], Content = Ui.Icon("M0,2 H11 M4,2 V0 H7 V2 M1.5,2 L2.3,12 H8.7 L9.5,2 M4.2,5 V9 M6.8,5 V9", Ui.Bad, 1.5), ToolTip = "Delete it from this computer", HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(6), Background = Brushes.White };
+            AutomationProperties.SetName(b, "Delete this picture"); b.MouseDoubleClick += (s, e) => e.Handled = true;
+            b.Click += (s, e) => { e.Handled = true; Delete(new[] { file }); };
+            return b;
+        }
+        private void Delete(string[] files)
+        {
+            if (files.Length == 0 || work.Busy || !Sure(this, (files.Length == 1 ? "This picture is" : "All " + files.Length + " pictures made for this are") + " deleted for good. Items that already use " + (files.Length == 1 ? "it" : "one") + " keep their own copy.")) return;
+            try { work.Delete(files); } catch (Exception ex) { Status("It could not be deleted: " + ex.Message, true); }
+            string[] left = work.For(Use);
+            foreach (ToggleButton t in wall.Children.OfType<ToggleButton>().ToList()) if (!left.Contains((string)t.Tag)) { wall.Children.Remove(t); picked.Remove((string)t.Tag); }
+            before = Math.Min(before, left.Length); shown = left.Length; Wall();
+        }
+        private void Sized()
+        {
+            if (sizes == null || C == null || Model == null) return;
+            Use.Final(Model, out int w, out int h); sizes.Text = Use.SizeText(w, h);
+        }
+
+        private void Enlarge(string file)
+        {
+            var all = wall.Children.OfType<ToggleButton>().ToList(); var shots = all.Select((t, i) => new ZoomWindow.Shot("Picture " + (i + 1) + " of " + all.Count, (string)t.Tag)).ToList();
+            var z = new ZoomWindow(this, res, shots, all.FindIndex(t => (string)t.Tag == file), many ? "Pick this picture" : "Use this picture");
+            if (z.ShowDialog() != true) return;
+            ToggleButton b = all[z.At]; b.IsChecked = true; Pick(b);
+            if (!many) use.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         }
 
         private void Pick(ToggleButton b)
@@ -147,7 +186,7 @@ namespace ItemMaker
         }
 
         /// The usual squares behind a see-through picture.
-        private static readonly Brush Checks = new DrawingBrush(new GeometryDrawing(Ui.Brush("#E9DCE1"), null, Geometry.Parse("M0,0 H8 V8 H0 Z M8,8 H16 V16 H8 Z"))) { TileMode = TileMode.Tile, Viewport = new Rect(0, 0, 16, 16), ViewportUnits = BrushMappingMode.Absolute, Viewbox = new Rect(0, 0, 16, 16), ViewboxUnits = BrushMappingMode.Absolute };
+        internal static readonly Brush Checks = new DrawingBrush(new GeometryDrawing(Ui.Brush("#E9DCE1"), null, Geometry.Parse("M0,0 H8 V8 H0 Z M8,8 H16 V16 H8 Z"))) { TileMode = TileMode.Tile, Viewport = new Rect(0, 0, 16, 16), ViewportUnits = BrushMappingMode.Absolute, Viewbox = new Rect(0, 0, 16, 16), ViewboxUnits = BrushMappingMode.Absolute };
 
         // ---- the left side
 
@@ -179,16 +218,17 @@ namespace ItemMaker
             Say(C.Local ? "Drawn by ComfyUI on your computer." : "Drawn by ComfyUI at " + C.Url + ".", "Hint", 4);
             if (uses.Count > 1)
             {
-                WrapPanel r = Row(16);
+                TextBlock tip = null; WrapPanel r = Row(16);
                 for (int i = 0; i < uses.Count; i++)
                 {
                     int n = i;
-                    var c = new RadioButton { Style = (Style)res["Chip"], GroupName = "use", Content = n == 0 ? "Front cover" : "Back", IsChecked = At == n };
-                    c.Checked += (s, e) => At = n; r.Children.Add(c);
+                    var c = new RadioButton { Style = (Style)res["Chip"], GroupName = "use", Content = uses[n].SideName, IsChecked = At == n };
+                    c.Checked += (s, e) => { At = n; clear = Use.Cut; wall.Children.Clear(); picked.Clear(); shown = 0; before = work.For(Use).Length; Wall(); Sized(); if (tip != null) { tip.Text = Use.Tip; tip.Visibility = Use.Tip.Length > 0 ? Visibility.Visible : Visibility.Collapsed; } }; r.Children.Add(c);
                 }
             }
             Say("What should it show?", "Label", uses.Count > 1 ? 6 : 16, 5);
             form.Children.Add(Write("What should it show?", text, v => text = v, "Area", 96, "For example: 1girl, witch, red cloak, holding a lantern, night forest, smile"));
+            sizes = Say("", "Hint", 6); Sized();
             Say("Short tags with commas work best." + (many ? " For different " + Use.Name + ", change the words and press the button again." : ""), "Hint", 6);
 
             Styles();

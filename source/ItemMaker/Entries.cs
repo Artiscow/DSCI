@@ -16,6 +16,7 @@ namespace ItemMaker
         public Action Selected;                // another prize or card is chosen
         public Action<string, bool> Say;
         public Action Make;                    // draw new ones
+        public Action<Entry> Edit, Enlarge, Crop;    // text on one, and one seen large
         public Action<Entry> Cut;              // take the background out of one
         public Entry Current { get; private set; }
 
@@ -65,7 +66,7 @@ namespace ItemMaker
 
         public void Select(Entry e) { Current = e; Refresh(); Selected(); }
 
-        public void Add(IEnumerable<string> files)
+        public void Add(IEnumerable<string> files, PictureUse use = null)
         {
             var failed = new List<string>();
             Entry first = null;
@@ -76,7 +77,7 @@ namespace ItemMaker
                 {
                     bool shape = !Cards && item().Kind == "minifig" && Shape3D.IsModel(f);
                     if (!shape && !Pic.IsPicture(f)) continue;
-                    Entry n = item().Add(shape ? null : Pic.Load(f), Nice(name));
+                    Entry n = item().Add(shape ? null : use != null ? use.Crop(Pic.Load(f)) : Pic.Load(f), Nice(name));
                     if (shape)
                         try { SetShape(n, f); } catch { item().Entries.Remove(n); throw; }
                     first = first ?? n;
@@ -92,7 +93,7 @@ namespace ItemMaker
         private static string Nice(string file)
         {
             string s = System.Text.RegularExpressions.Regex.Replace(file.Replace('_', ' ').Replace('-', ' '), "\\s+", " ").Trim();
-            if (s.Count(char.IsLetter) < 2 || s.Length > 40 || System.Text.RegularExpressions.Regex.IsMatch(s, "^(img|image|dsc|screenshot|untitled|page|p)?\\s*[0-9 ()]+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return "";
+            if (s.Count(char.IsLetter) < 2 || s.Length > 40 || System.Text.RegularExpressions.Regex.IsMatch(s, "^(prizes|badges|cards full|cards art|img|image|dsc|screenshot|untitled|page|p)?\\s*[0-9 ()]+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return "";
             return char.ToUpper(s[0]) + s.Substring(1);
         }
 
@@ -173,6 +174,9 @@ namespace ItemMaker
                 if (e.Shape != null) Act("Remove model", "Remove the 3D model of this prize", () => { e.Shape = null; e.Art = e.Own; Changed(); Refresh(); Selected(); }, true);
                 Act(e.Shape == null ? "Add 3D model" : "Replace model", "Choose a 3D model for this prize", () => Choose("Choose a 3D model", Shape3D.Filter, f => SetShape(e, f)));
             }
+            if (e.Art != null) Act("Enlarge", "See this picture large", () => Enlarge(e), true);
+            if (e.Own != null && !PictureUse.Entry(item()).Cut) Act("Crop", "Choose which part of this picture shows", () => Crop(e));
+            if (e.Own != null) Act("Add text", "Put text on this picture", () => Edit(e));
             if (e.Own != null && PictureUse.Entry(item()).Cut) Act("Remove background", "Remove the background of this picture", () => Cut(e));
             Act(e.Own == null ? "Add picture" : "Replace picture", "Choose another picture for this " + one, () => Choose("Choose a picture", MainWindow.PictureFilter, f => e.Art = e.Own = Pic.Load(f)));
             DockPanel.SetDock(acts, Dock.Right);
