@@ -1,0 +1,16 @@
+{
+  "title": "Starlight Courier",
+  "title_ja": "星影の配達人",
+  "circle": "Example Circle",
+  "format": "manga",
+  "heat": 0,
+  "tags": [
+    "scifi",
+    "slice_of_life",
+    "romance"
+  ],
+  "retail": 700,
+  "wholesale": 400,
+  "hype": 0.6,
+  "quality": 75
+}

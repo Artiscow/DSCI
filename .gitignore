@@ -1,0 +1,7 @@
+*.dll
+*.exe
+*.zip
+obj/
+bin/
+/Items/*
+!/Items/example-starlight-courier/

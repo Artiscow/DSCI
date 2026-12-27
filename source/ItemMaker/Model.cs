@@ -1,0 +1,550 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Web.Script.Serialization;
+using System.Windows.Media.Imaging;
+using CustomItems.Shared;
+using Microsoft.VisualBasic.FileIO;
+
+namespace ItemMaker
+{
+    /// What the game does with each type of product (sizes in metres, prices and rules from the game's own code).
+    public class Format
+    {
+        public string Id, Name, Icon, CoverHint;
+        public double W, H, D;
+        public double PriceFactor;
+        public bool Back, Spine, SpineOnRight;
+        public string Pages;          // the name of its pages, null = it has none
+        public bool Kurofune, Media;
+        public DecorKind Decor;       // set for decorations
+
+        public static readonly Format[] All =
+        {
+            new Format { Id = "manga", Name = "Manga", W = .128, H = .182, D = .016, PriceFactor = 1, Back = true, Spine = true, SpineOnRight = true, Pages = "Pages", CoverHint = "1000 x 1422",
+                Icon = "M7,4 H19 A2,2 0 0 1 21,6 V24 H9 A2,2 0 0 1 7,22 Z M7,22 A2,2 0 0 1 9,20 H21 M11,8 H17 M11,11 H15" },
+            new Format { Id = "doujin", Name = "Doujinshi", W = .182, H = .257, D = .004, PriceFactor = 1, Back = true, Spine = true, SpineOnRight = true, Pages = "Pages", CoverHint = "1000 x 1412",
+                Icon = "M14,7 C11,4.5 7,4.5 4,5.5 V22 C7,21 11,21 14,23.5 C17,21 21,21 24,22 V5.5 C21,4.5 17,4.5 14,7 Z M14,7 V23.5" },
+            new Format { Id = "magazine", Name = "Magazine", W = .182, H = .257, D = .008, PriceFactor = .9, Back = true, Spine = true, SpineOnRight = true, Pages = "Pages", CoverHint = "1000 x 1412",
+                Icon = "M6,4 H22 V24 H6 Z M9,8 H19 M9,12 H14 V20 H9 Z M17,12 H19 M17,16 H19 M17,20 H19" },
+            new Format { Id = "dvd", Name = "DVD", W = .135, H = .19, D = .014, PriceFactor = 3.5, Back = true, Spine = true, Pages = "Screenshots", Media = true, CoverHint = "1000 x 1407",
+                Icon = "M14,4 A10,10 0 1 1 13.99,4 Z M14,11 A3,3 0 1 1 13.99,11 Z M8,14 A6,6 0 0 1 14,8" },
+            new Format { Id = "game", Name = "PC game", W = .21, H = .3, D = .06, PriceFactor = 6, Back = true, Spine = true, Pages = "Screenshots", Media = true, CoverHint = "1050 x 1500",
+                Icon = "M9,9 H19 A5,5 0 0 1 24,14 L25,19 A2.6,2.6 0 0 1 20.5,21 L18,18 H10 L7.5,21 A2.6,2.6 0 0 1 3,19 L4,14 A5,5 0 0 1 9,9 Z M8,13.5 H12 M10,11.5 V15.5 M18,12.5 V12.6 M20,14.6 V14.7" },
+            new Format { Id = "goods", Name = "Goods", W = .08, H = .12, D = .02, PriceFactor = 1.2, Back = true, CoverHint = "800 x 1200",
+                Icon = "M14,3 A3,3 0 1 1 13.99,3 Z M14,9 V11 M8,11 H20 A2,2 0 0 1 22,13 V23 A2,2 0 0 1 20,25 H8 A2,2 0 0 1 6,23 V13 A2,2 0 0 1 8,11 Z M14,15 L15,17.2 L17.4,17.4 L15.6,19 L16.2,21.3 L14,20 L11.8,21.3 L12.4,19 L10.6,17.4 L13,17.2 Z" },
+            new Format { Id = "tapestry", Name = "Tapestry", W = .515, H = .728, D = .006, PriceFactor = 3, Kurofune = true, CoverHint = "1030 x 1456",
+                Icon = "M5,7 H23 M7,7 V23 H21 V7 M5,23 H23 M9,7 L14,3 L19,7 M10,19 L13,14 L15,17 L16.5,15 L18,19 Z" },
+            new Format { Id = "dakimakura", Name = "Dakimakura", W = .3, H = .42, D = .07, PriceFactor = 7, Kurofune = true, CoverHint = "1000 x 2400",
+                Icon = "M10,3 C12,4 16,4 18,3 C19.5,3 20,4 20,5 C19,11 19,17 20,23 C20,24.5 19.5,25 18,25 C16,24 12,24 10,25 C8.5,25 8,24.5 8,23 C9,17 9,11 8,5 C8,4 8.5,3 10,3 Z" },
+            new Format { Id = "figure", Name = "Boxed figure", W = .22, H = .32, D = .18, PriceFactor = 9, Back = true, Spine = true, Kurofune = true, CoverHint = "1000 x 1455",
+                Icon = "M5,8 L14,4 L23,8 V21 L14,25 L5,21 Z M5,8 L14,12 L23,8 M14,12 V25" },
+            new Format { Id = "figure_loose", Name = "Loose figure", W = .15, H = .25, D = .15, PriceFactor = 6, Kurofune = true, CoverHint = "900 x 1500",
+                Icon = "M14,3 A3.2,3.2 0 1 1 13.99,3 Z M14,9.4 V17 M9,13 L14,11 L19,13 M14,17 L11,22 M14,17 L17,22 M7,25 H21 A7,3 0 0 0 7,25 Z" },
+            Deco("poster_framed", "Framed poster", "M6,3 H22 V25 H6 Z M9,6 H19 V22 H9 Z M9,18 L12.5,13.5 L15,16.5 L16.5,15 L19,18"),
+            Deco("poster", "Taped poster", "M7,5 H21 V23 H7 Z M5,8 L10,3 M18,3 L23,8 M5,20 L10,25 M18,25 L23,20 M10,18 L13,13.5 L15,16 L18,18"),
+            Deco("poster_hanging", "Hanging poster", "M4,3 H24 M9,3 V8 M19,3 V8 M7,8 H21 V24 H7 Z M10,20 L13,15.5 L15,18 L18,20"),
+            Deco("cutout", "Cutout", "M14,3 A3,3 0 1 1 13.99,3 Z M10,11 H18 L20,18 H17.5 V24 H10.5 V18 H8 Z M5,24 H23"),
+            Deco("floor_sticker", "Floor sticker", "M14,8 C20,8 25,11 25,15 C25,19 20,22 14,22 C8,22 3,19 3,15 C3,11 8,8 14,8 Z M14,12 L15.2,14 H18 L15.8,15.6 L16.8,18 L14,16.6 L11.2,18 L12.2,15.6 L10,14 H12.8 Z"),
+            Deco("prop", "3D object", "M14,3 L24,8.5 V19.5 L14,25 L4,19.5 V8.5 Z M4,8.5 L14,14 L24,8.5 M14,14 V25"),
+        };
+
+        private static Format Deco(string id, string name, string icon) => new Format { Id = id, Name = name, Icon = icon, W = .707, H = 1, Decor = DecorKind.Get(id) };
+        /// What it is called in the middle of a sentence.
+        public string Word => Id == "dvd" ? "DVD" : Id == "game" ? "PC game" : Id == "prop" ? "3D object" : Name.ToLower();
+
+        public static Format Get(string id)
+        {
+            string s = (id ?? "").Trim().ToLowerInvariant();
+            if (s == "daki" || s == "dakimakura_pack" || s == "daki_pack") s = "dakimakura";
+            if (s == "eroge") s = "game";
+            if (s == "doujinshi") s = "doujin";
+            if (s == "ova" || s == "bluray" || s == "blu-ray" || s == "bd") s = "dvd";
+            if (s == "pvc" || s == "pvc_figure") s = "figure";
+            if (s == "tankoubon" || s == "adult_manga" || s == "comic") s = "manga";
+            return All.FirstOrDefault(f => f.Id == s);
+        }
+
+        public int Retail(int heat) => Decor != null ? Decor.Price : Rules.Round10(new[] { 700, 500, 1100, 2200, 4800, 12000 }[heat] * PriceFactor);
+    }
+
+    public static class Rules
+    {
+        public static readonly string[] Ratings = { "All ages", "Mild", "Ecchi", "18+", "Hardcore", "Extreme" };
+        public static readonly string[] Tags = { "romance", "comedy", "fantasy", "action", "scifi", "slice_of_life", "idol", "office", "onsen", "swimsuit",
+                                                 "maid", "yuri", "elf", "monster", "gyaru", "cosplay", "nurse", "teacher", "milf", "harem" };
+        public static readonly string[,] Customers = { { "first_timer", "First-timers" }, { "couple", "Couples" }, { "tourist", "Tourists" },
+                                                       { "salaryman", "Salarymen" }, { "artist", "Artists" }, { "collector", "Collectors" } };
+        public static readonly string[,] GoodsModels = { { "", "Hanging pack" }, { "goods_file_yukemuri", "Clear file" }, { "goods_pad_rin", "Mouse pad" },
+            { "goods_h0_01", "Foil surprise pack" }, { "goods_key_bunny", "Keychain, bunny shape" }, { "goods_key_saeko", "Keychain, office lady shape" }, { "goods_badge_kuroelf", "Badge set" } };
+        public const string Own = "own";
+        public static readonly string[,] FigureModels = { { Own, "Your own 3D model" }, { "", "Flat stand-up of your cover" }, { "fig3d_kimono", "Kimono figure" }, { "fig3d_rin", "Rin figure" }, { "fig3d_bunny", "Bunny figure" },
+            { "fig3d_racequeen", "Race queen figure" }, { "fig3d_dark_elf", "Dark elf figure" }, { "fig3d_saeko", "Saeko figure" }, { "fig3d_maid", "Maid figure" }, { "fig3d_lilim", "Lilim figure" },
+            { "fig3d_mio", "Mio figure" }, { "fig3d_kagerou", "Kagerou figure" }, { "fig3d_miko", "Miko figure" } };
+
+        public static int Round10(double yen) => Math.Max(10, (int)Math.Round(yen / 10) * 10);
+        public static int Wholesale(int retail, int heat) => Round10(retail * new[] { .58, .48, .43, .33, .25, .17 }[heat]);
+
+        /// Who sells it, and what the shop needs before it can be ordered.
+        public static void Source(Format f, int heat, bool limited, out string seller, out string needs)
+        {
+            int level = 1;
+            seller = "Nekomata Distribution";
+            if (limited) { seller = "The back route"; level = 9; }
+            else if (f.Kurofune) { seller = "Kurofune Trading"; level = 4; }
+            else if (f.Media && heat >= 3) { seller = "Sanji Direct"; level = 7; }
+            var parts = new List<string>();
+            if (level > 1) parts.Add("shop level " + level);
+            if (heat == 3) parts.Add("the 2F 18+ floor");
+            if (heat >= 4) parts.Add("the back room");
+            needs = parts.Count == 0 ? "Nothing, it is there from day one" : char.ToUpper(string.Join(" and ", parts)[0]) + string.Join(" and ", parts).Substring(1);
+        }
+    }
+
+    /// A picture held in memory, ready to be written as a file the game can read.
+    public class Pic
+    {
+        public byte[] Bytes;
+        public string Ext;
+        public byte[] Mosaic;     // the "_mosaic" twin of a page, kept with it
+        public string MosaicExt;
+        public BitmapSource Image;
+        private Outline outline;
+        /// Where a cutout of this picture is cut.
+        public Outline Outline
+        {
+            get
+            {
+                if (outline != null) return outline;
+                Outline.Grid(Image.PixelWidth, Image.PixelHeight, out int gw, out int gh);
+                var small = new FormatConvertedBitmap(new TransformedBitmap(Image, new System.Windows.Media.ScaleTransform((double)gw / Image.PixelWidth, (double)gh / Image.PixelHeight)), System.Windows.Media.PixelFormats.Bgra32, null, 0);
+                int w = small.PixelWidth, h = small.PixelHeight;
+                var px = new byte[w * h * 4];
+                small.CopyPixels(px, w * 4, 0);
+                var alpha = new byte[gw * gh];
+                for (int y = 0; y < gh; y++) for (int x = 0; x < gw; x++) alpha[y * gw + x] = px[(Math.Min(h - 1, y) * w + Math.Min(w - 1, x)) * 4 + 3];
+                return outline = Outline.Trace(alpha, gw, gh);
+            }
+        }
+        public static Pic Of(BitmapSource image)
+        {
+            var enc = new PngBitmapEncoder();
+            enc.Frames.Add(BitmapFrame.Create(image));
+            var ms = new MemoryStream();
+            enc.Save(ms);
+            return new Pic { Bytes = ms.ToArray(), Ext = ".png", Image = Preview(ms.ToArray(), image.PixelWidth, image.PixelHeight) };
+        }
+        public const int MaxSide = 4096;
+
+        public static readonly string[] Types = { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp" };
+        public static bool IsPicture(string path) => Types.Contains(Path.GetExtension(path).ToLowerInvariant());
+
+        public static Pic Load(string path)
+        {
+            string name = Path.GetFileName(path);
+            byte[] bytes = File.ReadAllBytes(path);
+            BitmapFrame frame;
+            try
+            {
+                frame = BitmapDecoder.Create(new MemoryStream(bytes), BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad).Frames[0];
+            }
+            catch (Exception) { throw new Exception(name + " is not a picture this app can read. Save it as PNG or JPG and try again."); }
+
+            // The game reads PNG and JPG only. The kind is taken from the file's content, since names can be wrong.
+            bool png = bytes.Length > 8 && bytes[0] == 0x89 && bytes[1] == 0x50, jpg = bytes.Length > 3 && bytes[0] == 0xFF && bytes[1] == 0xD8;
+            var pic = new Pic { Bytes = bytes, Ext = png ? ".png" : ".jpg" };
+            int side = Math.Max(frame.PixelWidth, frame.PixelHeight);
+            BitmapSource source = frame;
+            if (!png && !jpg || side > MaxSide)
+            {
+                if (side > MaxSide)
+                {
+                    double k = (double)MaxSide / side;
+                    source = new TransformedBitmap(frame, new System.Windows.Media.ScaleTransform(k, k));
+                }
+                var enc = new PngBitmapEncoder();
+                enc.Frames.Add(BitmapFrame.Create(source));
+                var ms = new MemoryStream();
+                enc.Save(ms);
+                pic.Bytes = ms.ToArray();
+                pic.Ext = ".png";
+            }
+            pic.Image = Preview(pic.Bytes, source.PixelWidth, source.PixelHeight);
+            return pic;
+        }
+
+        private static BitmapSource Preview(byte[] bytes, int w, int h)
+        {
+            var b = new BitmapImage();
+            b.BeginInit();
+            b.CacheOption = BitmapCacheOption.OnLoad;
+            b.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+            if (h >= w && h > 1000) b.DecodePixelHeight = 1000;
+            else if (w > 1000) b.DecodePixelWidth = 1000;
+            b.StreamSource = new MemoryStream(bytes);
+            b.EndInit();
+            b.Freeze();
+            return b;
+        }
+    }
+
+    /// A 3D model as it is stored in an item folder: always one file with everything in it.
+    public class Shape3D
+    {
+        public byte[] Bytes;
+        public string Ext, Name, Source;
+        public ModelFile File;
+        public const string Filter = "3D models|*.glb;*.gltf;*.vrm;*.obj;*.stl";
+
+        public static bool IsModel(string path) => ModelFile.Types.Contains(Path.GetExtension(path).ToLowerInvariant());
+
+        public static Shape3D Load(string path)
+        {
+            string name = Path.GetFileName(path), ext = Path.GetExtension(path).ToLowerInvariant();
+            try
+            {
+                if (ext == ".fbx" || ext == ".blend" || ext == ".dae" || ext == ".3ds" || ext == ".pmx" || ext == ".max") throw new ModelException("the game cannot use " + ext.Substring(1).ToUpper() + " files. Open it in a 3D program such as Blender and export it as GLB");
+                ModelFile f = ModelFile.Load(path, new JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = 2000 }.DeserializeObject);
+                bool whole = ext == ".glb" || ext == ".vrm";
+                return new Shape3D { File = f, Name = name, Source = path, Ext = whole ? ext : ".glb", Bytes = whole ? System.IO.File.ReadAllBytes(path) : f.ToGlb() };
+            }
+            catch (ModelException ex) { throw new Exception(name + " cannot be used: " + ex.Message + "."); }
+        }
+
+        public static string Find(string dir) => ModelFile.Types.Select(e => Path.Combine(dir, "model" + e)).FirstOrDefault(System.IO.File.Exists);
+
+        /// A fresh copy, turned and sized, so the original stays as it was read.
+        public ModelFile Placed(double height, double turn, double tilt, double maxWidth, out double[] size)
+        {
+            var c = new ModelFile();
+            foreach (ModelFile.Part p in File.Parts) c.Parts.Add(new ModelFile.Part { Pos = (float[])p.Pos.Clone(), Nrm = (float[])p.Nrm.Clone(), Uv = p.Uv, Tri = p.Tri, Mat = p.Mat });
+            size = c.Place(height, turn, tilt, maxWidth);
+            return c;
+        }
+    }
+
+    /// One item folder: item.json and its pictures. Fields this app does not know are kept as they are.
+    public class Item
+    {
+        public string Dir;                    // null until the first save
+        public Dictionary<string, object> Json = new Dictionary<string, object>();
+        public Format Format = Format.All[0];
+        public string Title = "", TitleJa = "", Circle = "", Model = "";
+        public int Heat;
+        public List<string> Tags = new List<string>();
+        public int? Retail, Wholesale, Quality;
+        public double? Hype;
+        public bool Limited;
+        public Dictionary<string, double> Appeal = new Dictionary<string, double>();
+        public Pic Cover, Back, Spine;
+        public Shape3D Shape;
+        public bool OwnShape;                 // loose figures: use Shape and not one of the game's models
+        public double? Height, Look;          // metres; what a decoration adds to the shop's look
+        public double Turn, Tilt;
+        public string Series = "";                 // null: written by hand in a form this app leaves alone
+        public bool UsesShape => Format.Id == "prop" || Format.Id == "figure_loose" && OwnShape;
+        public double UsualHeight => Format.Decor != null ? Format.Decor.Height : DecorKind.FigureHeight;
+        public double MaxHeight => Format.Decor != null ? Format.Decor.MaxHeight : DecorKind.FigureMax;
+        public bool PictureReady => Cover != null || UsesShape && Shape != null;
+
+        /// Width, height and depth in metres as the mod will make it; null while that is not known yet.
+        public double[] Size()
+        {
+            if (UsesShape)
+            {
+                if (Shape == null) return null;
+                Shape.Placed(Math.Min(MaxHeight, Height ?? UsualHeight), Turn, Tilt, Format.Decor != null ? DecorKind.MaxWidth : DecorKind.FigureWidth, out double[] s);
+                return s;
+            }
+            if (Format.Decor == null) return new[] { Format.W, Format.H, Format.D };
+            if (Cover == null) return null;
+            double aspect = (double)Cover.Image.PixelWidth / Cover.Image.PixelHeight;
+            Format.Decor.Size(Height ?? 0, aspect, out double w, out double h);
+            if (Format.Id == "cutout") { Outline o = Cover.Outline; w = h * aspect * (o.X.Max() - o.X.Min()) / (o.Y.Max() - o.Y.Min()); }
+            return new[] { w, h, 0 };
+        }
+        public List<Pic> Pages = new List<Pic>();
+        public bool PagesChanged, HasSkin;
+        public string Problem;                // why its item.json could not be read
+
+        public bool On => Dir == null || !Path.GetFileName(Dir).StartsWith("_");
+        public string Name => Title.Length > 0 ? Title : Dir != null ? Path.GetFileName(Dir).TrimStart('_') : "New item";
+
+        private static readonly string[] Known = { "title", "title_en", "titleEn", "name_en", "name", "title_ja", "titleJa", "title_jp", "titleJp", "name_ja", "circle", "artist", "brand", "maker",
+            "format", "heat", "heat_tier", "tier", "tags", "genres", "retail", "retail_price", "price", "list_price", "msrp", "wholesale", "wholesale_price", "cost",
+            "hype", "popularity", "quality", "limited", "appeal", "model_from", "height", "look", "model_turn", "model_tilt", "cover_auto" };
+
+        public static Item Load(string dir, bool pictures)
+        {
+            var it = new Item { Dir = dir };
+            try
+            {
+                string path = Path.Combine(dir, "item.json");
+                if (!File.Exists(path)) throw new Exception("item.json is missing");
+                it.Json = new JavaScriptSerializer().DeserializeObject(File.ReadAllText(path)) as Dictionary<string, object> ?? throw new Exception("item.json is empty");
+                it.Read();
+            }
+            catch (Exception ex)
+            {
+                it.Json = new Dictionary<string, object>();
+                it.Problem = ex.Message;
+            }
+            it.HasSkin = Find(dir, "skin") != null;
+            if (pictures)
+            {
+                if (!it.AutoCover) it.Cover = TryLoad(it, Find(dir, "cover"));
+                string shape = Shape3D.Find(dir);
+                if (shape != null && (it.Format.Id == "prop" || it.Format.Id == "figure_loose"))
+                {
+                    it.OwnShape = true;
+                    try { it.Shape = Shape3D.Load(shape); }
+                    catch (Exception ex) { it.Problem = it.Problem ?? ex.Message; }
+                }
+                it.Back = TryLoad(it, Find(dir, "back"));
+                it.Spine = TryLoad(it, Find(dir, "spine"));
+                string pages = Path.Combine(dir, "pages");
+                if (Directory.Exists(pages))
+                    foreach (string f in Sorted(Directory.GetFiles(pages).Where(Readable)))
+                    {
+                        string stem = Path.GetFileNameWithoutExtension(f);
+                        if (stem.EndsWith("_mosaic", StringComparison.OrdinalIgnoreCase)) continue;
+                        Pic p = TryLoad(it, f);
+                        if (p == null) continue;
+                        string twin = Find(pages, stem + "_mosaic");
+                        if (twin != null) { p.Mosaic = File.ReadAllBytes(twin); p.MosaicExt = Path.GetExtension(twin); }
+                        it.Pages.Add(p);
+                    }
+            }
+            return it;
+        }
+
+        private bool AutoCover => Any("cover_auto") is bool b && b;
+
+        private static Pic TryLoad(Item it, string path)
+        {
+            if (path == null) return null;
+            try { return Pic.Load(path); }
+            catch (Exception ex) { it.Problem = it.Problem ?? ex.Message; return null; }
+        }
+
+        private static bool Readable(string f) => new[] { ".png", ".jpg", ".jpeg" }.Contains(Path.GetExtension(f).ToLowerInvariant());
+        public static string Find(string dir, string name) => new[] { ".png", ".jpg", ".jpeg" }.Select(e => Path.Combine(dir, name + e)).FirstOrDefault(File.Exists);
+        public static IEnumerable<string> Sorted(IEnumerable<string> files) =>
+            files.OrderBy(f => Regex.Replace(Path.GetFileName(f), "[0-9]+", m => m.Value.PadLeft(8, '0')), StringComparer.OrdinalIgnoreCase);
+
+        private object Any(params string[] keys)
+        {
+            foreach (string k in keys) if (Json.TryGetValue(k, out object v) && v != null) return v;
+            return null;
+        }
+        private static string Text(object v, params string[] inner)
+        {
+            if (v is Dictionary<string, object> d) return inner.Where(d.ContainsKey).Select(k => d[k] as string).FirstOrDefault() ?? "";
+            return v == null || v is object[] ? "" : Convert.ToString(v, CultureInfo.InvariantCulture);
+        }
+        private static double? Num(object v)
+        {
+            if (v == null || v is bool || v is object[] || v is IDictionary) return null;
+            return double.TryParse(Convert.ToString(v, CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out double d) ? d : (double?)null;
+        }
+        private static double Clamp(double v, double lo, double hi) => Math.Max(lo, Math.Min(hi, v));
+
+        private void Read()
+        {
+            object title = Any("title_en", "titleEn", "title", "name_en", "name");
+            Title = Text(title, "en");
+            TitleJa = Text(Any("title_ja", "titleJa", "title_jp", "titleJp", "name_ja"));
+            if (TitleJa.Length == 0 && title is Dictionary<string, object>) TitleJa = Text(title, "ja", "jp");
+            Circle = Text(Any("circle", "artist", "brand", "maker"), "en", "ja", "key");
+            Format = Format.Get(Text(Any("format"))) ?? throw new Exception("item.json has no type the game knows");
+            Heat = (int)Clamp(Num(Any("heat", "heat_tier", "tier")) ?? 0, 0, 5);
+            object tags = Any("tags", "genres");
+            if (tags is object[] a) Tags = a.Where(x => x != null).Select(x => x.ToString()).Distinct().ToList();
+            else if (tags is string s) Tags = s.Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries).Distinct().ToList();
+            Retail = Price(Any("retail", "retail_price", "price", "list_price", "msrp"));
+            Wholesale = Price(Any("wholesale", "wholesale_price", "cost"));
+            Hype = Num(Any("hype", "popularity"));
+            if (Hype > 1.5) Hype /= 100;
+            if (Hype != null) Hype = Hype < 0 ? null : (double?)Clamp(Hype.Value, 0, 1);
+            Quality = (int?)Num(Any("quality"));
+            if (Quality != null) Quality = (int)Clamp(Quality.Value, 0, 100);
+            Limited = Any("limited") is bool b && b;
+            Model = Text(Any("model_from"));
+            Series = Any("series") is Dictionary<string, object> ? null : Text(Any("series"));
+            Height = Num(Any("height")) is double tall && tall > 0 ? (double?)Clamp(tall, .01, MaxHeight) : null;
+            Look = Num(Any("look")) is double look ? (double?)Clamp(look, 0, 10) : null;
+            Turn = Num(Any("model_turn")) ?? 0; Tilt = Num(Any("model_tilt")) ?? 0;
+            if (Any("appeal") is Dictionary<string, object> ap)
+                foreach (var kv in ap) if (Num(kv.Value) is double v) Appeal[kv.Key] = Clamp(v, 0, 1);
+        }
+        private static int? Price(object v) => Num(v) is double d && d >= 1 ? (int?)Math.Min(999990, d) : null;
+
+        public Dictionary<string, object> ToJson()
+        {
+            var o = new Dictionary<string, object> { ["title"] = Title };
+            if (TitleJa.Length > 0) o["title_ja"] = TitleJa;
+            if (Circle.Length > 0) o["circle"] = Circle;
+            o["format"] = Format.Id;
+            o["heat"] = Heat;
+            if (Tags.Count > 0) o["tags"] = Tags;
+            if (!string.IsNullOrEmpty(Series)) o["series"] = Series;
+            if (Height != null && (Format.Decor != null || UsesShape)) o["height"] = Math.Round(Height.Value, 3);
+            if (Look != null && Format.Decor != null) o["look"] = Math.Round(Look.Value, 2);
+            if (UsesShape && Turn != 0) o["model_turn"] = Turn;
+            if (UsesShape && Tilt != 0) o["model_tilt"] = Tilt;
+            if (UsesShape && Cover == null) o["cover_auto"] = true;
+            if (Retail != null) o["retail"] = Retail;
+            if (Wholesale != null) o["wholesale"] = Wholesale;
+            if (Hype != null) o["hype"] = Math.Round(Hype.Value, 2);
+            if (Quality != null) o["quality"] = Quality;
+            if (Limited) o["limited"] = true;
+            if (Model.Length > 0 && (Format.Id == "goods" || Format.Id == "figure_loose" && !OwnShape)) o["model_from"] = Model;
+            if (Appeal.Count > 0) o["appeal"] = Appeal.ToDictionary(k => k.Key, k => (object)Math.Round(k.Value, 2));
+            foreach (var kv in Json) if (!Known.Contains(kv.Key) && !(kv.Key == "series" && Series != null)) o[kv.Key] = kv.Value;
+            return o;
+        }
+
+        /// Everything is written next to its target first, so a failed save never leaves half an item.
+        public void Save(string itemsDir)
+        {
+            if (Dir == null)
+            {
+                // The folder name is the item's id in saved games, so it is chosen once and then never changed.
+                string slug = Regex.Replace(Title.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
+                if (slug.Length > 48) slug = slug.Substring(0, 48).Trim('-');
+                if (slug.Length == 0) slug = "item";
+                string name = slug;
+                for (int n = 2; Directory.Exists(Path.Combine(itemsDir, name)) || Directory.Exists(Path.Combine(itemsDir, "_" + name)); n++) name = slug + "-" + n;
+                string dir = Path.Combine(itemsDir, name);
+                Directory.CreateDirectory(dir);
+                Dir = dir;
+                PagesChanged = Pages.Count > 0;
+            }
+            Put("cover", Cover ?? (UsesShape && Shape != null ? ItemMaker.Preview.Portrait(this) : null));
+            PutShape();
+            Put("back", Back);
+            Put("spine", Spine);
+            if (PagesChanged)
+            {
+                string pages = Path.Combine(Dir, "pages"), fresh = Path.Combine(Dir, "pages.new");
+                if (Directory.Exists(fresh)) Directory.Delete(fresh, true);
+                if (Pages.Count > 0)
+                {
+                    Directory.CreateDirectory(fresh);
+                    for (int i = 0; i < Pages.Count; i++)
+                    {
+                        File.WriteAllBytes(Path.Combine(fresh, (i + 1) + Pages[i].Ext), Pages[i].Bytes);
+                        if (Pages[i].Mosaic != null) File.WriteAllBytes(Path.Combine(fresh, (i + 1) + "_mosaic" + Pages[i].MosaicExt), Pages[i].Mosaic);
+                    }
+                }
+                if (Directory.Exists(pages)) Recycle(pages, true);
+                if (Directory.Exists(fresh)) Directory.Move(fresh, pages);
+                PagesChanged = false;
+            }
+            Dictionary<string, object> json = ToJson();
+            Replace(Path.Combine(Dir, "item.json"), new UTF8Encoding(false).GetBytes(JsonText.Write(json)));
+            Json = json;
+            Problem = null;
+        }
+
+        private void PutShape()
+        {
+            string old = Shape3D.Find(Dir);
+            if (UsesShape && Shape != null)
+            {
+                if (old != null && string.Equals(old, Shape.Source, StringComparison.OrdinalIgnoreCase)) return;
+                string target = Path.Combine(Dir, "model" + Shape.Ext);
+                Replace(target, Shape.Bytes);
+                Shape.Source = target;
+                if (old != null && !string.Equals(old, target, StringComparison.OrdinalIgnoreCase)) Recycle(old, false);
+            }
+            else if (old != null) Recycle(old, false);
+        }
+
+        private void Put(string name, Pic pic)
+        {
+            string target = pic != null ? Path.Combine(Dir, name + pic.Ext) : null;
+            if (pic != null && !(File.Exists(target) && File.ReadAllBytes(target).SequenceEqual(pic.Bytes))) Replace(target, pic.Bytes);
+            foreach (string e in new[] { ".png", ".jpg", ".jpeg" })
+            {
+                string f = Path.Combine(Dir, name + e);
+                if (File.Exists(f) && !string.Equals(f, target, StringComparison.OrdinalIgnoreCase)) Recycle(f, false);
+            }
+        }
+
+        private static void Replace(string path, byte[] bytes)
+        {
+            string tmp = path + ".tmp";
+            File.WriteAllBytes(tmp, bytes);
+            if (File.Exists(path)) File.Delete(path);
+            File.Move(tmp, path);
+        }
+
+        public static void Recycle(string path, bool folder)
+        {
+            if (folder) FileSystem.DeleteDirectory(path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
+            else FileSystem.DeleteFile(path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
+        }
+
+        public void Switch(bool on)
+        {
+            if (Dir == null || on == On) return;
+            string name = Path.GetFileName(Dir), parent = Path.GetDirectoryName(Dir);
+            string to = Path.Combine(parent, on ? name.TrimStart('_') : "_" + name);
+            if (Directory.Exists(to)) throw new Exception("There is already a folder called " + Path.GetFileName(to) + ".");
+            Directory.Move(Dir, to);
+            Dir = to;
+        }
+    }
+
+    public static class JsonText
+    {
+        public static string Write(object o) { var sb = new StringBuilder(); Put(sb, o, 0); return sb.Append('\n').ToString(); }
+
+        private static void Put(StringBuilder sb, object o, int depth)
+        {
+            string pad = new string(' ', depth * 2 + 2), end = new string(' ', depth * 2);
+            if (o == null) sb.Append("null");
+            else if (o is bool b) sb.Append(b ? "true" : "false");
+            else if (o is string s) Quote(sb, s);
+            else if (o is IDictionary<string, object> d)
+            {
+                if (d.Count == 0) { sb.Append("{}"); return; }
+                sb.Append("{\n");
+                int n = 0;
+                foreach (var kv in d)
+                {
+                    sb.Append(pad); Quote(sb, kv.Key); sb.Append(": "); Put(sb, kv.Value, depth + 1);
+                    sb.Append(++n < d.Count ? ",\n" : "\n");
+                }
+                sb.Append(end).Append('}');
+            }
+            else if (o is IEnumerable list)
+            {
+                sb.Append('[');
+                bool first = true;
+                foreach (object x in list) { if (!first) sb.Append(", "); first = false; Put(sb, x, depth + 1); }
+                sb.Append(']');
+            }
+            else sb.Append(Convert.ToString(o, CultureInfo.InvariantCulture));
+        }
+
+        private static void Quote(StringBuilder sb, string s)
+        {
+            sb.Append('"');
+            foreach (char c in s)
+            {
+                if (c == '"' || c == '\\') sb.Append('\\').Append(c);
+                else if (c == '\n') sb.Append("\\n");
+                else if (c < ' ') sb.Append("\\u").Append(((int)c).ToString("x4"));
+                else sb.Append(c);
+            }
+            sb.Append('"');
+        }
+    }
+}
