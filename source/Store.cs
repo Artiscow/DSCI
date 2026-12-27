@@ -4,6 +4,7 @@ using System.Linq;
 using HarmonyLib;
 using Hshop;
 using Hshop.Game;
+using Hshop.Game.Depth;
 using Hshop.Game.Gacha;
 using Hshop.UI;
 using Hshop.UI.Depth;
@@ -57,6 +58,20 @@ namespace CustomItems
             Before(typeof(PcAppBar), nameof(PcAppBar.SetApp), nameof(BeforeBar));
             Before(typeof(PcDesktopScreen), "Launch", nameof(Closed));
 
+            // things that are sold from a later day on
+            Type model = typeof(GameUiModels.OrderModel);
+            selected = AccessTools.FieldRefAccess<OrderScreen, IOffer>("selected");
+            h.Patch(AccessTools.Method(model, "GetOffers"), Me(nameof(BeforeOffers)), finalizer: Me(nameof(OffersDone)));
+            h.Patch(AccessTools.Method(typeof(OrderScreen), "MakeCard"), Me(nameof(BeforeCard)), finalizer: Me(nameof(Asked)));
+            h.Patch(AccessTools.Method(typeof(OrderScreen), "RefreshDetail"), Me(nameof(BeforeDetail)), finalizer: Me(nameof(Asked)));
+            h.Patch(AccessTools.PropertyGetter(model, "MaxHeatAllowed"), null, Me(nameof(AfterMaxHeat)));
+            After(model, "HeatLockedReason", nameof(AfterReason));
+            Before(model, "SetCartQty", nameof(BeforeCart));
+            h.Patch(typeof(OrderBook).GetMethods().Where(m => m.Name == "Validate").OrderByDescending(m => m.GetParameters().Length).First(), null, Me(nameof(AfterValidate)));
+            h.Patch(AccessTools.PropertyGetter(typeof(DepthModels), "Offers"), null, Me(nameof(AfterFurnitureOffers)));
+            h.Patch(typeof(FurnitureShop).GetMethods().Where(m => m.Name == "BuyNow").OrderByDescending(m => m.GetParameters().Length).First(), Me(nameof(BeforeBuy)));
+            Before(typeof(GachaSystem), "Order", nameof(BeforeCarton));
+
             PcApps.AddExtra(new PcApps.App
             {
                 Id = App, Icon = "app-order", En = "Custom Store", Ja = "カスタムストア", ShortEn = "Custom", ShortJa = "カスタム",
@@ -89,6 +104,61 @@ namespace CustomItems
             if (tab == Decor) { DepthHub.PcTab = "furniture"; DepthHub.PcSection = Decor; }
             nav.Open(to);
             if (tab == Goods) ((nav as HsUIRoot)?.GetScreen(to) as OrderScreen)?.ShowUpgrades(false);
+        }
+
+        // ---- not out yet: shown with the day it comes, and not for sale
+
+        private static AccessTools.FieldRef<OrderScreen, IOffer> selected;
+        private static int asked;   // the day the card that is being drawn has to wait for
+        private static string IdOf(IOffer o) => (o as GameUiModels.Offer)?.Id;
+        private static string Sorry(string title, int day) => title + ": sold from day " + day;
+
+        private static void BeforeOffers(GameUiModels.OrderModel __instance, out List<CatalogueItem> __state)
+        {
+            List<CatalogueItem> all = ShopGame.Instance?.state?.catalogue?.Items;
+            __state = all == null ? null : Live.Waiting.Where(i => !all.Contains(i)).ToList();
+            if (all != null) all.AddRange(__state);
+        }
+        private static void OffersDone(List<CatalogueItem> __state)
+        {
+            List<CatalogueItem> all = ShopGame.Instance?.state?.catalogue?.Items;
+            if (__state != null && all != null) foreach (CatalogueItem i in __state) all.Remove(i);
+        }
+
+        // A card or the panel beside it can only be locked for its rating, so while a waiting item is drawn no rating is allowed.
+        private static void BeforeCard(IOffer o) => asked = Live.Early(IdOf(o));
+        private static void BeforeDetail(OrderScreen __instance) => asked = Live.Early(IdOf(selected(__instance)));
+        private static void Asked() => asked = 0;
+        private static void AfterMaxHeat(ref int __result) { if (asked > 0) __result = -1; }
+        private static void AfterReason(ref LocText __result) { if (asked > 0) __result = Live.Reason(asked); }
+        private static bool BeforeCart(IOffer offer, int qty) => qty <= 0 || Live.Early(IdOf(offer)) == 0;
+
+        private static void AfterValidate(Cart cart, Catalogue cat, ref string __result)
+        {
+            if (__result != null || cart == null) return;
+            OrderLine l = cart.lines.FirstOrDefault(x => x.qty > 0 && Live.Early(x.id) > 0);
+            if (l != null) __result = Sorry(cat.Get(l.id)?.Title, Live.Early(l.id));
+        }
+
+        private static void AfterFurnitureOffers(ref IReadOnlyList<FurnitureOffer> __result)
+        {
+            if (!__result.Any(o => Live.Early(o.Id) > 0)) return;
+            __result = __result.Select(o => { int day = Live.Early(o.Id); if (day > 0) { o.Locked = true; o.LockedReason = Live.Reason(day); } return o; }).ToList();
+        }
+
+        private static bool BeforeBuy(FurnitureDef def, ref string error, ref FixtureRecord __result)
+        {
+            int day = Live.Early(def?.id);
+            if (day == 0) return true;
+            error = Sorry(def.nameEn, day); __result = null;
+            return false;
+        }
+
+        private static bool BeforeCarton(string series, ref string __result)
+        {
+            int day = Live.Early(series);
+            if (day > 0) __result = Live.Reason(day).En;
+            return day == 0;
         }
 
         // ---- goods and cards
@@ -183,7 +253,8 @@ namespace CustomItems
 
         // ---- capsule toys
 
-        private static void AfterSeries(ref IReadOnlyList<GachaSeriesRow> __result) => __result = __result.Where(r => Mine(r.Id) == On && !Live.Gone(r.Id)).ToList();
+        private static void AfterSeries(ref IReadOnlyList<GachaSeriesRow> __result) => __result = __result.Where(r => Mine(r.Id) == On && !Live.Gone(r.Id))
+            .Select(r => { int day = Live.Early(r.Id); if (day > 0) { r.Locked = true; r.LockedReason = Live.Reason(day); } return r; }).OrderBy(r => r.Locked).ToList();
 
         private static void BeforeCapsules(GachaPcScreen __instance) { if (On) __instance.Tab = "series"; }
 

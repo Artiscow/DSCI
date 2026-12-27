@@ -27,9 +27,9 @@ namespace CustomItems.Maker
 
         private PcAppBar bar;
         private VisualElement list, types, decor, sets, modelRow, modelMenu, shapeBox, setBox, slots, pagesBox, pages, sizeBox, codeCol, circleCol, seriesBox, ratings, tagsBox, tags, turnPrices, priceBoxes, wholesaleCol, lookBox, moreBox, actions, notice, sides, facts, stage;
-        private Label heading, noticeText, modelLabel, modelHint, shapeName, shapeInfo, shapeError, picturesTitle, coverError, coverHint, pagesTitle, pagesEmpty, sizeHint, titleError, seriesHint, retailLabel, priceHint, status, stageHint, sumTitle, sumCircle, listEmpty;
+        private Label heading, noticeText, modelLabel, modelHint, shapeName, shapeInfo, shapeError, picturesTitle, coverError, coverHint, pagesTitle, pagesEmpty, sizeHint, titleError, idError, seriesHint, retailLabel, priceHint, status, stageHint, sumTitle, sumCircle, listEmpty;
         private Button toggle, modelPick, shapeChoose, shapeRemove, more, save, visit;
-        private Box title, titleJa, circle, code, series, tag, retail, wholesale;
+        private Box title, itemId, titleJa, circle, code, series, tag, retail, wholesale, fromDay; private Label dayHint;
         private Auto turn, height, look, hype, quality;
         private readonly List<Auto> appeal = new List<Auto>();
         private Slot cover, back, spine;
@@ -76,7 +76,13 @@ namespace CustomItems.Maker
             col.Add(Caption("Your items").Gap(0, 0, 6, 6));
             col.Add(listEmpty = Hint("Nothing here yet. Choose a type, add a cover, and press Save. Your item will appear here.").Gap(0, 6, 0, 6));
             ScrollView s = Scroll(); list = s.contentContainer; col.Add(s);
+            Label news = Text("", 15, true); news.style.whiteSpace = WhiteSpace.Normal;
+            Button install = Primary("Update now", ItemMaker.Updates.Install).Gap(10);
+            VisualElement update = Col().Back(White).Round(8).Pad(10, 12).Gap(8).Put(news, install, Link("See what's new", () => Application.OpenURL(ItemMaker.Updates.Page)).Gap(4)); update.style.flexShrink = 0; update.Show(false); col.Add(update);
+            col.schedule.Execute(() => { bool any = ItemMaker.Updates.Newer != null; update.Show(any); if (any) news.text = ItemMaker.Updates.Text; install.Show(ItemMaker.Updates.CanInstall); }).Every(500);
+            Button bring = Small("Import", OpenImport).Gap(0, 6), pack = Small("Export", OpenExport); bring.style.flexGrow = pack.style.flexGrow = 1; VisualElement share = Row().Gap(8).Put(bring, pack); share.style.flexShrink = 0; col.Add(share);
             col.Add(Link("Open the items folder", () => Application.OpenURL("file:///" + Plugin.ItemsDir.Replace('\\', '/'))).Gap(8));
+            Button asks = Check("Tell me about new versions", v => ItemMaker.Updates.On = v, out Action<bool> showAsks); showAsks(ItemMaker.Updates.On); asks.tooltip = "Asks GitHub when the game starts. Nothing is downloaded until you press Update now."; asks.style.flexShrink = 0; col.Add(asks.Gap(4));
             return col;
         }
 
@@ -139,13 +145,15 @@ namespace CustomItems.Maker
             // details
             H("Details");
             f.Add(Caption("Title"));
-            f.Add(title = new Box("", 120, v => { Item.Title = v.Trim(); Touch(); if (Item.Title.Length > 0) Fail(titleError, null); if (preview.Packed) { preview.Show(Item); Redraw(); } code.Hint = "Automatic: " + Sets.CodeFor(Item.Title); }));
+            f.Add(title = new Box("", 120, v => { Item.Title = v.Trim(); Touch(); if (Item.Title.Length > 0) Fail(titleError, null); if (preview.Packed) { preview.Show(Item); Redraw(); } code.Hint = "Automatic: " + Sets.CodeFor(Item.Title); IdHint(); }));
             f.Add(titleError = Error());
             titleJa = new Box("Optional", 120, v => { Item.TitleJa = v.Trim(); Touch(); if (preview.Packed) { preview.Show(Item); Redraw(); } });
             circle = new Box("Optional", 120, v => { Item.Circle = v.Trim(); Touch(); });
             code = new Box("", 6, v => { Item.Code = Regex.Replace(v.ToUpperInvariant(), "[^A-Z0-9]", ""); Touch(); });
             VisualElement names = Pair(Field("Japanese title", titleJa), circleCol = Field("Circle, author or maker", circle)); names.Add(codeCol = Field("Set code", code)); f.Add(names);
             f.Add(seriesBox = Col().Gap(14).Put(Caption("Series"), series = new Box("Optional", 80, v => { Item.Series = v.Trim(); Touch(); }), seriesHint = Hint("").Gap(6)));
+            f.Add(Caption("Item ID").Gap(14)); f.Add(itemId = new Box("", 100, v => { Item.Id = v; Fail(idError, null); Touch(); })); f.Add(idError = Error());
+            f.Add(Hint("Saves know the item by this ID, so it stays the same when you change the title. If you change it, saves see a new item.").Gap(6));
             f.Add(Caption("Rating").Gap(18, 0, 7)); f.Add(ratings = Row(true));
             for (int i = 0; i < 6; i++) { int heat = i; ratings.Add(new Choice(Rules.Ratings[i], () => { Item.Heat = heat; Touch(); Mark(ratings, r => (int)r.Tag == heat); ShowNumbers(); }) { Tag = i }); }
             tag = new Box("Add your own tag", 40, v => { }); tag.style.width = 260; tag.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { AddTag(); e.StopPropagation(); } }, TrickleDown.TrickleDown);
@@ -159,6 +167,8 @@ namespace CustomItems.Maker
             f.Add(priceBoxes = Pair(Col().Put(retailLabel = Caption(""), retail), wholesaleCol = Col().Put(Caption("What you pay per copy"), wholesale)).Gap());
             foreach (Box b in new[] { retail, wholesale }) b.style.width = 230;
             f.Add(priceHint = Hint("").Gap(8));
+            fromDay = new Box("First day", 4, v => { Item.FromDay = Yen(v) > 1 ? Yen(v) : null; Touch(); ShowNumbers(); }, true); fromDay.style.width = 230; fromDay.style.alignSelf = Align.FlexStart;
+            f.Add(Caption("Available from day").Gap(18)); f.Add(fromDay); f.Add(dayHint = Hint("").Gap(8));
             look = new Auto("Adds to the look", 1, v => v.ToString("0.0", CultureInfo.InvariantCulture), 5, .1); look.Changed = () => { Item.Look = look.Value == null ? null : (double?)Math.Round(look.Value.Value, 1); Touch(); };
             f.Add(lookBox = Col().Gap(18).Put(look, Hint("Better looks raise your shop's rating. The game's own decorations add 0.3 to 3.")));
 
@@ -245,8 +255,9 @@ namespace CustomItems.Maker
         {
             series.Value = Item.Series ?? ""; series.SetEnabled(Item.Series != null);
             look.Set(Item.Look); turn.Set(Item.Turn == 0 ? (double?)null : Item.Turn);
-            title.Value = Item.Title; titleJa.Value = Item.TitleJa; circle.Value = Item.Circle; code.Value = Item.Code; tag.Value = "";
-            retail.Value = Item.Retail?.ToString(); wholesale.Value = Item.Wholesale?.ToString();
+            title.Value = Item.Title; itemId.Value = Item.Id; IdHint(); Fail(idError, null); titleJa.Value = Item.TitleJa; circle.Value = Item.Circle; code.Value = Item.Code; tag.Value = "";
+            retail.Value = Item.Retail?.ToString(); wholesale.Value = Item.Wholesale?.ToString(); fromDay.Value = Item.FromDay?.ToString();
+            dayHint.text = "Leave it empty to sell it from the first day. Until its day, the Custom Store shows it as locked." + (Hshop.Game.ShopGame.Instance?.state != null ? " Today is day " + Hshop.Game.ShopGame.Instance.state.Day + "." : "");
             hype.Set(Item.Hype * 100); quality.Set(Item.Quality);
             for (int i = 0; i < appeal.Count; i++) appeal[i].Set(Item.Appeal.TryGetValue(Rules.Customers[i, 0], out double v) ? v * 100 : (double?)null);
             actions.visible = Item.Dir != null;
@@ -263,6 +274,7 @@ namespace CustomItems.Maker
             ShowTags(); ShowFormat();
         }
 
+        private void IdHint() => itemId.Hint = Item.Dir != null ? Item.Id : Item.Title.Length > 0 ? "Automatic: " + ItemFolders.FreeId(Item.Title) : "Automatic, from the title";
         private void Touch()
         {
             Dirty = true;
@@ -536,7 +548,8 @@ namespace CustomItems.Maker
             if (busy) return;
             bool noTitle = Item.Title.Length == 0;
             Fail(titleError, noTitle ? "Give your item a title." : null);
-            VisualElement at = null; string wrong = null;
+            VisualElement at = null; string wrong = null, idWrong = Item.IdProblem();
+            Fail(idError, idWrong);
             if (Item.Format.IsSet)
             {
                 bool cards = Item.Format.Id == Sets.Cards; string one = cards ? "card" : "prize";
@@ -556,6 +569,7 @@ namespace CustomItems.Maker
                     at = noShape ? shapeBox : noPicture ? slots : title;
                 }
             }
+            if (wrong == null && idWrong != null) { wrong = idWrong; at = itemId; }
             if (wrong != null) { HsSfx.Error(); Say("Not saved yet. " + wrong, false); if (at == title) title.Focus(); Root.schedule.Execute(() => scroll.ScrollTo(at)); return; }
 
             Work("Saving\u2026", () => Try("The item could not be saved. ", () =>
@@ -592,9 +606,8 @@ namespace CustomItems.Maker
 
         private void Duplicate() => LeaveItem(() => Try("The item could not be duplicated. ", () =>
         {
-            Item copy = Item.Load(Item.Dir, true);
-            copy.PrintsFrom = copy.Dir; copy.Dir = null; copy.HasSkin = false; copy.Json.Remove("id"); copy.Title += " (copy)";
-            Open(copy); Touch(); Say("This is a copy. Change it and save it as a new item.", true);
+            Item copy = Item.Copy(Item.Dir);
+            Open(copy); Touch(); Say("This is a copy. It gets a folder when you save it.", true);
         }));
 
         private void Delete()
@@ -615,13 +628,14 @@ namespace CustomItems.Maker
         {
             foreach (Texture2D t in thumbs) UnityEngine.Object.Destroy(t);
             thumbs.Clear(); list.Clear();
-            foreach (string d in Directory.GetDirectories(Plugin.ItemsDir).Where(d => !Path.GetFileName(d).StartsWith(".")).OrderBy(d => Path.GetFileName(d).TrimStart('_'), StringComparer.OrdinalIgnoreCase))
+            List<Item> all = ItemFolders.All().Select(d => Item.Load(d, false)).ToList();
+            foreach (Item it in all)
             {
-                string dir = d; Item it = Item.Load(dir, false);
+                string dir = it.Dir, under = ItemFolders.Under(dir); bool twin = it.On && all.Any(o => o != it && o.On && o.Id == it.Id);
                 Texture2D img = Thumb(Item.Find(dir, "cover") ?? Item.Find(dir, "pack") ?? Item.Find(dir, "header"));
-                bool broken = it.Problem != null || it.Format.IsSet && it.Entries.Count == 0 || img == null && !it.Format.IsSet && !(it.Format.Id == "prop" && Shape3D.Find(dir) != null);
+                bool broken = twin || it.Problem != null || it.Format.IsSet && it.Entries.Count == 0 || img == null && !it.Format.IsSet && !(it.Format.Id == "prop" && Shape3D.Find(dir) != null);
                 VisualElement pic = Col().Size(38, 50).Round(4).Back(Panel).Gap(0, 10); pic.style.flexShrink = 0; if (img != null) pic.Picture(img);
-                VisualElement text = Col().Put(Text(it.Name, 15, true, null, false), Text(broken ? "Needs fixing" : it.Format.Name + (it.On ? "" : ", off"), 14, false, broken ? Bad : Soft, false)); text.style.flexShrink = 1; text.style.flexGrow = 1; text.style.minWidth = 0;
+                VisualElement text = Col().Put(Text(it.Name, 15, true, null, false), Text(twin ? "Same ID as another item" : broken ? "Needs fixing" : it.Format.Name + (it.On ? "" : ", off") + (under.Length > 0 ? ", in " + under : ""), 14, false, broken ? Bad : Soft, false)); text.style.flexShrink = 1; text.style.flexGrow = 1; text.style.minWidth = 0;
                 Button b = Tap(() => { if (dir != Item.Dir) LeaveItem(() => Open(Item.Load(dir, true))); }, pic, text).Pad(6, 8).Gap(0, 0, 3); b.style.justifyContent = Justify.FlexStart; b.style.opacity = it.On ? 1 : .6f; b.userData = dir;
                 list.Add(b);
             }

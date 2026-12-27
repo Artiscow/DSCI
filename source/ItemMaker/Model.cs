@@ -284,16 +284,80 @@ namespace ItemMaker
         }
     }
 
+    /// The Items folder. An item is a folder with an item.json; folders without one only keep things in order, as deep as you like.
+    public static class ItemFolders
+    {
+        private static string root;
+        public static string Root { get => root; set => root = Path.GetFullPath(value); }   // written one way, so that paths can be compared
+
+        public static List<string> All()
+        {
+            var found = new List<string>();
+            if (Root != null && Directory.Exists(Root)) Look(Root, 0, found);
+            return found;
+        }
+        private static void Look(string dir, int depth, List<string> found)
+        {
+            string[] inside;
+            try { inside = Directory.GetDirectories(dir); } catch (Exception) { return; }
+            foreach (string d in inside.OrderBy(d => Path.GetFileName(d).TrimStart('_'), StringComparer.OrdinalIgnoreCase))
+            {
+                if (Path.GetFileName(d).StartsWith(".")) continue;
+                // One with a cover and no item.json is an item that lost it: it is shown as one that needs fixing.
+                if (File.Exists(Path.Combine(d, "item.json")) || new[] { "cover", "pack", "header" }.Any(n => Item.Find(d, n) != null)) found.Add(d);
+                else if (depth < 30) Look(d, depth + 1, found);
+            }
+        }
+
+        /// The folders an item lies in, "" for one directly in Items.
+        public static string Under(string dir)
+        {
+            string parent = Path.GetDirectoryName(Path.GetFullPath(dir)), root = Path.GetFullPath(Root ?? parent).TrimEnd('\\', '/');
+            return parent.Length > root.Length && parent.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? parent.Substring(root.Length + 1).Replace('\\', '/') : "";
+        }
+
+        /// "_name" switches an item off, or everything in a folder.
+        public static bool Off(string dir) => OffFolder(dir) != null;
+        public static string OffFolder(string dir) => (Path.GetFileName(dir) + "/" + Under(dir)).Split('/').FirstOrDefault(n => n.StartsWith("_") || n.StartsWith("."));
+
+        public static string CleanId(string s) => Regex.Replace((s ?? "").ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
+
+        /// The id an item has in saved games: the one in item.json, else its folder name.
+        public static string IdOf(string dir)
+        {
+            string id = null;
+            try { if (new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(File.ReadAllText(Path.Combine(dir, "item.json"))) is Dictionary<string, object> d && d.TryGetValue("id", out object v) && v != null) id = CleanId(Convert.ToString(v, CultureInfo.InvariantCulture)); } catch (Exception) { }
+            return string.IsNullOrEmpty(id) ? CleanId(Path.GetFileName(dir)) : id;
+        }
+
+        /// The folder of another item with this id. A card set's id loses its dashes in the game, so they do not count.
+        public static string Other(string id, string than, bool onlyOn) => All().FirstOrDefault(d => !string.Equals(d, than, StringComparison.OrdinalIgnoreCase) && !(onlyOn && Off(d)) && IdOf(d).Replace("-", "") == id.Replace("-", ""));
+
+        public static string FreeId(string title)
+        {
+            string slug = CleanId(title);
+            if (slug.Length > 48) slug = slug.Substring(0, 48).Trim('-');
+            if (slug.Length == 0) slug = "item";
+            var taken = new HashSet<string>(All().Select(d => IdOf(d).Replace("-", "")));
+            string id = slug;
+            for (int n = 2; taken.Contains(id.Replace("-", "")); n++) id = slug + "-" + n;
+            return id;
+        }
+    }
+
     /// One item folder: item.json and its pictures. Fields this app does not know are kept as they are.
     public class Item
     {
         public string Dir;                    // null until the first save
         public Dictionary<string, object> Json = new Dictionary<string, object>();
         public Format Format = Format.All[0];
+        public string Id = "";                // what saved games know it by; empty: made from the title at the first save
+        private string savedId = "", savedTitle = "";
+        public string Into;                   // a copy goes into the same folder as the first one
         public string Title = "", TitleJa = "", Circle = "", Model = "";
         public int Heat;
         public List<string> Tags = new List<string>();
-        public int? Retail, Wholesale, Quality;
+        public int? Retail, Wholesale, Quality, FromDay;   // FromDay: sold from that day of the save on
         public double? Hype;
         public bool Limited;
         public Dictionary<string, double> Appeal = new Dictionary<string, double>();
@@ -337,15 +401,16 @@ namespace ItemMaker
         public bool PagesChanged, HasSkin;
         public string Problem;                // why its item.json could not be read
 
-        public bool On => Dir == null || !Path.GetFileName(Dir).StartsWith("_");
+        public bool On => Dir == null || !ItemFolders.Off(Dir);
         public string Name => Title.Length > 0 ? Title : Dir != null ? Path.GetFileName(Dir).TrimStart('_') : "New item";
 
-        private static readonly string[] Known = { "title", "title_en", "titleEn", "name_en", "name", "title_ja", "titleJa", "title_jp", "titleJp", "name_ja", "circle", "artist", "brand", "maker",
+        private static readonly string[] Known = { "id", "title", "title_en", "titleEn", "name_en", "name", "title_ja", "titleJa", "title_jp", "titleJp", "name_ja", "circle", "artist", "brand", "maker",
             "format", "heat", "heat_tier", "tier", "tags", "genres", "retail", "retail_price", "price", "list_price", "msrp", "wholesale", "wholesale_price", "cost",
-            "hype", "popularity", "quality", "limited", "appeal", "model_from", "height", "look", "model_turn", "model_tilt", "cover_auto", "kind", "code", "finished_cards", "auto_prints", "prizes", "cards", "next_no" };
+            "hype", "popularity", "quality", "limited", "appeal", "model_from", "height", "look", "model_turn", "model_tilt", "cover_auto", "kind", "code", "finished_cards", "auto_prints", "prizes", "cards", "next_no", "from_day" };
 
         public static Item Load(string dir, bool pictures)
         {
+            dir = Path.GetFullPath(dir);
             var it = new Item { Dir = dir };
             try
             {
@@ -359,6 +424,7 @@ namespace ItemMaker
                 it.Json = new Dictionary<string, object>();
                 it.Problem = ex.Message;
             }
+            it.Id = it.savedId = ItemFolders.IdOf(dir); it.savedTitle = it.Title;
             it.HasSkin = Find(dir, "skin") != null;
             if (pictures)
             {
@@ -435,6 +501,7 @@ namespace ItemMaker
             else if (tags is string s) Tags = s.Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries).Distinct().ToList();
             Retail = Price(Any("retail", "retail_price", "price", "list_price", "msrp"));
             Wholesale = Price(Any("wholesale", "wholesale_price", "cost"));
+            FromDay = Num(Any("from_day")) is double day && day > 1 ? (int?)Math.Min(9999, day) : null;
             Hype = Num(Any("hype", "popularity"));
             if (Hype > 1.5) Hype /= 100;
             if (Hype != null) Hype = Hype < 0 ? null : (double?)Clamp(Hype.Value, 0, 1);
@@ -570,7 +637,9 @@ namespace ItemMaker
 
         public Dictionary<string, object> ToJson()
         {
-            var o = new Dictionary<string, object> { ["title"] = Title };
+            var o = new Dictionary<string, object>();
+            if (Id.Length > 0) o["id"] = Id;
+            o["title"] = Title;
             if (TitleJa.Length > 0) o["title_ja"] = TitleJa;
             if (Circle.Length > 0) o["circle"] = Circle;
             o["format"] = Format.Id;
@@ -584,6 +653,7 @@ namespace ItemMaker
             if (UsesShape && Cover == null) o["cover_auto"] = true;
             if (Retail != null) o["retail"] = Retail;
             if (Wholesale != null) o["wholesale"] = Wholesale;
+            if (FromDay > 1) o["from_day"] = FromDay;
             if (Hype != null) o["hype"] = Math.Round(Hype.Value, 2);
             if (Quality != null) o["quality"] = Quality;
             if (Limited) o["limited"] = true;
@@ -603,18 +673,58 @@ namespace ItemMaker
             return o;
         }
 
+        /// What is wrong with the id, or null.
+        public string IdProblem()
+        {
+            string id = ItemFolders.CleanId(Id);
+            if (id.Length == 0) return Id.Trim().Length > 0 ? "Use letters a to z and digits." : null;
+            string other = ItemFolders.Other(id, Dir, id == savedId);
+            return other == null || !On && id == savedId ? null : "\u201C" + Load(other, false).Name + "\u201D already uses this ID. Choose another one.";
+        }
+
+        /// A new item, with everything of this one.
+        public static Item Copy(string dir)
+        {
+            Item copy = Load(dir, true);
+            copy.Into = Path.GetDirectoryName(dir); copy.PrintsFrom = dir; copy.Dir = null; copy.HasSkin = false; copy.Json.Remove("id"); copy.Id = copy.savedId = copy.savedTitle = ""; copy.Title += " (copy)";
+            return copy;
+        }
+
+        private static string FolderName(string title, string id)
+        {
+            string slug = ItemFolders.CleanId(title);
+            if (slug.Length > 48) slug = slug.Substring(0, 48).Trim('-');
+            return slug.Length == 0 ? id : slug;
+        }
+        private static string FreeFolder(string parent, string name)
+        {
+            string free = name;
+            for (int n = 2; Directory.Exists(Path.Combine(parent, free)) || Directory.Exists(Path.Combine(parent, "_" + free)); n++) free = name + "-" + n;
+            return free;
+        }
+
+        /// A folder that was named after the title goes on having its name. One you named yourself stays as it is.
+        private void FollowTitle()
+        {
+            string now = Path.GetFileName(Dir), bare = now.TrimStart('_'), was = FolderName(savedTitle, savedId), name = FolderName(Title, Id);
+            if (savedTitle.Length == 0 || name == was || !Regex.IsMatch(bare, "^" + Regex.Escape(was) + "(-[0-9]+)?$", RegexOptions.IgnoreCase)) return;
+            string parent = Path.GetDirectoryName(Dir), to = Path.Combine(parent, (now.StartsWith("_") ? "_" : "") + FreeFolder(parent, name));
+            try { Directory.Move(Dir, to); } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { return; }   // open somewhere: it keeps its old name
+            if (Shape != null && Shape.Source != null && Shape.Source.StartsWith(Dir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) Shape.Source = to + Shape.Source.Substring(Dir.Length);
+            Dir = to;
+        }
+
         /// Everything is written next to its target first, so a failed save never leaves half an item.
         public void Save(string itemsDir)
         {
+            // The id is chosen once and stays when the title changes, else a shop would lose what it has of the item.
+            if (IdProblem() is string wrong) throw new Exception(wrong);
+            Id = ItemFolders.CleanId(Id);
+            if (Id.Length == 0) Id = savedId.Length > 0 ? savedId : ItemFolders.FreeId(Title);
             if (Dir == null)
             {
-                // The folder name is the item's id in saved games, so it is chosen once and then never changed.
-                string slug = Regex.Replace(Title.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
-                if (slug.Length > 48) slug = slug.Substring(0, 48).Trim('-');
-                if (slug.Length == 0) slug = "item";
-                string name = slug;
-                for (int n = 2; Directory.Exists(Path.Combine(itemsDir, name)) || Directory.Exists(Path.Combine(itemsDir, "_" + name)); n++) name = slug + "-" + n;
-                string dir = Path.Combine(itemsDir, name);
+                string parent = Into != null && Directory.Exists(Into) ? Into : itemsDir;
+                string dir = Path.GetFullPath(Path.Combine(parent, FreeFolder(parent, FolderName(Title, Id))));
                 Directory.CreateDirectory(dir);
                 Dir = dir;
                 PagesChanged = Pages.Count > 0;
@@ -646,6 +756,8 @@ namespace ItemMaker
             Replace(Path.Combine(Dir, "item.json"), new UTF8Encoding(false).GetBytes(JsonText.Write(json)));
             Json = json;
             Problem = null;
+            FollowTitle();
+            savedId = Id; savedTitle = Title; Into = null;
         }
 
         /// Everything that can be changed in the picture editor, with the name its parts are kept under.
@@ -701,6 +813,8 @@ namespace ItemMaker
         {
             if (Dir == null || on == On) return;
             string name = Path.GetFileName(Dir), parent = Path.GetDirectoryName(Dir);
+            if (on && !name.StartsWith("_")) throw new Exception("It lies in \u201C" + ItemFolders.OffFolder(Dir) + "\u201D, and everything in there is off. Take the _ off that folder's name.");
+            if (on && ItemFolders.Other(savedId, Dir, true) is string other) throw new Exception("\u201C" + Load(other, false).Name + "\u201D has the same ID. Give this one another ID first.");
             string to = Path.Combine(parent, on ? name.TrimStart('_') : "_" + name);
             if (Directory.Exists(to)) throw new Exception("There is already a folder called " + Path.GetFileName(to) + ".");
             Directory.Move(Dir, to);

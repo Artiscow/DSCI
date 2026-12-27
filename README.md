@@ -19,6 +19,7 @@ For **capsule toys** and **card sets**, add all the pictures in one go. The mach
 
 - It opens and changes the items you already have, too. You can switch them off and on, duplicate and delete them.
 - Changes show on what you buy from then on. Copies already in your shop may keep their old look until you load the save again.
+- **Available from day** makes an item wait: until that day of your save, the Custom Store shows it as locked with the day it comes, and customers do not ask for it. Left empty, it is sold from the first day. It works for every type of item.
 - On the shelf, an item's price tag starts at its list price and follows when you change the list price. A price you set yourself with the price gun stays until then. The labels on storage racks show the new name and picture as soon as you save.
 - If you leave the app without saving, your changes wait there until you quit the game.
 - Ctrl+S saves, Ctrl+N starts a new item.
@@ -27,7 +28,7 @@ For **capsule toys** and **card sets**, add all the pictures in one go. The mach
 There you can also drop files onto the window. What you save there while the game runs is loaded when you next open the Custom Store.
 
 A few rare things are only possible by hand, and the editors leave them as they are:
-`pages_en`, `skin.png`, `id` and `print_run`, and the exact odds and card values of a series.
+`pages_en`, `skin.png` and `print_run`, and the exact odds and card values of a series.
 
 ## Text, layout and cropping
 
@@ -48,13 +49,42 @@ There are 11 fonts. Dela Gothic One, Rounded M+ and Yusei Magic look like the ga
 Both editors have a **Make a picture** button. You describe the picture, [ComfyUI](https://www.comfy.org/download) on your own computer draws a few, and you pick one.
 It works for every picture: covers, spines, backs, pages, decorations, capsule toys and cards. It can also fill a background or add a picture in **Text and layout**. This is optional, everything else works without it.
 
-1. Install ComfyUI and start it. The editor finds it by itself. If yours runs at another address, type it in under "Address of ComfyUI".
-2. Choose a model. The list shows the Stable Diffusion 1.5, SDXL and Anima models you already have. If you have none, the editor offers to download **Anima Turbo**, a small anime model (5.6 GB with its two helper files).
-3. Describe the picture, for example `1girl, witch, red cloak, holding a lantern, night forest, smile`, and press the button.
+### Set up ComfyUI
 
-For keychains, cutouts, floor stickers and capsule toys the background is made transparent. **Remove background** does the same with a picture you already have.
-This needs a ComfyUI with the RemoveBackground node and the model **BiRefNet** (0.44 GB), which the editor also offers to download.
+You need a computer that can run it. A graphics card with 6 GB of memory or more is best. Skip step 1 if you already have ComfyUI.
 
+1. **Install it.** Get ComfyUI from [comfy.org/download](https://www.comfy.org/download) and follow its installer. If you prefer the portable version for Windows, get it from [ComfyUI's GitHub page](https://github.com/comfyanonymous/ComfyUI), unzip it, and start it with `run_nvidia_gpu.bat`.
+2. **Start it** and wait until its own window or web page opens. Leave it running while you make pictures.
+3. **Open the editor**, choose a type, and press **Make a picture**. It finds ComfyUI by itself at `http://127.0.0.1:8188` (the usual address) and `http://127.0.0.1:8000` (the desktop app).
+4. **Choose a model.** If you have none, press **Download Anima** in the editor. It fetches Anima Turbo, a small anime model, and its two helper files (5.6 GB) and puts them in the right folders.
+5. **For transparent backgrounds**, press **Download BiRefNet** (0.44 GB) when the editor offers it. Keychains, cutouts, floor stickers and capsule toys use it.
+6. **Describe the picture**, for example `1girl, witch, red cloak, holding a lantern, night forest, smile`, and press the button.
+
+### Use your own models
+
+The list shows the Stable Diffusion 1.5, SDXL (also Illustrious, NoobAI and Pony) and Anima models that ComfyUI has. Put files into these folders inside ComfyUI's `models` folder, then open **Make a picture** again:
+
+| File | Folder |
+|---|---|
+| Stable Diffusion 1.5 and SDXL models | `checkpoints` |
+| LoRAs | `loras` |
+| `anima-turbo-v1.2.safetensors` or another Anima model | `diffusion_models` |
+| `qwen_3_06b_base.safetensors` (for Anima) | `text_encoders` |
+| `qwen_image_vae.safetensors` (for Anima) | `vae` |
+| `birefnet.safetensors` (removes backgrounds) | `background_removal` |
+
+### If it does not work
+
+- **"ComfyUI is not running"**: start ComfyUI, wait until it has opened, and press "Try again".
+- **It runs, but is not found**: look at the address of ComfyUI's web page, or in its settings, and type it in under "Address of ComfyUI", for example `http://127.0.0.1:8188`. Then press "Connect".
+- **ComfyUI is on another computer**: start it there with `--listen`, and type in that computer's address, for example `http://192.168.1.20:8188`. Only do this in a network you trust. The editor cannot download models to another computer, so put them there yourself.
+- **Your model is not in the list**: check its folder in the table above, and restart ComfyUI. Other kinds, such as Flux, only work with your own workflow, see below.
+- **"This needs a newer ComfyUI"**: update ComfyUI. Removing backgrounds needs its RemoveBackground node.
+- **It runs out of memory or is very slow**: the game and ComfyUI share the graphics card. Close the game and use `Custom Item Maker.exe`.
+
+### Good to know about pictures
+
+- For keychains, cutouts, floor stickers and capsule toys the background is made transparent. **Remove background** does the same with a picture you already have.
 - Each picture is made for the item you are working on and finished in exactly its shape. The window tells you the size. A spine is so narrow that a wider picture is drawn, and you choose which part of it shows.
 - You only see the pictures made for the kind of item and side you are filling. They are kept in `Generated` in the mod's folder.
 - The bin on a picture, or **Delete all**, deletes them from your computer for good, after asking. Items that already use a picture keep their own copy. ComfyUI may keep a temporary copy until it is restarted.
@@ -62,17 +92,22 @@ This needs a ComfyUI with the RemoveBackground node and the model **BiRefNet** (
 - "More settings" has the words that are always added or kept out, the steps and the guidance. Left empty, they suit the model.
 - To use any other kind of model, build a workflow for it in ComfyUI, save it with **Export (API)** and choose it under "Your own workflow". Write `%prompt%` where the description goes. `%negative%`, `%width%`, `%height%` and `%seed%` work too.
 - The downloads come from Hugging Face ([Anima](https://huggingface.co/circlestone-labs/Anima), [BiRefNet](https://huggingface.co/Comfy-Org/BiRefNet)) and are checked before use. Anima's licence allows non-commercial use of the model, read it on its page. BiRefNet is under the MIT licence.
-- The game and ComfyUI share the graphics card. If it runs out of memory, close the game and use `Custom Item Maker.exe`.
 - Your settings are kept in `BepInEx/config/CustomItems.ComfyUI.json`.
+
+## New versions
+
+When the game or `Custom Item Maker.exe` starts, it asks GitHub for the number of the latest version. If yours is older, the game tells you once, and both editors show an **Update now** button.
+Press it to download the new version from this mod's GitHub page and put it in place. It is used the next time you start the game. Your items, your own fonts and your settings stay as they are.
+Nothing is downloaded or changed by itself. To switch this off, untick "Tell me about new versions" in either editor. Then it does not contact GitHub at all.
 
 ## The Custom Store
 
 Everything custom is sold at `custom-goods-market.jp`, the **Custom Store** app on the shop PC, on three pages: goods and cards, decorations, and capsule toys.
-The game's own shops only sell the game's own things. Nothing in the Custom Store needs a shop level.
+The game's own shops only sell the game's own things. Nothing in the Custom Store needs a shop level. Items with an "Available from day" are locked until that day.
 
 ## Add an item by hand
 
-1. Copy `Items/example-starlight-courier` and rename the copy.
+1. Copy `Items/example-starlight-courier` and rename the copy. If its `item.json` has an `id`, change that too.
 2. Replace `cover.png` with your picture (PNG or JPG).
 3. Edit `item.json`.
 4. Open the Custom Store on the shop PC, or restart the game. The item is there, in new and existing saves.
@@ -87,6 +122,31 @@ The game's own shops only sell the game's own things. Nothing in the Custom Stor
   "retail": 700
 }
 ```
+
+## Share items, and add items from others
+
+**Export**, in both editors, packs one or more items into a zip file that you can upload or send. Tick what should go in and choose where to save it.
+Your editable text and uncropped pictures stay out unless you tick the box for them. Only share pictures and models you are allowed to share.
+
+**Import** adds items from a zip file or from a folder. A folder is searched with everything in it. You see what was found and choose what to add. The new items are in the Custom Store at once.
+
+- Several items stay together in a folder with the name of the pack.
+- If you already have an item with the same ID, you choose: leave yours, replace it (the old one goes to the Recycle Bin), or keep both.
+- **Items made with another program** are read as well as possible: a JSON file per item, or one with a list of items, that gives a title and names a picture. If something is missing, such as the type or the rating, the list says what was assumed. Check those items after adding them.
+- Folders with only pictures are found too. They become manga, and are only added when you tick them.
+- Capsule toys and card sets can only be imported when they were made for this mod.
+- Only pictures, 3D models and item details are read. Programs and other files in a pack are ignored.
+- Without the editor: unzip a pack made with Export into the `Items` folder.
+
+## Folders and IDs
+
+- Keep your items in as many folders inside `Items` as you like, as deep as you like, for example `Items/My series/Volumes/volume-1`. Every folder with an `item.json` is an item. The editors show which folder an item is in, and a duplicate is saved next to the first one.
+- Saves know an item by its **ID**, not by its folder. You can see and change it in the editor under "Item ID". A new item gets one made from its title, and it stays the same when you change the title.
+- **If you change the ID, saves see a new item**, and your shop loses what it has of the old one. Best choose it before you first sell the item.
+- The folder is named after the title and follows it when you change the title. A folder you named yourself keeps its name.
+- Items made before version 1.7.0 have no ID of their own yet, and use their folder name. **Save them once in the editor before you rename their folder.** Moving it to another folder is always fine.
+- Two items cannot have the same ID. If you copied a folder by hand, the editor marks both items. Give one of them another ID.
+- To switch off everything in a folder, start its name with `_`.
 
 ## Files in an item folder
 
@@ -110,6 +170,7 @@ The game's own shops only sell the game's own things. Nothing in the Custom Stor
 | `circle` | no | The circle, author or maker |
 | `heat` | no | Rating: 0 all ages, 1 mild, 2 ecchi, 3 18+, 4 hardcore, 5 extreme. Default 0 |
 | `retail`, `wholesale` | no | List price and your cost in yen. Defaults come from format and heat |
+| `from_day` | no | The day of the save it is sold from, for example `12`. Without it, it is there from the first day |
 | `tags` | no | What customers look for. Tags the game already uses (romance, comedy, fantasy, scifi, idol, maid, ...) take part in its trends |
 | `hype` | no | 0 to 1, how popular it starts out |
 | `quality` | no | 0 to 100, default 50 |
@@ -119,7 +180,7 @@ The game's own shops only sell the game's own things. Nothing in the Custom Stor
 | `model_turn`, `model_tilt` | no | Turns or tips a 3D model, in degrees |
 | `look` | no | Decorations: how much they add to the shop's look, 0 to 10 |
 | `model_from` | no | Use the model of one of the game's products of the same format, e.g. `"goods_file_yukemuri"` or `"fig3d_kimono"` |
-| `id` | no | Default is the folder name. **Changing it makes it a different item to your saves** |
+| `id` | no | What saves know the item by, letters a to z, digits and dashes. Default is the folder name. **Changing it makes it a different item to your saves** |
 
 ## Formats
 
@@ -185,7 +246,7 @@ A `gacha` item is a series of prizes for the capsule machines. Order it in the C
 
 ## Card sets
 
-A `card_set` item is a set for YOIBANA, the card game. Its booster packs and boxes are in the Custom Store from the first day.
+A `card_set` item is a set for YOIBANA, the card game. Its booster packs and boxes are in the Custom Store from the first day, or from the day you choose.
 You can sell them or open them. The cards go in the binder, sell as singles and work in decks and duels.
 
 ```json

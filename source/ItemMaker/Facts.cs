@@ -8,11 +8,23 @@ namespace ItemMaker
     {
         private static string Cm(double m) => Math.Max(1, Math.Round(m * 100)) + " cm";
 
+        /// The table, with the day it is sold from when that is not the first.
         public static string[,] Of(Item it)
+        {
+            string[,] t = Table(it);
+            if (!(it.FromDay > 1)) return t;
+            int n = t.GetLength(0);
+            var o = new string[n + 1, 2];
+            for (int i = 0; i < n; i++) for (int k = 0; k < 2; k++) o[i < n - 1 ? i : n, k] = t[i, k];
+            o[n - 1, 0] = "Sold from"; o[n - 1, 1] = "Day " + it.FromDay;
+            return o;
+        }
+
+        private static string[,] Table(Item it)
         {
             Format f = it.Format;
             int retail = it.Retail ?? f.Retail(it.Heat), cost = it.Wholesale ?? Rules.Wholesale(retail, it.Heat);
-            string place = it.Heat >= 4 ? "The back room" : it.Heat == 3 ? "The 2F 18+ floor" : null, area = place ?? (it.Heat == 2 ? "An 18+ area" : null), free = "Nothing, it is there from day one";
+            string place = it.Heat >= 4 ? "The back room" : it.Heat == 3 ? "The 2F 18+ floor" : null, area = place ?? (it.Heat == 2 ? "An 18+ area" : null), free = it.FromDay > 1 ? "Nothing else" : "Nothing, it is there from day one";
             if (f.Decor != null)
             {
                 double[] s = it.Size();

@@ -42,7 +42,7 @@ namespace ItemMaker
 
         public MainWindow(string itemsDir)
         {
-            ItemsDir = itemsDir; FontFile.Folder = System.IO.Path.GetFullPath(System.IO.Path.Combine(itemsDir, "..", "Fonts"));
+            ItemsDir = ItemFolders.Root = itemsDir; FontFile.Folder = System.IO.Path.GetFullPath(System.IO.Path.Combine(itemsDir, "..", "Fonts"));
             Assembly me = Assembly.GetExecutingAssembly();
             using (Stream s = me.GetManifestResourceStream("ui.xaml")) root = (Grid)XamlReader.Load(s);
             using (Stream s = me.GetManifestResourceStream("app.ico")) Icon = BitmapFrame.Create(s, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
@@ -155,9 +155,9 @@ namespace ItemMaker
             drop.Drop += (s, e) => { drop.Background = Ui.Panel; if (e.Data.GetData(DataFormats.FileDrop) is string[] f) AddPages(f); };
 
             // details
-            Bind("TitleBox", v => Item.Title = v.Trim()); Bind("TitleJaBox", v => Item.TitleJa = v.Trim()); Bind("CircleBox", v => Item.Circle = v.Trim()); Bind("SeriesBoxText", v => Item.Series = v.Trim());
-            Bind("RetailBox", v => Item.Retail = Yen(v)); Bind("WholesaleBox", v => Item.Wholesale = Yen(v));
-            foreach (string n in new[] { "RetailBox", "WholesaleBox" })
+            Bind("TitleBox", v => Item.Title = v.Trim()); Bind("IdBox", v => { Item.Id = v; Error("IdError", null); }); Bind("TitleJaBox", v => Item.TitleJa = v.Trim()); Bind("CircleBox", v => Item.Circle = v.Trim()); Bind("SeriesBoxText", v => Item.Series = v.Trim());
+            Bind("RetailBox", v => Item.Retail = Yen(v)); Bind("WholesaleBox", v => Item.Wholesale = Yen(v)); Bind("DayBox", v => Item.FromDay = Yen(v) > 1 ? Yen(v) : null);
+            foreach (string n in new[] { "RetailBox", "WholesaleBox", "DayBox" })
             {
                 Box(n).PreviewTextInput += (s, e) => e.Handled = !e.Text.All(char.IsDigit);
                 DataObject.AddPastingHandler(Box(n), (s, e) =>
@@ -216,6 +216,23 @@ namespace ItemMaker
             };
             Get<Button>("NewItem").Click += (s, e) => New();
             Get<Button>("Save").Click += (s, e) => Save();
+            Updates.Load(ItemsDir);
+            var asks = Get<CheckBox>("CheckUpdates"); asks.IsChecked = Updates.On;
+            asks.Click += (s, e) => Updates.On = asks.IsChecked == true;
+            Get<Button>("GetUpdate").Click += (s, e) => { try { Process.Start(new ProcessStartInfo(Updates.Page) { UseShellExecute = true }); } catch (Exception) { } };
+            Get<Button>("InstallUpdate").Click += (s, e) => Updates.Install();
+            var news = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+            news.Tick += (s, e) => { bool any = Updates.Newer != null; Get<Border>("Update").Visibility = any ? Visibility.Visible : Visibility.Collapsed; if (any) Txt("UpdateText").Text = Updates.Text; Get<Button>("InstallUpdate").Visibility = Updates.CanInstall ? Visibility.Visible : Visibility.Collapsed; };
+            news.Start(); Closed += (s, e) => news.Stop();
+            Get<Button>("ExportItems").Click += (s, e) => { if (LeaveItem()) new ExportWindow(this, res, ItemFolders.All().Select(d => ItemMaker.Item.Load(d, false)).ToList(), Item.Dir).ShowDialog(); };
+            Get<Button>("ImportItems").Click += (s, e) =>
+            {
+                if (!LeaveItem()) return;
+                var w = new ImportWindow(this, res); w.ShowDialog();
+                if (w.Added.Count == 0) return;
+                RefreshList(); Open(w.Added.Count == 1 ? ItemMaker.Item.Load(w.Added[0], true) : Item.Dir != null && Directory.Exists(Item.Dir) ? ItemMaker.Item.Load(Item.Dir, true) : new Item());
+                Say((w.Added.Count == 1 ? "1 item was added." : w.Added.Count + " items were added.") + " Open the Custom Store on the shop PC to see " + (w.Added.Count == 1 ? "it." : "them."), true);
+            };
             Get<Button>("OpenFolder").Click += (s, e) => Process.Start("explorer.exe", "\"" + ItemsDir + "\"");
             Get<Button>("Toggle").Click += (s, e) => Try("The item could not be switched. ", () =>
             {
@@ -250,9 +267,9 @@ namespace ItemMaker
             Box("SeriesBoxText").Text = Item.Series ?? ""; Box("SeriesBoxText").IsEnabled = Item.Series != null;
             look.Set(Item.Look); turn.Set(Item.Turn == 0 ? (double?)null : Item.Turn);
             Box("TitleBox").Text = Item.Title; Box("TitleJaBox").Text = Item.TitleJa; Box("CircleBox").Text = Item.Circle;
-            Box("RetailBox").Text = Item.Retail?.ToString() ?? ""; Box("WholesaleBox").Text = Item.Wholesale?.ToString() ?? ""; Box("TagBox").Text = "";
+            Box("RetailBox").Text = Item.Retail?.ToString() ?? ""; Box("WholesaleBox").Text = Item.Wholesale?.ToString() ?? ""; Box("DayBox").Text = Item.FromDay?.ToString() ?? ""; Box("TagBox").Text = "";
             ((RadioButton)Get<WrapPanel>("Ratings").Children[Item.Format.Id == Sets.Cards ? Math.Max(1, Item.Heat) : Item.Heat]).IsChecked = true;
-            Box("CodeBox").Text = Item.Code;
+            Box("CodeBox").Text = Item.Code; Box("IdBox").Text = Item.Id; IdHint();
             hype.Set(Item.Hype * 100); quality.Set(Item.Quality);
             for (int i = 0; i < appeal.Count; i++) appeal[i].Set(Item.Appeal.TryGetValue(Rules.Customers[i, 0], out double v) ? v * 100 : (double?)null);
             filling = false;
@@ -265,7 +282,7 @@ namespace ItemMaker
             Get<Border>("Notice").Visibility = notice != null ? Visibility.Visible : Visibility.Collapsed;
             Txt("NoticeText").Text = notice ?? "";
             Box("CodeBox").Tag = "Automatic: " + Sets.CodeFor(Item.Title);
-            Error("TitleError", null); Error("CoverError", null); Error("ShapeError", null);
+            Error("TitleError", null); Error("IdError", null); Error("CoverError", null); Error("ShapeError", null);
             Entry was = entries.Current;
             entries.Open();
             if (was != null && Item.Entries.Contains(was)) entries.Select(was);
@@ -639,6 +656,9 @@ namespace ItemMaker
         public bool Save()
         {
             Error("TitleError", Item.Title.Length == 0 ? "Give your item a title." : null);
+            string idWrong = Item.IdProblem();
+            Error("IdError", idWrong);
+            if (idWrong != null) { Say("Not saved yet. " + idWrong, false); Box("IdBox").Focus(); return false; }
             bool deco = Item.Format.Decor != null, noShape = Item.UsesShape && Item.Shape == null, noPicture = !Item.UsesShape && Item.Cover == null, noTitle = Item.Title.Length == 0;
             if (Item.Format.IsSet) return SaveSet(noTitle);
             bool plain = deco || Item.Format.Id == Charm.Id;
@@ -693,11 +713,10 @@ namespace ItemMaker
             if (!LeaveItem()) return;
             Try("The item could not be duplicated. ", () =>
             {
-                Item copy = ItemMaker.Item.Load(Item.Dir, true);
-                copy.PrintsFrom = copy.Dir; copy.Dir = null; copy.HasSkin = false; copy.Json.Remove("id"); copy.Title += " (copy)";
+                Item copy = ItemMaker.Item.Copy(Item.Dir);
                 Open(copy);
                 Touch();
-                Say("This is a copy. Change it and save it as a new item.", true);
+                Say("This is a copy. It gets a folder when you save it.", true);
             });
         }
 
@@ -728,20 +747,21 @@ namespace ItemMaker
             picking = true;
             var list = Get<ListBox>("List");
             list.Items.Clear();
-            foreach (string dir in Directory.GetDirectories(ItemsDir).Where(d => !System.IO.Path.GetFileName(d).StartsWith(".")).OrderBy(d => System.IO.Path.GetFileName(d).TrimStart('_'), StringComparer.OrdinalIgnoreCase))
+            List<Item> all = ItemFolders.All().Select(d => ItemMaker.Item.Load(d, false)).ToList();
+            foreach (Item it in all)
             {
-                Item it = ItemMaker.Item.Load(dir, false);
+                string dir = it.Dir, under = ItemFolders.Under(dir); bool twin = it.On && all.Any(o => o != it && o.On && o.Id == it.Id);
                 var row = new DockPanel { Opacity = it.On ? 1 : .6 };
                 var thumb = new Border { Width = 34, Height = 46, CornerRadius = new CornerRadius(3), Background = Ui.Panel, Margin = new Thickness(0, 0, 10, 0) };
                 BitmapSource img = Thumb(ItemMaker.Item.Find(dir, "cover") ?? ItemMaker.Item.Find(dir, "pack") ?? ItemMaker.Item.Find(dir, "header"));
-                bool broken = it.Problem != null || it.Format.IsSet && it.Entries.Count == 0 || img == null && !it.Format.IsSet && !(it.Format.Id == "prop" && Shape3D.Find(dir) != null);
+                bool broken = twin || it.Problem != null || it.Format.IsSet && it.Entries.Count == 0 || img == null && !it.Format.IsSet && !(it.Format.Id == "prop" && Shape3D.Find(dir) != null);
                 if (img != null) thumb.Background = Ui.Crop(img, 34 / 46.0);
                 row.Children.Add(thumb);
                 var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
                 text.Children.Add(new TextBlock { Text = it.Name, FontWeight = FontWeights.SemiBold, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis });
-                text.Children.Add(new TextBlock { Text = broken ? "Needs fixing" : it.Format.Name + (it.On ? "" : ", off"), FontSize = 12, Foreground = broken ? Ui.Bad : Ui.Soft });
+                text.Children.Add(new TextBlock { Text = twin ? "Same ID as another item" : broken ? "Needs fixing" : it.Format.Name + (it.On ? "" : ", off") + (under.Length > 0 ? ", in " + under : ""), TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12, Foreground = broken ? Ui.Bad : Ui.Soft });
                 row.Children.Add(text);
-                var li = new ListBoxItem { Content = row, Tag = dir, ToolTip = it.Name };
+                var li = new ListBoxItem { Content = row, Tag = dir, ToolTip = under.Length > 0 ? it.Name + "\n" + under : it.Name };
                 AutomationProperties.SetName(li, it.Name);
                 list.Items.Add(li);
             }
@@ -773,14 +793,16 @@ namespace ItemMaker
 
         // ---- small things
 
+        private void IdHint() => Box("IdBox").Tag = Item.Dir != null ? Item.Id : Item.Title.Length > 0 ? "Automatic: " + ItemFolders.FreeId(Item.Title) : "Automatic, from the title";
         private void Bind(string box, Action<string> set) => Box(box).TextChanged += (s, e) =>
         {
             if (filling) return;
             set(Box(box).Text); Touch();
             if (box == "TitleBox" && Item.Title.Length > 0) Error("TitleError", null);
             if (box.StartsWith("Title") && preview.Packed) preview.Show(Item);
+            if (box == "TitleBox") IdHint();
             if (box == "TitleBox") Box("CodeBox").Tag = "Automatic: " + Sets.CodeFor(Item.Title);
-            if (box == "RetailBox" || box == "WholesaleBox") ShowNumbers();
+            if (box == "RetailBox" || box == "WholesaleBox" || box == "DayBox") ShowNumbers();
         };
         private void NoSide() { foreach (RadioButton r in Get<StackPanel>("Sides").Children) r.IsChecked = false; }
         private void Error(string name, string text) { Txt(name).Text = text ?? ""; Txt(name).Visibility = text != null ? Visibility.Visible : Visibility.Collapsed; }

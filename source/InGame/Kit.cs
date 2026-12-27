@@ -210,7 +210,26 @@ namespace CustomItems.Maker
             public int flags; public short offset, extension; public string defaultExtension; public IntPtr custData, hook; public string template; public IntPtr reserved; public int reserved2, flagsEx;
         }
         [DllImport("comdlg32.dll", CharSet = CharSet.Unicode)] private static extern bool GetOpenFileNameW(ref Open o);
+        [DllImport("comdlg32.dll", CharSet = CharSet.Unicode)] private static extern bool GetSaveFileNameW(ref Open o);
         [DllImport("user32.dll")] private static extern IntPtr GetActiveWindow();
+
+        /// A folder, null when it was cancelled.
+        public static Func<string, string> Folder = title => ItemMaker.FolderDialog.Show(GetActiveWindow(), title);
+
+        /// Where to save a file, null when it was cancelled. Windows asks before it replaces one.
+        public static Func<string, string, string, string> Save = (title, filter, name) =>
+        {
+            const int room = 4000;
+            IntPtr file = Marshal.AllocHGlobal(room * 2);
+            try
+            {
+                Marshal.Copy(new byte[room * 2], 0, file, room * 2); Marshal.Copy(name.ToCharArray(), 0, file, Math.Min(name.Length, room - 1));
+                var o = new Open { owner = GetActiveWindow(), filter = filter.Replace('|', '\0') + "\0\0", index = 1, file = file, maxFile = room, title = title, flags = 0x80000 | 0x800 | 0x8 | 0x4 | 0x2, defaultExtension = "zip" };
+                o.size = Marshal.SizeOf(typeof(Open));
+                return GetSaveFileNameW(ref o) ? Names(file, room, false).FirstOrDefault() : null;
+            }
+            finally { Marshal.FreeHGlobal(file); }
+        };
 
         /// The chosen files, none when it was cancelled. The game waits as long as the window is open.
         public static Func<string, string, bool, string[]> Choose = (title, filter, many) =>
@@ -219,16 +238,22 @@ namespace CustomItems.Maker
             IntPtr names = Marshal.AllocHGlobal(room * 2);
             try
             {
-                Marshal.WriteInt32(names, 0);
+                Marshal.Copy(new byte[room * 2], 0, names, room * 2);
                 var o = new Open { owner = GetActiveWindow(), filter = filter.Replace('|', '\0') + "\0\0", index = 1, file = names, maxFile = room, title = title, flags = 0x80000 | 0x1000 | 0x800 | 0x8 | 0x4 | (many ? 0x200 : 0) };
                 o.size = Marshal.SizeOf(typeof(Open));
                 if (!GetOpenFileNameW(ref o)) return new string[0];
-                // One file: its path. Several: the folder and then each name, all separated by zeros.
-                var parts = new List<string>();
-                for (int at = 0; at < room; ) { string s = Marshal.PtrToStringUni(names + at * 2); if (string.IsNullOrEmpty(s)) break; parts.Add(s); at += s.Length + 1; }
-                return parts.Count < 2 ? parts.ToArray() : parts.Skip(1).Select(n => System.IO.Path.Combine(parts[0], n)).ToArray();
+                return Names(names, room, many);
             }
             finally { Marshal.FreeHGlobal(names); }
         };
+
+        /// One file: its path. Several: the folder and then each name, all separated by zeros.
+        /// When only one may be chosen nothing after its zero counts: older text can still be there.
+        internal static string[] Names(IntPtr names, int room, bool many)
+        {
+            var parts = new List<string>();
+            for (int at = 0; at < room; ) { string s = Marshal.PtrToStringUni(names + at * 2); if (string.IsNullOrEmpty(s)) break; parts.Add(s); at += s.Length + 1; if (!many) break; }
+            return parts.Count < 2 ? parts.ToArray() : parts.Skip(1).Select(n => System.IO.Path.Combine(parts[0], n)).ToArray();
+        }
     }
 }

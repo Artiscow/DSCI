@@ -19,7 +19,7 @@ namespace CustomItems
     /// Loads every folder in CustomItems/Items as a product or a decoration. Products go in through the game's own
     /// CatalogueHooks and ShopWorld.Extra. The furniture list has no such opening, so its loading is patched.
     /// Live.cs changes the same lists while a game is running.
-    [BepInPlugin("doujinshop.customitems", "Custom Items", "1.6.0")]
+    [BepInPlugin("doujinshop.customitems", "Custom Items", ItemMaker.Updates.Now)]
     public class Plugin : BaseUnityPlugin
     {
         internal static ManualLogSource Log;
@@ -32,7 +32,9 @@ namespace CustomItems
             Log = Logger;
             ItemsDir = Path.Combine(Path.GetDirectoryName(Info.Location), "Items");
             Directory.CreateDirectory(ItemsDir);
+            ItemMaker.ItemFolders.Root = ItemsDir;
             ItemMaker.FontFile.Folder = Path.Combine(Path.GetDirectoryName(Info.Location), "Fonts");
+            ItemMaker.Updates.Load(ItemsDir);
             CatalogueHooks.Extenders.Add(Extend);
             Log.LogInfo("Items folder: " + ItemsDir);
             try { new Harmony("doujinshop.customitems").Patch(AccessTools.Method(typeof(FurnitureCatalog), nameof(FurnitureCatalog.Parse)), new HarmonyMethod(typeof(Plugin), nameof(Prepare)), new HarmonyMethod(typeof(Plugin), nameof(AfterFurniture))); }
@@ -50,7 +52,18 @@ namespace CustomItems
             catch (Exception ex) { Log.LogError(what + ": off, this version of the game works differently: " + ex.Message); }
         }
 
-        private void Update() => CardSet.Tick();
+        private void Update() { CardSet.Tick(); Live.Tick(); Tell(); }
+
+        private bool told;
+        /// Once per start, when a save is open: there is a newer version.
+        private void Tell()
+        {
+            if (told || ItemMaker.Updates.Newer == null || ShopGame.Instance?.state == null || ShopGame.Instance.Modal || Hshop.UI.ViewModels.UiHub.Nav == null || Hshop.UI.ViewModels.UiHub.Nav.IsOpen(Hshop.UI.ViewModels.UiScreen.Dialogue)) return;   // not behind a window or a conversation
+            told = true;
+            string v = ItemMaker.Updates.Newer.TrimStart('v', 'V');
+            Log.LogInfo(ItemMaker.Updates.Text + " " + ItemMaker.Updates.Page);
+            ShopGame.Instance.Log("Custom Items " + v + " is out. You can update in the Item Maker on the shop PC.", "Custom Items " + v + " が公開されました。ショップPCの「アイテムメーカー」から更新できます。");
+        }
 
         /// For the patches: everything is read before the game sees any of its lists.
         internal static void Prepare()
@@ -66,7 +79,7 @@ namespace CustomItems
             items = new List<Item>();
             Stopwatch clock = Stopwatch.StartNew();
             int read = 0;
-            foreach (string dir in Directory.GetDirectories(ItemsDir).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
+            foreach (string dir in ItemMaker.ItemFolders.All())
             {
                 if (Off(dir)) continue;
                 // one bad item never stops the others
@@ -77,8 +90,7 @@ namespace CustomItems
             Log.LogInfo($"{read} item(s) read in {clock.ElapsedMilliseconds} ms");
         }
 
-        /// "_name" switches an item off.
-        internal static bool Off(string dir) => Path.GetFileName(dir).StartsWith("_") || Path.GetFileName(dir).StartsWith(".");
+        internal static bool Off(string dir) => ItemMaker.ItemFolders.Off(dir);
 
         /// Makes what a folder describes, without telling the game about it.
         internal static object Read(string dir)
@@ -86,7 +98,7 @@ namespace CustomItems
             string folder = Path.GetFileName(dir);
             Dictionary<string, object> json = Item.ReadJson(dir);
             string id = json.S("id"), other = Live.FolderOf(id);
-            if (other != null && !string.Equals(other, dir, StringComparison.OrdinalIgnoreCase) && Directory.Exists(other)) throw new Exception("another folder already uses the id '" + id + "'");
+            if (other != null && !string.Equals(other, dir, StringComparison.OrdinalIgnoreCase) && Directory.Exists(other)) throw new Exception("'" + ItemMaker.ItemFolders.Under(other).TrimEnd('/') + "/" + Path.GetFileName(other) + "' already uses the ID " + id.Substring("custom-".Length) + ". Give one of them another ID in the Item Maker");
             string format = (json.S("format") ?? "").Trim().ToLowerInvariant();
             if (format == GachaSeries.Format)
             {

@@ -128,7 +128,7 @@ namespace CustomItems
             // The game reads the set's id out of card ids, up to the first underscore.
             string id = "cs" + Regex.Replace(json.S("id").Substring("custom-".Length), "[^a-z0-9]", "");
             CardSet had = all.Find(s => s.set.id == id);
-            if (had != null && had.itemId != json.S("id")) throw new Exception("another card set has nearly the same folder name, so the game could not tell them apart. Rename this folder or add an \"id\"");
+            if (had != null && had.itemId != json.S("id")) throw new Exception("another card set has nearly the same ID, so the game could not tell them apart. Give one of them another ID");
             int wave = had?.set.wave ?? all.Select(s => s.set.wave).DefaultIfEmpty(2).Max() + 1;   // the game has two card sets of its own
             var set = new TcgSet
             {

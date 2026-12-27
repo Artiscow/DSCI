@@ -23,7 +23,7 @@ namespace CustomItems
     /// A withdrawn item can no longer be bought, but what the shop still has of it stays until the save is loaded the next time.
     internal static class Live
     {
-        private class Known { public string dir; public object what; }
+        private class Known { public string dir; public object what; public int day; }
         private static readonly Dictionary<string, Known> known = new Dictionary<string, Known>();   // by the id in item.json
         private static readonly Dictionary<string, DateTime> seen = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);   // folder -> when its item.json was written
         private static readonly HashSet<string> gone = new HashSet<string>();   // furniture and capsule toys that were withdrawn
@@ -35,6 +35,46 @@ namespace CustomItems
         {
             h.Patch(AccessTools.Method(typeof(CatalogueHooks), nameof(CatalogueHooks.Apply)), new HarmonyMethod(typeof(Live), nameof(Forget)));
             h.Patch(AccessTools.Method(typeof(PriceTags), "Make") ?? throw new Exception("PriceTags.Make is missing"), new HarmonyMethod(typeof(Live), nameof(BeforeTag)));
+        }
+
+        // ---- "from_day": an item can wait until a day of the save
+
+        private static readonly Dictionary<string, int> days = new Dictionary<string, int>();   // what the game sells it as -> its first day
+        private static GameState lastState; private static int lastDay;
+        internal static readonly List<CatalogueItem> Waiting = new List<CatalogueItem>();       // goods and cards that are not out yet
+
+        private static int DayIn(string dir) { try { return Item.ReadJson(dir).I("from_day"); } catch (Exception) { return 0; } }
+
+        /// The day it is sold from, when that is still to come; else 0.
+        internal static int Early(string id) => id != null && days.TryGetValue(id, out int day) && Game?.state != null && Game.state.Day < day ? day : 0;
+        internal static LocText Reason(int day) => LocText.Of("From day " + day, day + "日目から");
+
+        /// Every frame; does something only on a new day or in another save.
+        internal static void Tick()
+        {
+            GameState s = Game?.state;
+            if (s == null || s == lastState && s.Day == lastDay) return;
+            lastState = s; lastDay = s.Day;
+            Refresh();
+        }
+
+        /// What is not out yet is not in the game's list of goods, so no customer asks for it. The Custom Store adds it as locked.
+        private static void Days()
+        {
+            days.Clear(); Waiting.Clear();
+            foreach (Known k in known.Values.Where(k => k.day > 1))
+                foreach (string id in k.what is Item i ? new[] { i.line.id } : k.what is Decoration d ? new[] { d.def.id } : k.what is GachaSeries g ? new[] { g.def.id } : new[] { TcgCatalogue.PackId(((CardSet)k.what).set), TcgCatalogue.BoxId(((CardSet)k.what).set) })
+                    days[id] = k.day;
+            Catalogue cat = Game?.state?.catalogue;
+            if (cat == null) return;
+            foreach (string id in days.Keys)
+            {
+                CatalogueItem line = cat.Get(id);
+                if (line == null) continue;
+                // What the shop has bought before stays known to the game, it may be on the shelves.
+                if (Early(id) > 0 && Game.state.market.Ordered(id) == 0) { cat.Hide(id); Waiting.Add(line); }
+                else if (!cat.Items.Contains(line)) cat.Items.Add(line);
+            }
         }
 
         // ---- shelf labels
@@ -68,7 +108,7 @@ namespace CustomItems
 
         internal static bool Gone(string id) => gone.Contains(id);
         internal static string FolderOf(string id) => known.TryGetValue(id, out Known k) ? k.dir : null;
-        internal static void Own(object it, string dir) => known[IdOf(it)] = new Known { dir = dir, what = it };
+        internal static void Own(object it, string dir) => known[IdOf(it)] = new Known { dir = dir, what = it, day = DayIn(dir) };
         internal static void Seen(string dir) => seen[dir] = Written(dir);
         private static DateTime Written(string dir) { string f = Path.Combine(dir, "item.json"); return File.Exists(f) ? File.GetLastWriteTimeUtc(f) : default; }
 
@@ -79,13 +119,14 @@ namespace CustomItems
         {
             if (Plugin.items == null) return 0;
             int changes = 0;
-            foreach (Known k in known.Values.ToList())
-                if (!Directory.Exists(k.dir)) { Withdraw(k.dir); changes++; }
-            foreach (string dir in Directory.GetDirectories(Plugin.ItemsDir))
+            foreach (string dir in ItemMaker.ItemFolders.All())
             {
                 if (Plugin.Off(dir) || seen.TryGetValue(dir, out DateTime t) && t == Written(dir)) continue;
                 Update(dir); changes++;
             }
+            // After the others: a folder that was only moved or renamed has been found again under its new name.
+            foreach (Known k in known.Values.ToList())
+                if (!Directory.Exists(k.dir) || Plugin.Off(k.dir)) { Withdraw(k.dir); changes++; }
             return changes;
         }
 
@@ -102,12 +143,14 @@ namespace CustomItems
                 foreach (string page in Pages.Keys.Where(p => p != null && Path.GetFullPath(p).StartsWith(Path.GetFullPath(dir) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)).ToList()) Pages.Remove(page);
                 string id = IdOf(now);
                 known.TryGetValue(id, out Known had);
+                // The same folder with another id is another item.
+                foreach (string old in known.Where(k => k.Key != id && string.Equals(k.Value.dir, dir, StringComparison.OrdinalIgnoreCase)).Select(k => k.Key).ToList()) { Take(known[old].what); known.Remove(old); }
                 if (had != null && had.what.GetType() != now.GetType()) { Take(had.what); had = null; }
                 if (now is Item i) Put(i, had?.what as Item);
                 else if (now is Decoration d) Put(d, had?.what as Decoration);
                 else if (now is GachaSeries g) Put(g, had?.what as GachaSeries);
                 else Put((CardSet)now, had?.what as CardSet);
-                known[id] = new Known { dir = dir, what = now };
+                known[id] = new Known { dir = dir, what = now, day = DayIn(dir) };
                 Refresh();
                 return null;
             }
@@ -308,6 +351,7 @@ namespace CustomItems
         /// The shop's pages show their lists anew.
         private static void Refresh()
         {
+            Days();
             // The labels on the storage racks are printed with the name and picture, and again only when told to.
             if (StorageLabels.Instance != null && AccessTools.Field(typeof(StorageLabels), "cards")?.GetValue(StorageLabels.Instance) is Dictionary<StorageRack, StorageLabels.Card[]> cards)
                 foreach (StorageLabels.Card c in cards.Values.SelectMany(a => a)) if (c != null) AccessTools.Field(typeof(StorageLabels.Card), "key")?.SetValue(c, null);

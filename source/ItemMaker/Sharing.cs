@@ -1,0 +1,143 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace ItemMaker
+{
+    /// What the windows for packing and for adding items have in common: a list to tick, and a button below it.
+    internal abstract class ShareWindow : Window
+    {
+        protected readonly ResourceDictionary res;
+        protected readonly StackPanel head = new StackPanel { Margin = new Thickness(24, 20, 24, 12) }, list = new StackPanel { Margin = new Thickness(24, 4, 24, 12) }, foot = new StackPanel { Margin = new Thickness(24, 12, 24, 20) };
+        protected readonly TextBlock status; protected readonly Button go, all; protected readonly StackPanel options = new StackPanel();
+        protected readonly List<CheckBox> boxes = new List<CheckBox>();
+
+        protected ShareWindow(Window owner, ResourceDictionary res, string title, string text)
+        {
+            this.res = res; Owner = owner; Title = "Custom Item Maker"; Icon = owner.Icon; ShowInTaskbar = false; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            Width = 620; Height = Math.Min(700, SystemParameters.WorkArea.Height); MinWidth = 480; MinHeight = 420;
+            Background = Ui.Brush("#FCF3F5"); Foreground = Ui.Brush("#2A1830"); FontFamily = new FontFamily("Segoe UI, Yu Gothic UI"); FontSize = 14; UseLayoutRounding = true;
+            Resources.MergedDictionaries.Add(res);
+            head.Children.Add(new TextBlock { Text = title, FontSize = 20, FontWeight = FontWeights.SemiBold });
+            head.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Style = (Style)res["Hint"], Margin = new Thickness(0, 6, 0, 0) });
+            status = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 13, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 10), Visibility = Visibility.Collapsed };
+            AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
+            go = new Button { Style = (Style)res["Primary"], Margin = new Thickness(8, 0, 0, 0) }; go.Click += (s, e) => Go();
+            all = new Button { Style = (Style)res["Link"], Content = "Select all", HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+            all.Click += (s, e) => { bool on = boxes.Any(b => b.IsEnabled && b.IsChecked != true); foreach (CheckBox b in boxes) if (b.IsEnabled) b.IsChecked = on; Count(); };
+            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            row.Children.Add(new Button { Content = "Close", IsCancel = true }); row.Children.Add(go);
+            var low = new Grid(); low.Children.Add(all); low.Children.Add(row);
+            foot.Children.Add(options); foot.Children.Add(status); foot.Children.Add(low);
+            var d = new DockPanel(); DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(foot, Dock.Bottom); d.Children.Add(head); d.Children.Add(foot);
+            d.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Content = list }); Content = d;
+        }
+
+        protected abstract void Go();
+        protected abstract void Count();
+        protected void Say(string s, bool good) { status.Text = s ?? ""; status.Foreground = (Brush)res[good ? "Good" : "Bad"]; status.Visibility = string.IsNullOrEmpty(s) ? Visibility.Collapsed : Visibility.Visible; }
+
+        protected CheckBox Row(string picture, string name, string about, string note, bool bad, bool on, bool can)
+        {
+            var row = new DockPanel { Opacity = can ? 1 : .7 };
+            var thumb = new Border { Width = 34, Height = 46, CornerRadius = new CornerRadius(3), Background = Ui.Panel, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Top };
+            if (picture != null) try { var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.CreateOptions = BitmapCreateOptions.IgnoreColorProfile; b.DecodePixelHeight = 92; b.StreamSource = new MemoryStream(File.ReadAllBytes(picture)); b.EndInit(); b.Freeze(); thumb.Background = Ui.Crop(b, 34 / 46.0); } catch (Exception) { }
+            row.Children.Add(thumb);
+            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            text.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+            if (about.Length > 0) text.Children.Add(new TextBlock { Text = about, FontSize = 13, Foreground = Ui.Soft, TextTrimming = TextTrimming.CharacterEllipsis });
+            if (!string.IsNullOrEmpty(note)) text.Children.Add(new TextBlock { Text = note, FontSize = 13, Foreground = bad ? Ui.Bad : Ui.Soft, TextWrapping = TextWrapping.Wrap });
+            row.Children.Add(text);
+            var box = new CheckBox { Content = row, IsChecked = on, IsEnabled = can, Margin = new Thickness(0, 0, 0, 10), HorizontalContentAlignment = HorizontalAlignment.Stretch }; AutomationProperties.SetName(box, name);
+            box.Click += (s, e) => Count();
+            boxes.Add(box); list.Children.Add(box); return box;
+        }
+    }
+
+    internal class ExportWindow : ShareWindow
+    {
+        private readonly List<Item> items; private bool editable;
+        internal Func<string, string> Where;      // tests replace it
+
+        public ExportWindow(Window owner, ResourceDictionary res, List<Item> items, string now) : base(owner, res, "Export items", "Packs items into one zip file that you can upload or send. Others press Import and choose the file.")
+        {
+            this.items = items;
+            Where = name => { var d = new Microsoft.Win32.SaveFileDialog { Title = "Save the pack", Filter = "Zip file|*.zip", FileName = name, AddExtension = true, DefaultExt = ".zip" }; return d.ShowDialog(this) == true ? d.FileName : null; };
+            foreach (Item i in items)
+            {
+                string under = ItemFolders.Under(i.Dir);
+                Row(Item.Find(i.Dir, "cover") ?? Item.Find(i.Dir, "pack") ?? Item.Find(i.Dir, "header"), i.Name, i.Problem != null ? "" : i.Format.Name + (under.Length > 0 ? ", in " + under : ""), i.Problem != null ? "Needs fixing first" : null, true, i.Dir == now, i.Problem == null);
+            }
+            if (items.Count == 0) list.Children.Add(new TextBlock { Text = "There are no items yet. Make one first.", Style = (Style)res["Hint"] });
+            var edit = new CheckBox { Content = "Include text that can still be edited, and uncropped pictures", Margin = new Thickness(0, 0, 0, 14) }; edit.Click += (s, e) => editable = edit.IsChecked == true; options.Children.Add(edit);
+            Count();
+        }
+        private List<Item> Picked => items.Where((x, n) => boxes[n].IsChecked == true).ToList();
+        protected override void Count() { int n = Picked.Count; go.Content = n == 1 ? "Export 1 item" : "Export " + n + " items"; go.IsEnabled = n > 0; all.Content = boxes.Any(b => b.IsEnabled && b.IsChecked != true) ? "Select all" : "Select none"; all.IsEnabled = boxes.Any(b => b.IsEnabled); Say(null, true); }
+        protected override void Go()
+        {
+            List<Item> some = Picked; string to = Where(Export.FileName(some)); if (to == null) return;
+            try { Export.Write(some, to, editable); Say("Saved as " + Path.GetFileName(to) + " (" + Math.Max(.1, new FileInfo(to).Length / 1e6).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MB).", true); }
+            catch (Exception e) { Say("The items could not be exported. " + e.Message, false); }
+        }
+    }
+
+    internal class ImportWindow : ShareWindow
+    {
+        public List<string> Added = new List<string>();
+        private Import found; private Known known = Known.Skip; private readonly StackPanel same = new StackPanel { Margin = new Thickness(0, 0, 0, 12), Visibility = Visibility.Collapsed };
+
+        public ImportWindow(Window owner, ResourceDictionary res) : base(owner, res, "Import items", "Choose a zip file with items, or a folder. A folder is searched with everything in it. Items made with other programs are read as well as possible.")
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
+            var file = new Button { Content = "Choose a zip file" }; file.Click += (s, e) => { var d = new Microsoft.Win32.OpenFileDialog { Title = "Choose a zip file with items", Filter = "Zip file|*.zip" }; if (d.ShowDialog(this) == true) Read(d.FileName); };
+            var folder = new Button { Content = "Choose a folder", Margin = new Thickness(8, 0, 0, 0) }; folder.Click += (s, e) => { string d = FolderDialog.Show(new WindowInteropHelper(this).Handle, "Choose a folder with items"); if (d != null) Read(d); };
+            row.Children.Add(file); row.Children.Add(folder); head.Children.Add(row);
+            same.Children.Add(new TextBlock { Text = "Items you already have", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6) });
+            foreach (var o in new[] { (Known.Skip, "Leave mine as they are"), (Known.Replace, "Replace mine. The old ones go to the Recycle Bin"), (Known.Both, "Keep both. The new ones get their own ID") })
+            {
+                var r = new RadioButton { Content = o.Item2, Tag = o.Item1, IsChecked = o.Item1 == known, GroupName = "known", Margin = new Thickness(0, 0, 0, 4) }; r.Checked += (s, e) => { known = (Known)r.Tag; Count(); }; same.Children.Add(r);
+            }
+            options.Children.Add(same); AllowDrop = true;
+            Drop += (s, e) => { if (e.Data.GetData(DataFormats.FileDrop) is string[] f && f.Length > 0) Read(f[0]); };
+            Closed += (s, e) => found?.Dispose(); Count();
+        }
+
+        internal void Read(string path)
+        {
+            System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
+            try
+            {
+                Import next = Import.Read(path); found?.Dispose(); found = next; boxes.Clear(); list.Children.Clear();
+                foreach (Import.Found f in found.Items) Row(f.Picture, f.Title, f.Type + (f.Under.Length > 0 ? (f.Type.Length > 0 ? ", in " : "In ") + f.Under : ""), f.Problem ?? (f.Same ? "You already have this one." : f.Have != null ? "You have another version of it. " + f.Note : f.Note), !f.Can, f.Take && f.Can, f.Can && !f.Same);
+                same.Visibility = found.Items.Any(f => f.Can && f.Have != null && !f.Same) ? Visibility.Visible : Visibility.Collapsed;
+                Count();
+                if (found.Items.Count == 0) Say("There are no items in \u201C" + found.Name + "\u201D.", false); else if (found.Cut) Say("This folder is very large, so only a part of it was searched. Choose a folder closer to the items.", false);
+            }
+            catch (Exception e) { Say(e.Message, false); }
+            finally { System.Windows.Input.Mouse.OverrideCursor = null; }
+        }
+        private int Mark() { if (found == null) return 0; for (int i = 0; i < boxes.Count; i++) found.Items[i].Take = boxes[i].IsChecked == true; return found.Items.Count(f => f.Take && f.Can && !(f.Have != null && known == Known.Skip)); }
+        protected override void Count() { int n = Mark(); go.Content = n == 1 ? "Add 1 item" : "Add " + n + " items"; go.IsEnabled = n > 0; all.Visibility = boxes.Any(b => b.IsEnabled) ? Visibility.Visible : Visibility.Hidden; all.Content = boxes.Any(b => b.IsEnabled && b.IsChecked != true) ? "Select all" : "Select none"; Say(null, true); }
+        protected override void Go()
+        {
+            if (Mark() == 0) return;
+            System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
+            try
+            {
+                List<string> now = found.Add(known, out List<string> wrong); Added.AddRange(now);
+                boxes.Clear(); list.Children.Clear(); found.Dispose(); found = null; same.Visibility = Visibility.Collapsed; Count();
+                Say((now.Count == 1 ? "1 item was added." : now.Count + " items were added.") + (wrong.Count > 0 ? " Not added: " + string.Join(" ", wrong) : ""), wrong.Count == 0);
+            }
+            catch (Exception e) { Say("The items could not be added. " + e.Message, false); }
+            finally { System.Windows.Input.Mouse.OverrideCursor = null; }
+        }
+    }
+}
