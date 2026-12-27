@@ -28,7 +28,7 @@ namespace CustomItems.Maker
             entryTitle = Text("", 22, true); entryTitle.style.flexGrow = 1;
             finished = Check("My pictures are finished cards, so don't add a frame", v => { Item.Finished = v; Touch(); RefreshEntries(); }, out showFinished); finished.style.marginTop = 10;
             return Col().Put(
-                Row().Gap(34, 0, 10).Put(entryTitle, Small("Add pictures", () => AddEntries(Dialogs.Choose(Cards ? "Choose one or more pictures, each becomes a card" : "Choose one or more pictures, each becomes a prize", !Cards && Item.Kind == "minifig" ? "Pictures and 3D models|" + Dialogs.Pictures.Split('|')[1] + ";" + Dialogs.Models.Split('|')[1] : Dialogs.Pictures, true)))),
+                Row().Gap(34, 0, 10).Put(entryTitle, Small("Make pictures", () => Draw(new List<PictureUse> { PictureUse.Entry(Item) }, null, true, (f, at) => AddEntries(f))).Gap(0, 6), Small("Add pictures", () => AddEntries(Dialogs.Choose(Cards ? "Choose one or more pictures, each becomes a card" : "Choose one or more pictures, each becomes a prize", !Cards && Item.Kind == "minifig" ? "Pictures and 3D models|" + Dialogs.Pictures.Split('|')[1] + ";" + Dialogs.Models.Split('|')[1] : Dialogs.Pictures, true)))),
                 Col().Back(Panel).Round(8).Pad(12, 12).Put(entryEmpty = Hint(""), tiles = Row(true)),
                 entryError = Error(), entryHint = Hint("").Gap(10), finished, entryForm = Col().Gap(16));
         }
@@ -109,6 +109,7 @@ namespace CustomItems.Maker
                 if (e.Shape != null) row.Add(Link("Remove model", () => { e.Shape = null; e.Art = e.Own; Changed(); RefreshEntries(); Selected(); }));
                 row.Add(Small(e.Shape == null ? "Add 3D model" : "Replace model", () => Choose("Choose a 3D model", Dialogs.Models, f => SetShape(e, f))).Gap(0, 0, 0, 6));
             }
+            if (e.Own != null && PictureUse.Entry(Item).Cut) row.Add(Small("Remove background", () => Draw(new List<PictureUse> { PictureUse.Entry(Item) }, e.Own, false, (f, at) => Try("", () => { e.Art = e.Own = Pic.Load(f[0]); Changed(); RefreshEntries(); Selected(); }))).Gap(0, 0, 0, 6));
             row.Add(Small(e.Own == null ? "Add picture" : "Replace picture", () => Choose("Choose a picture for this " + one, Dialogs.Pictures, f => e.Art = e.Own = Pic.Load(f))).Gap(0, 0, 0, 6));
             entryForm.Add(row);
 

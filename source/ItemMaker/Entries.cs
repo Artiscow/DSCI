@@ -15,6 +15,8 @@ namespace ItemMaker
         public Action Changed;                 // something in the item is different
         public Action Selected;                // another prize or card is chosen
         public Action<string, bool> Say;
+        public Action Make;                    // draw new ones
+        public Action<Entry> Cut;              // take the background out of one
         public Entry Current { get; private set; }
 
         private readonly ResourceDictionary res;
@@ -37,8 +39,10 @@ namespace ItemMaker
                 var d = new Microsoft.Win32.OpenFileDialog { Title = Cards ? "Choose one or more pictures, each becomes a card" : "Choose one or more pictures, each becomes a prize", Filter = MainWindow.PictureFilter, Multiselect = true };
                 if (d.ShowDialog() == true) Add(d.FileNames);
             };
-            DockPanel.SetDock(add, Dock.Right);
-            head.Children.Add(add); head.Children.Add(title);
+            var make = new Button { Style = (Style)res["Small"], Content = "Make pictures", Margin = new Thickness(0, 0, 6, 0), ToolTip = "Describe them, and ComfyUI on your computer draws them" };
+            make.Click += (s, e) => Make();
+            DockPanel.SetDock(add, Dock.Right); DockPanel.SetDock(make, Dock.Right);
+            head.Children.Add(add); head.Children.Add(make); head.Children.Add(title);
             Children.Add(head);
             empty = new TextBlock { Style = (Style)res["Hint"], VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 8, 8) };
             var inside = new Grid(); inside.Children.Add(tiles); inside.Children.Add(empty);
@@ -169,6 +173,7 @@ namespace ItemMaker
                 if (e.Shape != null) Act("Remove model", "Remove the 3D model of this prize", () => { e.Shape = null; e.Art = e.Own; Changed(); Refresh(); Selected(); }, true);
                 Act(e.Shape == null ? "Add 3D model" : "Replace model", "Choose a 3D model for this prize", () => Choose("Choose a 3D model", Shape3D.Filter, f => SetShape(e, f)));
             }
+            if (e.Own != null && PictureUse.Entry(item()).Cut) Act("Remove background", "Remove the background of this picture", () => Cut(e));
             Act(e.Own == null ? "Add picture" : "Replace picture", "Choose another picture for this " + one, () => Choose("Choose a picture", MainWindow.PictureFilter, f => e.Art = e.Own = Pic.Load(f)));
             DockPanel.SetDock(acts, Dock.Right);
             head.Children.Add(acts);

@@ -61,7 +61,7 @@ namespace CustomItems.Maker
             body.Put(Items(), Form(), Side());
             Root.RegisterCallback<KeyDownEvent>(e =>
             {
-                if (!e.ctrlKey || HsConfirm.IsOpen) return;
+                if (!e.ctrlKey || HsConfirm.IsOpen || panel != null) return;
                 if (e.keyCode == KeyCode.S) { Save(); e.StopPropagation(); }
                 if (e.keyCode == KeyCode.N) { New(); e.StopPropagation(); }
             }, TrickleDown.TrickleDown);
@@ -124,10 +124,10 @@ namespace CustomItems.Maker
             cover.Chosen = p => SetPicture(p, x => Item.Cover = x, -24); cover.Removed = () => { Item.Cover = null; Touch(); ShowPictures(); };
             back.Chosen = p => SetPicture(p, x => Item.Back = x, 156); back.Removed = () => { Item.Back = null; Touch(); ShowPictures(); };
             spine.Chosen = p => SetPicture(p, x => Item.Spine = x, Item.Format.SpineOnRight ? -68 : 68); spine.Removed = () => { Item.Spine = null; Touch(); ShowPictures(); };
-            f.Add(coverError = Error()); f.Add(coverHint = Hint("").Gap(10));
+            f.Add(PictureTools()); f.Add(coverError = Error()); f.Add(coverHint = Hint("").Gap(10));
 
             pagesTitle = Caption("").Gap(); pagesTitle.style.flexGrow = 1;
-            f.Add(pagesBox = Col().Gap(26).Put(Row().Put(pagesTitle, Small("Add pictures", () => AddPages(Dialogs.Choose("Choose one or more pictures", Dialogs.Pictures, true)))),
+            f.Add(pagesBox = Col().Gap(26).Put(Row().Put(pagesTitle, Small("Make pictures", () => Draw(new List<PictureUse> { PictureUse.Pages(Item) }, null, true, (x, at) => AddPages(x))).Gap(0, 6), Small("Add pictures", () => AddPages(Dialogs.Choose("Choose one or more pictures", Dialogs.Pictures, true)))),
                 Col().Back(Panel).Round(8).Pad(12, 12).Gap(8).Put(pagesEmpty = Hint(""), pages = Row(true))));
 
             height = new Auto("Height", 77, v => Math.Round(v) + " cm", 100, 1); height.Changed = () => { Item.Height = height.Value / 100; Touch(); ShowSize(); };
@@ -209,10 +209,11 @@ namespace CustomItems.Maker
             RefreshList();
         }
         /// What is not saved yet stays as it is until the app is opened again.
-        private void Leave() { HsSfx.Back(); PcApps.GoHome(ui, Id); }
+        private void Leave() { panel?.Close(); HsSfx.Back(); PcApps.GoHome(ui, Id); }
         public bool HandleBack()
         {
             if (Root.panel?.focusController?.focusedElement is VisualElement e && (e is TextField || e.GetFirstAncestorOfType<TextField>() != null)) { e.Blur(); return true; }
+            if (panel != null) { panel.Close(); return true; }
             Leave();
             return true;
         }
@@ -394,6 +395,7 @@ namespace CustomItems.Maker
         private void ShowPictures()
         {
             Format f = Item.Format;
+            cutPicture.Show(Item.Cover != null && PictureUse.Cover(Item).Cut);
             if (f.IsSet)
             {
                 bool cards = f.Id == Sets.Cards;

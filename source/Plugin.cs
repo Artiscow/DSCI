@@ -19,7 +19,7 @@ namespace CustomItems
     /// Loads every folder in CustomItems/Items as a product or a decoration. Products go in through the game's own
     /// CatalogueHooks and ShopWorld.Extra. The furniture list has no such opening, so its loading is patched.
     /// Live.cs changes the same lists while a game is running.
-    [BepInPlugin("doujinshop.customitems", "Custom Items", "1.4.0")]
+    [BepInPlugin("doujinshop.customitems", "Custom Items", "1.5.0")]
     public class Plugin : BaseUnityPlugin
     {
         internal static ManualLogSource Log;

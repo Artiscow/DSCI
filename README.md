@@ -28,6 +28,25 @@ There you can also drop files onto the window. What you save there while the gam
 A few rare things are only possible by hand, and the editors leave them as they are:
 `pages_en`, `skin.png`, `id` and `print_run`, and the exact odds and card values of a series.
 
+## Let ComfyUI draw the pictures
+
+Both editors have a **Make a picture** button. You describe the picture, [ComfyUI](https://www.comfy.org/download) on your own computer draws a few, and you pick one.
+It works for covers, backs, pages, decorations, capsule toys and cards, in the shape each of them needs. This is optional, everything else works without it.
+
+1. Install ComfyUI and start it. The editor finds it by itself. If yours runs at another address, type it in under "Address of ComfyUI".
+2. Choose a model. The list shows the Stable Diffusion 1.5, SDXL and Anima models you already have. If you have none, the editor offers to download **Anima Turbo**, a small anime model (5.6 GB with its two helper files).
+3. Describe the picture, for example `1girl, witch, red cloak, holding a lantern, night forest, smile`, and press the button.
+
+For keychains, cutouts, floor stickers and capsule toys the background is made transparent. **Remove background** does the same with a picture you already have.
+This needs a ComfyUI with the RemoveBackground node and the model **BiRefNet** (0.44 GB), which the editor also offers to download.
+
+- A **style** gives all your pictures the same look. Choose a ready-made one, or press "New style" and describe your own. It can include a LoRA from ComfyUI, made for the kind of model you use. The chosen style is used for every picture, in both editors, until you change it.
+- "More settings" has the words that are always added or kept out, the steps and the guidance. Left empty, they suit the model.
+- To use any other kind of model, build a workflow for it in ComfyUI, save it with **Export (API)** and choose it under "Your own workflow". Write `%prompt%` where the description goes. `%negative%`, `%width%`, `%height%` and `%seed%` work too.
+- The downloads come from Hugging Face ([Anima](https://huggingface.co/circlestone-labs/Anima), [BiRefNet](https://huggingface.co/Comfy-Org/BiRefNet)) and are checked before use. Anima's licence allows non-commercial use of the model, read it on its page. BiRefNet is under the MIT licence.
+- The game and ComfyUI share the graphics card. If it runs out of memory, close the game and use `Custom Item Maker.exe`.
+- Your settings are kept in `BepInEx/config/CustomItems.ComfyUI.json`.
+
 ## The Custom Store
 
 Everything custom is sold at `custom-goods-market.jp`, the **Custom Store** app on the shop PC, on three pages: goods and cards, decorations, and capsule toys.

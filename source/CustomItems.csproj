@@ -35,7 +35,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- the item format and its print shop are shared with the desktop program -->
-    <Compile Include="ItemMaker\Model.cs;ItemMaker\Sets.cs;ItemMaker\Shapes.cs;ItemMaker\Facts.cs" />
+    <Compile Include="ItemMaker\Model.cs;ItemMaker\Sets.cs;ItemMaker\Shapes.cs;ItemMaker\Facts.cs;ItemMaker\Comfy.cs" />
     <EmbeddedResource Include="InGame\icon_*.png" LogicalName="%(Filename)" />
   </ItemGroup>
   <!-- .NET Standard has an empty System.Drawing; the game ships the real one -->

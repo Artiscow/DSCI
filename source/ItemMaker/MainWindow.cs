@@ -98,6 +98,18 @@ namespace ItemMaker
             back.Chosen = p => SetPicture(p, x => Item.Back = x, 156); back.Removed = () => { Item.Back = null; Touch(); ShowPictures(); };
             spine.Chosen = p => SetPicture(p, x => Item.Spine = x, Item.Format.SpineOnRight ? -68 : 68); spine.Removed = () => { Item.Spine = null; Touch(); ShowPictures(); };
 
+            // drawn by ComfyUI
+            Get<Button>("MakePicture").Click += (s, e) =>
+            {
+                var uses = new List<PictureUse> { PictureUse.Cover(Item) };
+                if (Item.Format.Back && !Item.Format.IsSet) uses.Add(PictureUse.Back(Item));
+                Draw(uses, null, false, (f, at) => (at == 0 ? cover : back).Chosen(f[0]));
+            };
+            Get<Button>("CutPicture").Click += (s, e) => Draw(new List<PictureUse> { PictureUse.Cover(Item) }, Item.Cover, false, (f, at) => cover.Chosen(f[0]));
+            Get<Button>("MakePages").Click += (s, e) => Draw(new List<PictureUse> { PictureUse.Pages(Item) }, null, true, (f, at) => AddPages(f));
+            entries.Make = () => Draw(new List<PictureUse> { PictureUse.Entry(Item) }, null, true, (f, at) => AddEntries(f));
+            entries.Cut = x => Draw(new List<PictureUse> { PictureUse.Entry(Item) }, x.Own, false, (f, at) => Try("", () => { x.Art = x.Own = Pic.Load(f[0]); Touch(); entries.Refresh(); ShowSeries(); }));
+
             // 3D model and size
             turn = new AutoSlider("Turn", 0, res, v => Math.Round(v) + "\u00B0"); turn.Range(-180, 180, 0);
             turn.Changed = () => { Item.Turn = turn.Value ?? 0; Touch(); preview.Show(Item); ShowSize(); preview.TurnTo(0, false); };
@@ -331,9 +343,18 @@ namespace ItemMaker
             Txt("ModelHint").Text = t;
         }
 
+        private PictureWork drawing;
+        private void Draw(List<PictureUse> uses, Pic cut, bool many, Action<string[], int> use)
+        {
+            drawing = drawing ?? new PictureWork(ComfySettings.Load(ItemsDir));
+            var w = new PictureWindow(this, res, drawing, uses, cut, many);
+            if (w.ShowDialog() == true) use(w.Chosen, w.At);
+        }
+
         private void ShowPictures()
         {
             Format f = Item.Format;
+            Get<Button>("CutPicture").Visibility = Item.Cover != null && PictureUse.Cover(Item).Cut ? Visibility.Visible : Visibility.Collapsed;
             if (f.IsSet)
             {
                 bool cards = f.Id == Sets.Cards;

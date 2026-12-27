@@ -63,6 +63,22 @@
         </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     </Style>
 
+    <!-- several lines -->
+    <Style x:Key="Area" TargetType="TextBox">
+      <Setter Property="TextWrapping" Value="Wrap"/><Setter Property="AcceptsReturn" Value="False"/><Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+      <Setter Property="Background" Value="White"/><Setter Property="BorderBrush" Value="{StaticResource Line}"/><Setter Property="Foreground" Value="{StaticResource Ink}"/>
+      <Setter Property="CaretBrush" Value="{StaticResource Berry}"/><Setter Property="SelectionBrush" Value="{StaticResource Berry}"/><Setter Property="Padding" Value="8,7"/><Setter Property="VerticalContentAlignment" Value="Top"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
+        <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="8">
+          <Grid><TextBlock x:Name="ph" Text="{TemplateBinding Tag}" Foreground="#75536A" Margin="11,8" TextWrapping="Wrap" Visibility="Collapsed" IsHitTestVisible="False"/>
+            <ScrollViewer x:Name="PART_ContentHost"/></Grid></Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="Text" Value=""><Setter TargetName="ph" Property="Visibility" Value="Visible"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#C93469"/></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#C93469"/><Setter TargetName="b" Property="BorderThickness" Value="2"/></Trigger>
+        </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+    </Style>
+
     <!-- one choice of several: item type, rating, preview side -->
     <Style x:Key="Chip" TargetType="RadioButton">
       <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="{StaticResource Ink}"/><Setter Property="Padding" Value="13,6"/><Setter Property="Margin" Value="0,0,8,8"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="13"/>
@@ -87,6 +103,16 @@
     <Style x:Key="Tile" TargetType="RadioButton">
       <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="{StaticResource Ink}"/><Setter Property="Margin" Value="0,0,6,8"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+        <Border x:Name="b" Background="Transparent" BorderBrush="Transparent" BorderThickness="2" CornerRadius="8" Padding="4"><ContentPresenter/></Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#F6DDE4"/></Trigger>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="White"/><Setter TargetName="b" Property="BorderBrush" Value="#C93469"/></Trigger>
+        </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <Style x:Key="Pick" TargetType="ToggleButton">
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="{StaticResource Ink}"/><Setter Property="Margin" Value="0,0,6,8"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
         <Border x:Name="b" Background="Transparent" BorderBrush="Transparent" BorderThickness="2" CornerRadius="8" Padding="4"><ContentPresenter/></Border>
         <ControlTemplate.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#F6DDE4"/></Trigger>
@@ -198,9 +224,10 @@
       <TextBlock x:Name="PicturesTitle" Text="Pictures" Style="{StaticResource H2}"/>
       <StackPanel x:Name="Slots" Orientation="Horizontal"/>
       <TextBlock x:Name="CoverError" Style="{StaticResource Error}"/>
+      <StackPanel x:Name="PictureTools" Orientation="Horizontal" Margin="0,10,0,0"><Button x:Name="MakePicture" Style="{StaticResource Small}" Content="Make a picture" ToolTip="Describe it, and ComfyUI on your computer draws it"/><Button x:Name="CutPicture" Style="{StaticResource Small}" Content="Remove background" Margin="6,0,0,0"/></StackPanel>
       <TextBlock x:Name="CoverHint" Style="{StaticResource Hint}" Margin="0,10,0,0"/>
       <StackPanel x:Name="PagesBox">
-        <DockPanel Margin="0,24,0,8" LastChildFill="False"><TextBlock x:Name="PagesTitle" Style="{StaticResource Label}" Margin="0" VerticalAlignment="Center"/><Button x:Name="AddPages" Style="{StaticResource Small}" DockPanel.Dock="Right" Content="Add pictures"/></DockPanel>
+        <DockPanel Margin="0,24,0,8" LastChildFill="False"><TextBlock x:Name="PagesTitle" Style="{StaticResource Label}" Margin="0" VerticalAlignment="Center"/><Button x:Name="AddPages" Style="{StaticResource Small}" DockPanel.Dock="Right" Content="Add pictures"/><Button x:Name="MakePages" Style="{StaticResource Small}" DockPanel.Dock="Right" Content="Make pictures" Margin="0,0,6,0"/></DockPanel>
         <Border x:Name="PagesDrop" Background="{StaticResource Panel}" CornerRadius="8" Padding="12,12,4,4" MinHeight="58" AllowDrop="True"><Grid><WrapPanel x:Name="Pages"/><TextBlock x:Name="PagesEmpty" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="2,0,8,8"/></Grid></Border>
       </StackPanel>
 
