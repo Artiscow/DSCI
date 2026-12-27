@@ -52,7 +52,7 @@ namespace CustomItems
             catch (Exception ex) { Log.LogError(what + ": off, this version of the game works differently: " + ex.Message); }
         }
 
-        private void Update() { CardSet.Tick(); Live.Tick(); Tell(); }
+        private void Update() { CardSet.Tick(); Live.Tick(); Maker.Dialogs.Tick(); Tell(); }
 
         private bool told;
         /// Once per start, when a save is open: there is a newer version.

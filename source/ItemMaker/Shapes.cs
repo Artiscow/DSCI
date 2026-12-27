@@ -82,11 +82,9 @@ namespace ItemMaker
             Material front = paper;
             if (it.Cover != null)
             {
-                var pic = new ImageBrush(it.Cover.Image) { Stretch = Stretch.Fill, ViewportUnits = BrushMappingMode.Absolute, Viewport = new Rect(0, 0, 1, 1) };
+                var pic = new ImageBrush(Ui.OnPaper(it.Cover.Image, white)) { Stretch = Stretch.Fill, ViewportUnits = BrushMappingMode.Absolute, Viewport = new Rect(0, 0, 1, 1) };
                 RenderOptions.SetBitmapScalingMode(pic, BitmapScalingMode.HighQuality);
-                var both = new MaterialGroup();
-                both.Children.Add(paper); both.Children.Add(new DiffuseMaterial(pic));
-                front = both;
+                front = new DiffuseMaterial(pic);
             }
             Material back = id == "poster_hanging" ? front : id == "cutout" ? new DiffuseMaterial(new SolidColorBrush(Color.FromRgb(201, 168, 126))) : paper;
             foreach (int s in new[] { 1, -1 })
@@ -313,7 +311,7 @@ namespace ItemMaker
                     }
                 Material mat;
                 if (side < 0) mat = new DiffuseMaterial(new SolidColorBrush(Color.FromRgb(176, 176, 184)));
-                else { var both = new MaterialGroup(); both.Children.Add(new DiffuseMaterial(Brushes.White)); both.Children.Add(new DiffuseMaterial(Ui.Crop(art.Image, 1))); both.Children.Add(new SpecularMaterial(new SolidColorBrush(Color.FromArgb(90, 255, 255, 255)), 40)); mat = both; }
+                else { var both = new MaterialGroup(); both.Children.Add(new DiffuseMaterial(Ui.Crop(Ui.OnPaper(art.Image, Colors.White), 1))); both.Children.Add(new SpecularMaterial(new SolidColorBrush(Color.FromArgb(90, 255, 255, 255)), 40)); mat = both; }
                 g.Children.Add(new GeometryModel3D(m, mat) { BackMaterial = mat });
             }
             return g;
@@ -327,13 +325,12 @@ namespace ItemMaker
             Color plain = Color.FromRgb(255, 252, 253), accent = it.Cover != null ? Ui.Average(it.Cover.Image, .8) : plain;
             Brush paper = Ui.Brush("#F2EEE4"), side = new SolidColorBrush(accent);
             bool book = f.SpineOnRight, wrapped = f.Back;
-            Brush front = it.Cover != null ? (Brush)Ui.Crop(it.Cover.Image, f.W / f.H) : new SolidColorBrush(plain);
+            Brush front = it.Cover != null ? (Brush)Ui.Crop(Ui.OnPaper(it.Cover.Image, Colors.White), f.W / f.H) : new SolidColorBrush(plain);
             Brush back = !wrapped ? new SolidColorBrush(plain) : it.Back != null ? Ui.Crop(it.Back.Image, f.W / f.H) : BackOf(it, f, accent);
             double thick = f.D / f.H;
             Brush spine = !f.Spine ? (wrapped ? side : new SolidColorBrush(plain)) : it.Spine != null ? Ui.Crop(it.Spine.Image, thick) : it.Cover != null ? Ui.Crop(it.Cover.Image, thick) : new SolidColorBrush(Color.FromRgb(246, 221, 228));
             Brush edge = book ? paper : wrapped ? side : new SolidColorBrush(plain);
 
-            Face(g, Brushes.White, new Point3D(-w, h, d), new Point3D(-w, -h, d), new Point3D(w, -h, d), new Point3D(w, h, d));   // behind see-through pictures
             Face(g, front, new Point3D(-w, h, d), new Point3D(-w, -h, d), new Point3D(w, -h, d), new Point3D(w, h, d));
             Face(g, back, new Point3D(w, h, -d), new Point3D(w, -h, -d), new Point3D(-w, -h, -d), new Point3D(-w, h, -d));
             Face(g, f.SpineOnRight ? spine : edge, new Point3D(w, h, d), new Point3D(w, -h, d), new Point3D(w, -h, -d), new Point3D(w, h, -d));

@@ -242,7 +242,7 @@ namespace CustomItems.Maker
                         Field("Guidance (CFG)", new Box("Automatic: " + Model.Cfg.ToString(CultureInfo.InvariantCulture), 5, v => work.Set.Cfg = double.TryParse(v.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double n) && n > 0 && n <= 30 ? n : (double?)null) { Value = work.Set.Cfg?.ToString(CultureInfo.InvariantCulture) ?? "" })));
                 Head("Your own workflow", 16);
                 Tell("Any workflow that makes a picture. In ComfyUI, save it with Export (API). Write %prompt% where the description goes, or leave your text there and it is replaced.", 0);
-                form.Add(Row().Gap(8).Put(Small("Choose a workflow", () => { string[] f = Dialogs.Choose("Choose a workflow", "ComfyUI workflow (API)|*.json", false); if (f.Length > 0) work.Use(f[0]); })));
+                form.Add(Row().Gap(8).Put(Small("Choose a workflow", () => Dialogs.Choose("Choose a workflow", "ComfyUI workflow (API)|*.json", false, f => work.Use(f[0])))));
                 Address();
             }
 

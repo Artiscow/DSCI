@@ -531,6 +531,24 @@ namespace ItemMaker
             return new ImageBrush(img) { Viewbox = new Rect((1 - w) / 2, (1 - h) / 2, w, h) };
         }
 
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BitmapSource, BitmapSource> filled = new System.Runtime.CompilerServices.ConditionalWeakTable<BitmapSource, BitmapSource>();
+
+        /// The picture on paper: see-through parts are filled.
+        public static BitmapSource OnPaper(BitmapSource img, Color paper)
+        {
+            if (filled.TryGetValue(img, out BitmapSource done)) return done;
+            int w = img.PixelWidth, h = img.PixelHeight; var px = new byte[w * h * 4]; img.CopyPixels(px, w * 4, 0);
+            bool clear = false; for (int i = 3; i < px.Length && !clear; i += 4) clear = px[i] < 255;
+            done = img;
+            if (clear)
+            {
+                done = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+                using (D.Graphics g = D.Graphics.FromImage(done.Bitmap)) { g.Clear(D.Color.FromArgb(paper.R, paper.G, paper.B)); g.DrawImage(img.Bitmap, new D.Rectangle(0, 0, w, h), 0, 0, w, h, D.GraphicsUnit.Pixel); }
+            }
+            filled.Add(img, done);
+            return done;
+        }
+
         public static Color Average(BitmapSource img, double shade)
         {
             var small = new TransformedBitmap(img, new ScaleTransform(Math.Min(1, 24.0 / img.PixelWidth), Math.Min(1, 24.0 / img.PixelHeight)));

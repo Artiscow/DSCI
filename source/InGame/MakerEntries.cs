@@ -28,7 +28,7 @@ namespace CustomItems.Maker
             entryTitle = Text("", 22, true); entryTitle.style.flexGrow = 1;
             finished = Check("My pictures are finished cards, so don't add a frame", v => { Item.Finished = v; Touch(); RefreshEntries(); }, out showFinished); finished.style.marginTop = 10;
             return Col().Put(
-                Row().Gap(34, 0, 10).Put(entryTitle, Small("Make pictures", () => Draw(new List<PictureUse> { PictureUse.Entry(Item) }, null, true, (f, at) => AddEntries(f, PictureUse.Entry(Item)))).Gap(0, 6), Small("Add pictures", () => AddEntries(Dialogs.Choose(Cards ? "Choose one or more pictures, each becomes a card" : "Choose one or more pictures, each becomes a prize", !Cards && Item.Kind == "minifig" ? "Pictures and 3D models|" + Dialogs.Pictures.Split('|')[1] + ";" + Dialogs.Models.Split('|')[1] : Dialogs.Pictures, true)))),
+                Row().Gap(34, 0, 10).Put(entryTitle, Small("Make pictures", () => Draw(new List<PictureUse> { PictureUse.Entry(Item) }, null, true, (f, at) => AddEntries(f, PictureUse.Entry(Item)))).Gap(0, 6), Small("Add pictures", () => Dialogs.Choose(Cards ? "Choose one or more pictures, each becomes a card" : "Choose one or more pictures, each becomes a prize", !Cards && Item.Kind == "minifig" ? "Pictures and 3D models|" + Dialogs.Pictures.Split('|')[1] + ";" + Dialogs.Models.Split('|')[1] : Dialogs.Pictures, true, f => AddEntries(f)))),
                 Col().Back(Panel).Round(8).Pad(12, 12).Put(entryEmpty = Hint(""), tiles = Row(true)),
                 entryError = Error(), entryHint = Hint("").Gap(10), finished, entryForm = Col().Gap(16));
         }

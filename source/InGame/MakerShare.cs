@@ -78,7 +78,10 @@ namespace CustomItems.Maker
             protected override void Count() { int n = Picked.Count; go.Rename(n == 1 ? "Export 1 item" : "Export " + n + " items"); go.SetEnabled(n > 0); all.Rename(lines.Any(l => l.Can && !l.On) ? "Select all" : "Select none"); all.SetEnabled(lines.Any(l => l.Can)); Say(null, true); }
             protected override void Go()
             {
-                List<Item> some = Picked; string to = Dialogs.Save("Save the pack", "Zip file|*.zip", Export.FileName(some)); if (to == null) return;
+                List<Item> some = Picked; Dialogs.Save("Save the pack", "Zip file|*.zip", Export.FileName(some), to => Write(some, to));
+            }
+            private void Write(List<Item> some, string to)
+            {
                 if (!to.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) to += ".zip";
                 Work("Packing\u2026", () => { try { Export.Write(some, to, editable); Say("Saved as " + Path.GetFileName(to) + " (" + Math.Max(.1, new FileInfo(to).Length / 1e6).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MB).", true); } catch (Exception e) { Say("The items could not be exported. " + e.Message, false); } });
             }
@@ -89,7 +92,7 @@ namespace CustomItems.Maker
             private Import found; private Known known = Known.Skip; private readonly VisualElement same;
             public ImportPanel(MakerScreen screen) : base(screen, "Import items", "Choose a zip file with items, or a folder. A folder is searched with everything in it. Items made with other programs are read as well as possible.")
             {
-                head.Add(Row().Gap(12).Put(Small("Choose a zip file", () => { if (working) return; string f = Dialogs.Choose("Choose a zip file with items", "Zip file|*.zip", false).FirstOrDefault(); if (f != null) Read(f); }), Small("Choose a folder", () => { if (working) return; string f = Dialogs.Folder("Choose a folder with items"); if (f != null) Read(f); }).Gap(0, 0, 0, 8)));
+                head.Add(Row().Gap(12).Put(Small("Choose a zip file", () => { if (working) return; Dialogs.Choose("Choose a zip file with items", "Zip file|*.zip", false, f => Read(f[0])); }), Small("Choose a folder", () => { if (working) return; Dialogs.Folder("Choose a folder with items", Read); }).Gap(0, 0, 0, 8)));
                 VisualElement choices = Row(true); options.Add(same = Col().Put(Caption("Items you already have"), choices)); same.Show(false);
                 foreach (var o in new[] { (Known.Skip, "Leave mine as they are"), (Known.Replace, "Replace mine"), (Known.Both, "Keep both") }) { Known k = o.Item1; choices.Add(new Choice(o.Item2, () => { known = k; Mark(choices, c => (Known)c.Tag == k); Count(); }) { Tag = k, On = k == known }); }
                 same.Add(Hint("Replaced items go to the Recycle Bin. With \u201CKeep both\u201D the new ones get their own ID."));

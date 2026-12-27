@@ -211,41 +211,117 @@ namespace CustomItems.Maker
         }
         [DllImport("comdlg32.dll", CharSet = CharSet.Unicode)] private static extern bool GetOpenFileNameW(ref Open o);
         [DllImport("comdlg32.dll", CharSet = CharSet.Unicode)] private static extern bool GetSaveFileNameW(ref Open o);
-        [DllImport("user32.dll")] private static extern IntPtr GetActiveWindow();
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string kind, string name);
+        [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+        [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr window, uint which);
+        [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr window);
+        [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+        [DllImport("user32.dll")] private static extern IntPtr GetLastActivePopup(IntPtr window);
+        [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr window, int how);
+        [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
+        [DllImport("kernel32.dll")] private static extern uint GetCurrentProcessId();
+        [DllImport("ole32.dll")] private static extern int OleInitialize(IntPtr zero);
+        [DllImport("ole32.dll")] private static extern void OleUninitialize();
 
-        /// A folder, null when it was cancelled.
-        public static Func<string, string> Folder = title => ItemMaker.FolderDialog.Show(GetActiveWindow(), title);
+        private static IntPtr GameWindow()
+        {
+            for (IntPtr w = IntPtr.Zero; (w = FindWindowExW(IntPtr.Zero, w, "UnityWndClass", null)) != IntPtr.Zero; ) { GetWindowThreadProcessId(w, out uint p); if (p == GetCurrentProcessId()) return w; }
+            return IntPtr.Zero;
+        }
 
-        /// Where to save a file, null when it was cancelled. Windows asks before it replaces one.
-        public static Func<string, string, string, string> Save = (title, filter, name) =>
+        // The window has a thread of its own. If the game waited for it, the game could not answer Windows when the player goes to the
+        // desktop and back, and no click would reach it again.
+        private static volatile bool open, closed;
+        private static IntPtr game; private static object answer; private static Action<object> next; private static float led;
+
+        private static void Ask(Func<IntPtr, object> window, Action<object> then)
+        {
+            if (open) { Front(); return; }
+            open = true; closed = false; answer = null; next = then; game = GameWindow(); led = Time.realtimeSinceStartup;
+            if (game != IntPtr.Zero) hook = SetWindowsHookExW(5, asked, IntPtr.Zero, GetWindowThreadProcessId(game, out _));
+            var t = new System.Threading.Thread(() =>
+            {
+                int ole = OleInitialize(IntPtr.Zero);
+                try { answer = window(game); } catch (Exception e) { Plugin.Log.LogWarning("The file window: " + e.Message); }
+                finally { if (ole >= 0) OleUninitialize(); closed = true; }
+            }) { IsBackground = true, Name = "CustomItems files" };
+            t.SetApartmentState(System.Threading.ApartmentState.STA); t.Start();
+        }
+
+        /// The file window, once it is there, or a question it asks.
+        private static IntPtr Window()
+        {
+            for (IntPtr w = IntPtr.Zero; (w = FindWindowExW(IntPtr.Zero, w, "#32770", null)) != IntPtr.Zero; ) if (Ours(w) && IsWindowVisible(w) && GetWindow(w, 4) == game) return GetLastActivePopup(w);
+            return IntPtr.Zero;
+        }
+        private static bool Ours(IntPtr w) { GetWindowThreadProcessId(w, out uint p); return p == GetCurrentProcessId(); }
+        private static void Front() { IntPtr w = Window(); if (w == IntPtr.Zero) return; SetForegroundWindow(w); led = Time.realtimeSinceStartup; }
+
+        /// The game takes no clicks while the file window is open, so coming back to the game leads to that window.
+        private static void Mind() { if (GetForegroundWindow() == game && Time.realtimeSinceStartup - led > .1f) Front(); }
+
+        // A full-screen game minimises itself as soon as another window is used, its own file window too, and takes that along. Windows asks
+        // first, and is told no when the other window is the game's own. When the player goes somewhere else it still happens.
+        private delegate IntPtr Hook(int code, IntPtr window, IntPtr how);
+        [DllImport("user32.dll")] private static extern IntPtr SetWindowsHookExW(int kind, Hook hook, IntPtr module, uint thread);
+        [DllImport("user32.dll")] private static extern bool UnhookWindowsHookEx(IntPtr hook);
+        [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr window, IntPtr how);
+        private static readonly Hook asked = Asked; private static IntPtr hook;
+        private static IntPtr Asked(int code, IntPtr window, IntPtr how)
+        {
+            if (code == 1 && window == game && ((int)how.ToInt64() & 0xFFFF) is int h && (h == 2 || h == 6 || h == 7 || h == 11))   // the ways to minimise
+            {
+                IntPtr front = GetForegroundWindow();
+                if (front == IntPtr.Zero || Ours(front)) return new IntPtr(1);
+            }
+            return CallNextHookEx(hook, code, window, how);
+        }
+
+        /// Every frame: hands over what was chosen. Until then the file window stays in front of the game.
+        public static void Tick()
+        {
+            if (!open) return;
+            if (!closed) { Mind(); return; }
+            if (hook != IntPtr.Zero) { UnhookWindowsHookEx(hook); hook = IntPtr.Zero; }
+            if (game != IntPtr.Zero) { if (IsIconic(game)) ShowWindow(game, 9); SetForegroundWindow(game); }
+            open = false; Action<object> then = next; object got = answer; next = null; answer = null;
+            if (got != null) try { then(got); } catch (Exception e) { Plugin.Log.LogError(e); }
+        }
+
+        /// A folder. Nothing happens when it was cancelled, here and below.
+        public static void Folder(string title, Action<string> then) => Ask(owner => ItemMaker.FolderDialog.Show(owner, title), o => then((string)o));
+
+        /// Where to save a file. Windows asks before it replaces one.
+        public static void Save(string title, string filter, string name, Action<string> then) => Ask(owner =>
         {
             const int room = 4000;
             IntPtr file = Marshal.AllocHGlobal(room * 2);
             try
             {
                 Marshal.Copy(new byte[room * 2], 0, file, room * 2); Marshal.Copy(name.ToCharArray(), 0, file, Math.Min(name.Length, room - 1));
-                var o = new Open { owner = GetActiveWindow(), filter = filter.Replace('|', '\0') + "\0\0", index = 1, file = file, maxFile = room, title = title, flags = 0x80000 | 0x800 | 0x8 | 0x4 | 0x2, defaultExtension = "zip" };
+                var o = new Open { owner = owner, filter = filter.Replace('|', '\0') + "\0\0", index = 1, file = file, maxFile = room, title = title, flags = 0x80000 | 0x800 | 0x8 | 0x4 | 0x2, defaultExtension = "zip" };
                 o.size = Marshal.SizeOf(typeof(Open));
                 return GetSaveFileNameW(ref o) ? Names(file, room, false).FirstOrDefault() : null;
             }
             finally { Marshal.FreeHGlobal(file); }
-        };
+        }, o => then((string)o));
 
-        /// The chosen files, none when it was cancelled. The game waits as long as the window is open.
-        public static Func<string, string, bool, string[]> Choose = (title, filter, many) =>
+        /// The chosen files, at least one.
+        public static void Choose(string title, string filter, bool many, Action<string[]> then) => Ask(owner =>
         {
             const int room = 32000;
             IntPtr names = Marshal.AllocHGlobal(room * 2);
             try
             {
                 Marshal.Copy(new byte[room * 2], 0, names, room * 2);
-                var o = new Open { owner = GetActiveWindow(), filter = filter.Replace('|', '\0') + "\0\0", index = 1, file = names, maxFile = room, title = title, flags = 0x80000 | 0x1000 | 0x800 | 0x8 | 0x4 | (many ? 0x200 : 0) };
+                var o = new Open { owner = owner, filter = filter.Replace('|', '\0') + "\0\0", index = 1, file = names, maxFile = room, title = title, flags = 0x80000 | 0x1000 | 0x800 | 0x8 | 0x4 | (many ? 0x200 : 0) };
                 o.size = Marshal.SizeOf(typeof(Open));
-                if (!GetOpenFileNameW(ref o)) return new string[0];
-                return Names(names, room, many);
+                if (!GetOpenFileNameW(ref o)) return null;
+                string[] all = Names(names, room, many); return all.Length > 0 ? all : null;
             }
             finally { Marshal.FreeHGlobal(names); }
-        };
+        }, o => then((string[])o));
 
         /// One file: its path. Several: the folder and then each name, all separated by zeros.
         /// When only one may be chosen nothing after its zero counts: older text can still be there.

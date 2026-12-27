@@ -271,7 +271,7 @@ namespace CustomItems.Maker
                 hex = new Box("#C93469", 7, t => { t = t.Trim(); if (Regex.IsMatch(t, "^#?[0-9A-Fa-f]{6}$")) { t = "#" + t.TrimStart('#').ToUpperInvariant(); Set(what, () => set(t)); Mark(t); } }) { Value = now }; hex.style.width = 110; hex.Gap(0, 0, 0, 6); row.Add(hex); Mark(now);
             }
             private void Try(Action act) { try { act(); } catch (Exception ex) { Fail(error, ex.Message); scroll.scrollOffset = Vector2.zero; } }
-            private void ChoosePicture(Action<Pic> then) { string[] f = Dialogs.Choose("Choose a picture", Dialogs.Pictures, false); if (f.Length > 0) Try(() => { then(Pic.Load(f[0])); Again(); }); }
+            private void ChoosePicture(Action<Pic> then) => Dialogs.Choose("Choose a picture", Dialogs.Pictures, false, f => Try(() => { then(Pic.Load(f[0])); Again(); }));
             private void MakePicture(PictureUse what, Action<Pic> then) => make(what, f => Try(() => { then(Pic.Load(f)); Again(); }));
 
             private void Whole()
@@ -322,7 +322,7 @@ namespace CustomItems.Maker
                         Button b = Tap(() => { Set("font", () => l.Font = g.Id); Mark(g.Id); }, name, Text(f.Own ? "yours" : f.Note, 14, false, Soft, false)).Pad(6, 12).Round(0); b.userData = f.Id; b.style.flexShrink = 0; rows.Add(b); list.contentContainer.Add(b);
                     }
                     Mark(now); form.Add(list); int at = rows.FindIndex(b => (string)b.userData == now); if (at > 3) list.schedule.Execute(() => list.ScrollTo(rows[at])).ExecuteLater(60);
-                    Button add = Small("Add a font", () => { string[] f = Dialogs.Choose("Choose a font", FontFile.Filter, false); if (f.Length > 0) Try(() => AddFont(f[0])); }).Gap(8); add.style.alignSelf = Align.FlexStart; form.Add(add);
+                    Button add = Small("Add a font", () => Dialogs.Choose("Choose a font", FontFile.Filter, false, f => Try(() => AddFont(f[0])))).Gap(8); add.style.alignSelf = Align.FlexStart; form.Add(add);
                 }
                 if (l.Kind != "picture") { Colours("Colour", l.Color, !l.IsText, c => l.Color = c); Colours("Outline", l.Line, true, c => l.Line = c); Slide("Thickness", 10, 0, 40, 1, l.LineWidth * 100, v => Math.Round(v).ToString(), v => l.LineWidth = v / 100); }
                 Head("Size and place");

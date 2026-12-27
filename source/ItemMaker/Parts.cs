@@ -32,6 +32,28 @@ namespace ItemMaker
             return b;
         }
 
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BitmapSource, BitmapSource> filled = new System.Runtime.CompilerServices.ConditionalWeakTable<BitmapSource, BitmapSource>();
+
+        /// The picture on paper: see-through parts are filled. In the 3D preview the paper cannot be a second face behind the picture:
+        /// at the same depth some graphics cards show the paper, or stripes of both.
+        public static BitmapSource OnPaper(BitmapSource img, Color paper)
+        {
+            if (filled.TryGetValue(img, out BitmapSource done)) return done;
+            var from = new FormatConvertedBitmap(img, PixelFormats.Pbgra32, null, 0);
+            int w = from.PixelWidth, h = from.PixelHeight; var px = new byte[w * h * 4]; from.CopyPixels(px, w * 4, 0);
+            bool clear = false;
+            for (int i = 0; i < px.Length; i += 4)
+            {
+                int rest = 255 - px[i + 3]; if (rest == 0) continue;
+                clear = true;
+                px[i] = (byte)Math.Min(255, px[i] + (paper.B * rest + 127) / 255); px[i + 1] = (byte)Math.Min(255, px[i + 1] + (paper.G * rest + 127) / 255); px[i + 2] = (byte)Math.Min(255, px[i + 2] + (paper.R * rest + 127) / 255); px[i + 3] = 255;
+            }
+            done = img;
+            if (clear) { done = BitmapSource.Create(w, h, img.DpiX, img.DpiY, PixelFormats.Bgr32, null, px, w * 4); done.Freeze(); }
+            filled.Add(img, done);
+            return done;
+        }
+
         public static Color Average(BitmapSource img, double shade)
         {
             var small = new FormatConvertedBitmap(new TransformedBitmap(img, new ScaleTransform(Math.Min(1, 24.0 / img.PixelWidth), Math.Min(1, 24.0 / img.PixelHeight))), PixelFormats.Bgra32, null, 0);

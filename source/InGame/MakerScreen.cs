@@ -136,7 +136,7 @@ namespace CustomItems.Maker
             f.Add(PictureTools()); f.Add(coverError = Error()); f.Add(coverHint = Hint("").Gap(10));
 
             pagesTitle = Caption("").Gap(); pagesTitle.style.flexGrow = 1;
-            f.Add(pagesBox = Col().Gap(26).Put(Row().Put(pagesTitle, Small("Make pictures", () => Draw(new List<PictureUse> { PictureUse.Pages(Item) }, null, true, (x, at) => { foreach (string o in x) Try("", () => { Item.Pages.Add(PictureUse.Pages(Item).Crop(Pic.Load(o))); Item.PagesChanged = true; }); Touch(); ShowPages(); })).Gap(0, 6), Small("Add pictures", () => AddPages(Dialogs.Choose("Choose one or more pictures", Dialogs.Pictures, true)))),
+            f.Add(pagesBox = Col().Gap(26).Put(Row().Put(pagesTitle, Small("Make pictures", () => Draw(new List<PictureUse> { PictureUse.Pages(Item) }, null, true, (x, at) => { foreach (string o in x) Try("", () => { Item.Pages.Add(PictureUse.Pages(Item).Crop(Pic.Load(o))); Item.PagesChanged = true; }); Touch(); ShowPages(); })).Gap(0, 6), Small("Add pictures", () => Dialogs.Choose("Choose one or more pictures", Dialogs.Pictures, true, f2 => AddPages(f2)))),
                 Col().Back(Panel).Round(8).Pad(12, 12).Gap(8).Put(pagesEmpty = Hint(""), pages = Row(true))));
 
             height = new Auto("Height", 77, v => Math.Round(v) + " cm", 100, 1); height.Changed = () => { Item.Height = height.Value / 100; Touch(); ShowSize(); };
@@ -362,7 +362,7 @@ namespace CustomItems.Maker
 
         // ---- 3D model and size
 
-        private void One(string what, string filter, Action<string> set) { string[] f = Dialogs.Choose(what, filter, false); if (f.Length > 0) set(f[0]); }
+        private void One(string what, string filter, Action<string> set) => Dialogs.Choose(what, filter, false, f => set(f[0]));
 
         public void SetShape(string path) => Try("", () => { Item.Shape = Shape3D.Load(path); Item.Turn = Item.Tilt = 0; turn.Set(null); Touch(); ShowShape(); ShowPictures(); ShowNumbers(); NoSide(); TurnTo(-24); });
 
@@ -698,7 +698,7 @@ namespace CustomItems.Maker
             {
                 this.Gap(0, 20); style.flexShrink = 0;
                 empty = Text("", 15, false, Soft); empty.style.unityTextAlign = TextAnchor.MiddleCenter;
-                button = Tap(() => { string[] f = Dialogs.Choose("Choose the " + what.ToLower(), Dialogs.Pictures, false); if (f.Length > 0) Chosen(f[0]); }, empty).Pad(6, 6); button.style.alignSelf = Align.FlexStart; button.style.overflow = Overflow.Hidden;
+                button = Tap(() => Dialogs.Choose("Choose the " + what.ToLower(), Dialogs.Pictures, false, f => Chosen(f[0])), empty).Pad(6, 6); button.style.alignSelf = Align.FlexStart; button.style.overflow = Overflow.Hidden;
                 button.RegisterCallback<PointerEnterEvent>(_ => Rim(Berry)); button.RegisterCallback<PointerLeaveEvent>(_ => Rim(Edge));
                 remove = Link("Remove", () => Removed()).Gap(0, 0, 0, -8); remove.style.alignSelf = Align.FlexStart;
                 Button make = Link("Make", () => Make()).Gap(0, 0, 0, -8); make.style.alignSelf = Align.FlexStart;
