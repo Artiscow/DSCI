@@ -178,7 +178,7 @@ namespace ItemMaker
             Item it = Item.Load(dir, false);
             if (d == null || it.Problem != null) return false;
             f.Data = d; f.Title = it.Name; f.Type = it.Format.Name;
-            f.Id = Text(d, "id") is string id && ItemFolders.CleanId(id).Length > 0 ? ItemFolders.CleanId(id) : ItemFolders.CleanId(f.Folder.TrimStart('_'));
+            f.Id = Text(d, "id") is string id && ItemFolders.KeepId(id).Length > 0 ? ItemFolders.KeepId(id) : ItemFolders.CleanId(f.Folder.TrimStart('_'));
             foreach (string rel in Export.Files(dir)) if (!rel.Equals("item.json", StringComparison.OrdinalIgnoreCase)) f.Files[rel] = Path.Combine(dir, rel);
             if (f.Picture == null && !(it.Format.Id == "prop" && Shape3D.Find(dir) != null) && !it.Format.IsSet) { f.Problem = "It has no cover picture."; f.Take = false; }
             if (f.Folder.StartsWith("_") || f.Under.Split('/').Any(p => p.StartsWith("_"))) f.Take = false;
@@ -238,7 +238,7 @@ namespace ItemMaker
             if (type.Pages != null) Pages(f, dir, Get(p, "pages") as object[] ?? Get(p, "screenshots") as object[], alone);
             if (f.Files.ContainsKey("cover.png") == false && f.Picture == null && type.Id != "prop") { o["format"] = "prop"; type = Format.Get("prop"); }
             if (cover == null) o["cover_auto"] = true;
-            f.Data = o; f.Title = title; f.Type = type.Name; f.Id = ItemFolders.CleanId(id ?? ""); if (f.Id.Length == 0) f.Id = ItemFolders.CleanId(title); if (f.Id.Length == 0) f.Id = "item";
+            f.Data = o; f.Title = title; f.Type = type.Name; f.Id = ItemFolders.KeepId(id ?? ""); if (f.Id.Length == 0) f.Id = ItemFolders.CleanId(title); if (f.Id.Length == 0) f.Id = "item";
             if (cover == null) { f.Problem = "It has a 3D model but no picture. Add the model with New item."; f.Take = false; }
             f.Note = notes.Count > 0 ? string.Join(". ", notes) + "." : "";
             Items.Add(f);

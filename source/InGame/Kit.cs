@@ -63,7 +63,7 @@ namespace CustomItems.Maker
             foreach (VisualElement e in inside) e.pickingMode = PickingMode.Ignore;
             return b.Back(None).Border(0, None).Round(8).Pad(0, 0).Gap().Put(inside);
         }
-        private static Button Hover(this Button b, Color rest, Color over)
+        internal static Button Hover(this Button b, Color rest, Color over)
         {
             b.Back(rest);
             b.RegisterCallback<PointerEnterEvent>(_ => b.Back(over)); b.RegisterCallback<PointerLeaveEvent>(_ => b.Back(rest));

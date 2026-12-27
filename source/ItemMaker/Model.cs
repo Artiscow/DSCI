@@ -330,27 +330,32 @@ namespace ItemMaker
         public static bool Off(string dir) => OffFolder(dir) != null;
         public static string OffFolder(string dir) => (Path.GetFileName(dir) + "/" + Under(dir)).Split('/').FirstOrDefault(n => n.StartsWith("_") || n.StartsWith("."));
 
+        /// An id somebody wrote: capitals become small, and everything but letters, digits, - and _ becomes a dash.
+        public static string KeepId(string s) => Regex.Replace((s ?? "").ToLowerInvariant(), "[^a-z0-9_]+", "-").Trim('-', '_');
+        private static string Bare(string id) => Regex.Replace(id, "[-_]", "");
+
+        /// An id made from a name. Items without an id of their own go by their folder's name like this in saved games, so this must stay as it is.
         public static string CleanId(string s) => Regex.Replace((s ?? "").ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
 
         /// The id an item has in saved games: the one in item.json, else its folder name.
         public static string IdOf(string dir)
         {
             string id = null;
-            try { if (new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(File.ReadAllText(Path.Combine(dir, "item.json"))) is Dictionary<string, object> d && d.TryGetValue("id", out object v) && v != null) id = CleanId(Convert.ToString(v, CultureInfo.InvariantCulture)); } catch (Exception) { }
+            try { if (new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(File.ReadAllText(Path.Combine(dir, "item.json"))) is Dictionary<string, object> d && d.TryGetValue("id", out object v) && v != null) id = KeepId(Convert.ToString(v, CultureInfo.InvariantCulture)); } catch (Exception) { }
             return string.IsNullOrEmpty(id) ? CleanId(Path.GetFileName(dir)) : id;
         }
 
-        /// The folder of another item with this id. A card set's id loses its dashes in the game, so they do not count.
-        public static string Other(string id, string than, bool onlyOn) => All().FirstOrDefault(d => !string.Equals(d, than, StringComparison.OrdinalIgnoreCase) && !(onlyOn && Off(d)) && IdOf(d).Replace("-", "") == id.Replace("-", ""));
+        /// The folder of another item with this id. A card set's id loses its - and _ in the game, so they do not count.
+        public static string Other(string id, string than, bool onlyOn) => All().FirstOrDefault(d => !string.Equals(d, than, StringComparison.OrdinalIgnoreCase) && !(onlyOn && Off(d)) && Bare(IdOf(d)) == Bare(id));
 
         public static string FreeId(string title)
         {
-            string slug = CleanId(title);
-            if (slug.Length > 48) slug = slug.Substring(0, 48).Trim('-');
+            string slug = KeepId(title);
+            if (slug.Length > 48) slug = slug.Substring(0, 48).Trim('-', '_');
             if (slug.Length == 0) slug = "item";
-            var taken = new HashSet<string>(All().Select(d => IdOf(d).Replace("-", "")));
+            var taken = new HashSet<string>(All().Select(d => Bare(IdOf(d))));
             string id = slug;
-            for (int n = 2; taken.Contains(id.Replace("-", "")); n++) id = slug + "-" + n;
+            for (int n = 2; taken.Contains(Bare(id)); n++) id = slug + "-" + n;
             return id;
         }
     }
@@ -689,7 +694,7 @@ namespace ItemMaker
         /// What is wrong with the id, or null.
         public string IdProblem()
         {
-            string id = ItemFolders.CleanId(Id);
+            string id = ItemFolders.KeepId(Id);
             if (id.Length == 0) return Id.Trim().Length > 0 ? "Use letters a to z and digits." : null;
             string other = ItemFolders.Other(id, Dir, id == savedId);
             return other == null || !On && id == savedId ? null : "\u201C" + Load(other, false).Name + "\u201D already uses this ID. Choose another one.";
@@ -732,7 +737,7 @@ namespace ItemMaker
         {
             // The id is chosen once and stays when the title changes, else a shop would lose what it has of the item.
             if (IdProblem() is string wrong) throw new Exception(wrong);
-            Id = ItemFolders.CleanId(Id);
+            Id = ItemFolders.KeepId(Id);
             if (Id.Length == 0) Id = savedId.Length > 0 ? savedId : ItemFolders.FreeId(Title);
             if (Dir == null)
             {

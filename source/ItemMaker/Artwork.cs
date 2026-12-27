@@ -34,7 +34,7 @@ namespace ItemMaker
             get
             {
                 if (IsText) return Text.Trim().Length > 0 ? Text.Replace("\n", " ").Trim() : "Text";
-                if (Kind == "picture") return "Picture";
+                if (Kind == "picture") return Text.Length > 0 ? Text : "Picture";
                 for (int i = 0; i < Shapes.GetLength(0); i++) if (Shapes[i, 0] == Kind) return Shapes[i, 1];
                 return Kind;
             }
@@ -255,6 +255,55 @@ namespace ItemMaker
     }
 
     /// What the picture editor does, for the window of the desktop program and the page in the game.
+    /// One of the item's own pictures, ready to be put on another one.
+    public class Sticker
+    {
+        public string Name; public bool Secret, Round, Card; public Item Item; public Entry Entry; public Pic Pic;
+        private const double Side = 800, Edge = 18;
+
+        /// Cut around the picture's edge, with a white rim like a real sticker. Badges are round, cards are whole cards.
+        public Pic Make(bool rim)
+        {
+            BitmapSource img = Card ? Prints.Card(Item, Entry) : Pic.Image; double edge = rim ? Edge : 0;
+            if (!rim && !Round) return Card ? Pic.Of(img) : Pic;
+            double k = Side / Math.Max(img.PixelWidth, img.PixelHeight), w = img.PixelWidth * k, h = img.PixelHeight * k; if (Round) w = h = Side;
+            var o = Round || Card ? CustomItems.Shared.Outline.Rect() : Pic.Outline;
+            double left = Math.Min(1, Math.Max(0, o.X.Min())), top = Math.Min(1, Math.Max(0, o.Y.Min())), right = Math.Min(1, o.X.Max()), bottom = Math.Min(1, o.Y.Max());
+            // Pieces apart from the largest one have no rim, but they stay on the sticker.
+            if (!Round && !Card && o.X.Length != 4) { left = Math.Min(left, Seen(img, true, false)); right = Math.Max(right, Seen(img, true, true)); top = Math.Min(top, Seen(img, false, false)); bottom = Math.Max(bottom, Seen(img, false, true)); }
+            double room = edge + 4, dx = room - left * w, dy = room - top * h; int pw = (int)Math.Ceiling((right - left) * w + room * 2), ph = (int)Math.Ceiling((bottom - top) * h + room * 2);
+            var v = new DrawingVisual(); RenderOptions.SetBitmapScalingMode(v, BitmapScalingMode.HighQuality);
+            using (DrawingContext d = v.RenderOpen())
+            {
+                if (Round)
+                {
+                    var at = new Point(room + w / 2, room + h / 2);
+                    if (rim) d.DrawEllipse(Brushes.White, null, at, w / 2 + edge, h / 2 + edge);
+                    d.DrawEllipse(Ui.Crop(img, 1), null, at, w / 2, h / 2);
+                }
+                else
+                {
+                    string N(double n) => n.ToString("0.##", CultureInfo.InvariantCulture);
+                    string way = "F1 M" + string.Join(" L", o.X.Select((x, i) => N(x * w + dx) + " " + N(o.Y[i] * h + dy))) + " Z";
+                    d.DrawGeometry(Brushes.White, new Pen(Brushes.White, edge * 2) { LineJoin = PenLineJoin.Round }, Geometry.Parse(way));
+                    d.DrawImage(img, new Rect(dx, dy, w, h));
+                }
+            }
+            var r = new RenderTargetBitmap(pw, ph, 96, 96, PixelFormats.Pbgra32); r.Render(v); r.Freeze();
+            return Pic.Of(r);
+        }
+
+        /// The first or last part of the picture that is not see-through, 0..1.
+        private static double Seen(BitmapSource img, bool across, bool last)
+        {
+            double k = Math.Min(1, 200.0 / Math.Max(img.PixelWidth, img.PixelHeight));
+            var s = new FormatConvertedBitmap(new TransformedBitmap(img, new ScaleTransform(k, k)), PixelFormats.Bgra32, null, 0); int w = s.PixelWidth, h = s.PixelHeight; var px = new byte[w * h * 4]; s.CopyPixels(px, w * 4, 0);
+            int n = across ? w : h, m = across ? h : w;
+            for (int i = 0; i < n; i++) { int a = last ? n - 1 - i : i; for (int b = 0; b < m; b++) if (px[(across ? b * w + a : a * w + b) * 4 + 3] > 40) return last ? (a + 1.0) / n : (double)a / n; }
+            return last ? 1 : 0;
+        }
+    }
+
     public class ArtSession
     {
         public readonly List<ArtSide> Sides = new List<ArtSide>();
@@ -277,7 +326,7 @@ namespace ItemMaker
             if (!free) Sides[0].Art.Tall = PictureUse.Cover(it).H;
             At = Math.Max(0, Sides.FindIndex(s => s.Id == side));
         }
-        public ArtSession(Item it, string name, Pic pic, Action<Pic> set, PictureUse use = null) { Item = it; bool own = use == null || use.Cut; Add("one", name, pic, own ? .7 : use.Aspect, own, set); if (!own) Art.Tall = use.H; }
+        public ArtSession(Item it, string name, Pic pic, Action<Pic> set, PictureUse use = null) { Item = it; mine = pic; bool own = use == null || use.Cut; Add("one", name, pic, own ? .7 : use.Aspect, own, set); if (!own) Art.Tall = use.H; }
         /// A side can be cropped when it has a picture and a shape of its own.
         public bool CanCrop => Art.Base != null && !Side.Free;
 
@@ -324,6 +373,31 @@ namespace ItemMaker
             W = Math.Min(Art.Aspect * .7, kind == "circle" || kind == "burst" ? .2 : .3), H = Math.Min(Art.Aspect * .7, kind == "barcode" ? .1 : .2)
         });
         public Layer PutPicture(Pic p) { double a = (double)p.Image.PixelWidth / p.Image.PixelHeight, w = Math.Min(Art.Aspect * .6, .5 * a); return Put(new Layer { Kind = "picture", Image = p, W = w, H = w / a, Line = "" }); }
+        private readonly Pic mine;
+        public static bool Rim = true;    // stickers get a white edge
+
+        /// The item's other pictures: its prizes or cards, and its cover while another side is made.
+        public List<Sticker> Stickers()
+        {
+            var l = Item.Entries.Where(e => e.Art != null && e.Art != mine).OrderBy(e => e.No).Select(e => new Sticker
+            {
+                Item = Item, Entry = e, Pic = e.Art, Secret = e.Secret, Card = Item.Format.Id == Sets.Cards, Round = Item.Format.Id == Sets.Gacha && Item.Kind == "badge",
+                Name = e.Name.Length > 0 ? e.Name : e.NameJa.Length > 0 ? e.NameJa : (Item.Format.Id == Sets.Cards ? "Card " : "Prize ") + e.No
+            }).ToList();
+            if (Item.Cover != null && Side.Id != "cover" && Item.Cover != mine) l.Insert(0, new Sticker { Item = Item, Pic = Item.Cover, Name = Item.Format.IsSet ? "Picture" : "Cover" });
+            return l;
+        }
+        public Layer PutSticker(Sticker s) { Pic p = s.Make(Rim); Layer l = PutPicture(p); l.Text = s.Name; return l; }
+        /// Side by side over the whole width. Secret prizes stay secret.
+        public void PutRow()
+        {
+            var all = Stickers().Where(s => s.Entry != null && !s.Secret).Take(8).Select(s => (s.Name, Pic: s.Make(Rim))).ToList(); if (all.Count == 0) return;
+            Do(null); double wide = Art.Aspect * .96, tall = .84, sum = all.Sum(s => (double)s.Pic.Image.PixelWidth / s.Pic.Image.PixelHeight);
+            // As tall as fits; a full row of anything but round badges overlaps a little, as on real posters.
+            double h = Math.Min(tall, wide / sum * (all.Count > 3 && Item.Kind != "badge" ? 1.12 : .97)), used = sum * h, gap = all.Count > 1 ? Math.Min(h * .12, (wide - used) / (all.Count - 1)) : 0, x = (Art.Aspect - used - gap * (all.Count - 1)) / 2;
+            foreach (var s in all) { double w = h * s.Pic.Image.PixelWidth / s.Pic.Image.PixelHeight; Art.Layers.Add(new Layer { Kind = "picture", Image = s.Pic, Text = s.Name, W = w, H = h, X = (x + w / 2) / Art.Aspect, Y = .5, Line = "" }); x += w + gap; }
+            Selected = null;
+        }
         public void Drop() { if (Selected == null) return; Do(null); Art.Layers.Remove(Selected); Selected = null; }
         public void Twin() { if (Selected == null) return; Do(null); Layer l = Selected.Copy(); l.X += .04; l.Y += .04; Art.Layers.Add(l); Selected = l; }
         public void Lift(int by) { int i = Art.Layers.IndexOf(Selected); if (i < 0 || i + by < 0 || i + by >= Art.Layers.Count) return; Do("lift"); Art.Layers.RemoveAt(i); Art.Layers.Insert(i + by, Selected); }

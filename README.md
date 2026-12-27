@@ -35,6 +35,7 @@ A few rare things are only possible by hand, and the editors leave them as they 
 Press **Text and layout** under the pictures to put words on a cover, spine or back, or on a capsule toy or card.
 
 - **Ready-made** gives you a finished look in one click: Action manga, Romance, Comedy, Dark tale, Magazine, Retro game or Simple. It uses the title, number and circle you filled in and also makes the spine and the back. You can change every part afterwards.
+- **Stickers from this item** puts the item's own pictures on the one you are making: prizes or cards on the machine or pack picture, or the cover on a back. They are cut out with a white edge, which you can switch off. **All in a row** places up to 8 prizes at once, without the secret ones. A sticker is a copy, so put it on again after changing a prize's picture.
 - Add text, pictures, boxes, circles, bursts, speech bubbles and a barcode. Drag them to move them. The corners change the size, the round handle turns them.
 - Text can have an outline, run down the spine, or stand in Japanese columns.
 - Your text stays editable when you open the item again. If you replace the finished picture file by hand, the mod uses your file and forgets the text.
@@ -145,7 +146,8 @@ Your editable text and uncropped pictures stay out unless you tick the box for t
 - **If you change the ID, saves see a new item**, and your shop loses what it has of the old one. Best choose it before you first sell the item.
 - The folder is named after the title and follows it when you change the title. A folder you named yourself keeps its name.
 - Items made before version 1.7.0 have no ID of their own yet, and use their folder name. **Save them once in the editor before you rename their folder.** Moving it to another folder is always fine.
-- Two items cannot have the same ID. If you copied a folder by hand, the editor marks both items. Give one of them another ID.
+- An ID can have small letters, digits, `-` and `_`. Capitals become small letters, and spaces and other signs become `-`.
+- Two items cannot have the same ID, and `my-item` and `my_item` count as the same. If you copied a folder by hand, the editor marks both items. Give one of them another ID.
 - To switch off everything in a folder, start its name with `_`.
 
 ## Files in an item folder

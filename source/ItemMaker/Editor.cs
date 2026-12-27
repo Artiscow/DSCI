@@ -341,6 +341,21 @@ namespace ItemMaker
             Head("Add");
             Wrap(Small("Text", () => { Session.PutText(); Again(); (form.Children.OfType<TextBox>().FirstOrDefault())?.Focus(); form.Children.OfType<TextBox>().FirstOrDefault()?.SelectAll(); }), Small("Picture", () => ChoosePicture(p => Session.PutPicture(p))), Small("Make a picture", () => MakePicture(PictureUse.Sticker, p => Session.PutPicture(p))));
             Wrap(Enumerable.Range(0, Layer.Shapes.GetLength(0)).Select(i => (UIElement)Small(Layer.Shapes[i, 1], () => { Session.PutShape(Layer.Shapes[i, 0]); Again(); })).ToArray());
+            List<Sticker> own = Session.Stickers();
+            if (own.Count > 0)
+            {
+                Head("Stickers from this item"); var w = new WrapPanel();
+                foreach (Sticker x in own)
+                {
+                    Sticker k = x; var pic = new Border { Width = 58, Height = 58, CornerRadius = new CornerRadius(k.Round ? 29 : 4), Background = k.Round || k.Card ? (Brush)Ui.Crop(k.Pic.Image, 1) : new ImageBrush(k.Pic.Image) { Stretch = Stretch.Uniform } };
+                    RenderOptions.SetBitmapScalingMode(pic, BitmapScalingMode.HighQuality);
+                    var b = new Button { Style = (Style)res["Small"], Content = pic, Padding = new Thickness(4), Margin = new Thickness(0, 0, 6, 6), ToolTip = k.Name + (k.Secret ? " (secret)" : "") }; AutomationProperties.SetName(b, "Sticker " + b.ToolTip);
+                    b.Click += (s, e) => Try(() => { Session.PutSticker(k); Again(); }); w.Children.Add(b);
+                }
+                form.Children.Add(new ScrollViewer { MaxHeight = 228, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Content = w });
+                var c = new CheckBox { Content = "White sticker edge", IsChecked = ArtSession.Rim, Margin = new Thickness(0, 2, 0, 0) }; c.Click += (s, e) => ArtSession.Rim = c.IsChecked == true; form.Children.Add(c);
+                if (own.Count(s => s.Entry != null && !s.Secret) > 1) { Button row = Small("All in a row", () => Try(() => { Session.PutRow(); Again(); })); row.HorizontalAlignment = HorizontalAlignment.Left; row.Margin = new Thickness(0, 8, 0, 0); form.Children.Add(row); Tell(own.Any(s => s.Secret) ? "Up to 8 at once, without the secret ones." : "Up to 8 at once."); }
+            }
             if (art.Layers.Count > 0)
             {
                 Head("On this picture");

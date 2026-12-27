@@ -283,6 +283,18 @@ namespace CustomItems.Maker
                 form.Add(Hint("Uses the title, number and circle you filled in. It replaces what is on the picture now, and you can change every part.").Gap(4));
                 Head("Add"); Wrapped(new[] { Small("Text", () => { Session.PutText(); Again(); }), Small("Picture", () => ChoosePicture(p => Session.PutPicture(p))), Small("Make a picture", () => MakePicture(PictureUse.Sticker, p => Session.PutPicture(p))) });
                 Wrapped(Enumerable.Range(0, Layer.Shapes.GetLength(0)).Select(i => Small(Layer.Shapes[i, 1], () => { Session.PutShape(Layer.Shapes[i, 0]); Again(); })));
+                List<Sticker> own = Session.Stickers();
+                if (own.Count > 0)
+                {
+                    Head("Stickers from this item"); ScrollView list = Scroll(); list.style.maxHeight = 228; list.style.flexGrow = 0; VisualElement tiles = Row(true); list.Add(tiles); form.Add(list);
+                    foreach (Sticker x in own)
+                    {
+                        Sticker k = x; VisualElement pic = Col().Size(58, 58).Round(k.Round ? 29 : 4); pic.Picture(k.Pic.Image.Texture, !k.Round && !k.Card);
+                        Button b = Tap(() => Try(() => { Session.PutSticker(k); Again(); }), pic).Hover(White, Pink).Border(1.5f, Line).Pad(4, 4).Gap(0, 6, 6); b.tooltip = k.Name + (k.Secret ? " (secret)" : ""); tiles.Add(b);
+                    }
+                    Button c = Check("White sticker edge", v => ArtSession.Rim = v, out Action<bool> show); show(ArtSession.Rim); form.Add(c);
+                    if (own.Count(s => s.Entry != null && !s.Secret) > 1) { Button row = Small("All in a row", () => Try(() => { Session.PutRow(); Again(); })).Gap(8); row.style.alignSelf = Align.FlexStart; form.Add(row); form.Add(Hint(own.Any(s => s.Secret) ? "Up to 8 at once, without the secret ones." : "Up to 8 at once.").Gap(4)); }
+                }
                 if (art.Layers.Count > 0)
                 {
                     Head("On this picture");
