@@ -8,8 +8,13 @@ The mod adds an app to the shop PC, **Item Maker**, where you make items while y
 ## Install
 
 1. Install [BepInEx 5](https://github.com/BepInEx/BepInEx/releases) (the `win_x64` version 5.4) into the game folder, next to `DoujinShopSimulator.exe`, and start the game once.
-2. Unzip this mod into the same folder, so that `Custom Item Maker.exe` lies next to `DoujinShopSimulator.exe`.
+2. Choose a download from the [latest release](https://github.com/Rantark/doujin-shop-custom-items/releases/latest) and unzip it into the same folder:
+   - `CustomItems-….zip`: everything, the mod and the Windows program `Custom Item Maker.exe`. The program then lies next to `DoujinShopSimulator.exe`.
+   - `CustomItems-ModOnly-….zip`: only the mod. You make items in the game, nothing else is needed.
+   - `Desktop-Item-Maker-….zip`: only the Windows program, to add it later. It needs the mod.
 3. Start the game.
+
+If your antivirus blocks the download with the Windows program, take the one with only the mod. The program is not signed, and some antivirus programs distrust that.
 
 ## Make an item in the game
 
@@ -24,7 +29,7 @@ For **capsule toys** and **card sets**, add all the pictures in one go. The mach
 - If you leave the app without saving, your changes wait there until you quit the game.
 - Ctrl+S saves, Ctrl+N starts a new item.
 
-`Custom Item Maker.exe` in the game folder is the same editor as a Windows program. Use whichever you like, both work on the same `Items` folder.
+`Custom Item Maker.exe` in the game folder is the same editor as a Windows program, if you took a download that has it. Use whichever you like, both work on the same `Items` folder.
 There you can also drop files onto the window. What you save there while the game runs is loaded when you next press the **Custom** tab.
 
 A few rare things are only possible by hand, and the editors leave them as they are:
@@ -158,6 +163,7 @@ Your colour pictures are kept, so **In colour** brings them back at any time.
 
 When the game or `Custom Item Maker.exe` starts, it asks GitHub for the number of the latest version. If yours is older, the game tells you once, and both editors show an **Update now** button.
 Press it to download the new version from this mod's GitHub page and put it in place. It is used the next time you start the game. Your items, your own fonts and your settings stay as they are.
+`Custom Item Maker.exe` is updated too if you have it. If you do not, it is not added.
 Nothing is downloaded or changed by itself. To switch this off, untick "Tell me about new versions" in either editor. Then it does not contact GitHub at all.
 
 ## The Custom tab

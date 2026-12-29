@@ -13,7 +13,7 @@ namespace ItemMaker
     /// Asks GitHub once per start whether there is a newer version, and puts it in place when the player presses the button. Never by itself.
     public static class Updates
     {
-        public const string Now = "1.10.0", Page = "https://github.com/Rantark/doujin-shop-custom-items/releases/latest";
+        public const string Now = "1.10.1", Page = "https://github.com/Rantark/doujin-shop-custom-items/releases/latest";
         internal static string Ask = "https://api.github.com/repos/Rantark/doujin-shop-custom-items/releases/latest", From = "https://github.com/Rantark/doujin-shop-custom-items/releases/download/";
 
         /// The newer version, when there is one. Written by the thread that asks, read by the windows.
@@ -67,13 +67,18 @@ namespace ItemMaker
             Dictionary<string, object> d;
             using (WebResponse a = r.GetResponse()) using (var s = new StreamReader(a.GetResponseStream(), Encoding.UTF8)) d = Json.Read(s.ReadToEnd()) as Dictionary<string, object>;
             string Text(Dictionary<string, object> o, string k) => o != null && o.TryGetValue(k, out object v) && v != null ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) : "";
-            url = sha = null;
+            url = sha = null; bool maker = HasMaker, fits = false;
             if (d != null && d.TryGetValue("assets", out object all) && all is System.Collections.IEnumerable list)
                 foreach (var one in list.OfType<Dictionary<string, object>>())
                 {
                     string u = Text(one, "browser_download_url"), h = Text(one, "digest");
                     if (!u.StartsWith(From) || !u.EndsWith(".zip") || !h.StartsWith("sha256:") || !double.TryParse(Text(one, "size"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double n) || n > 500e6) continue;
-                    size = (long)n; sha = h.Substring(7); url = u; break;
+                    // A release has up to three files: everything, "ModOnly" without the Windows program, and "Desktop" with nothing but that program.
+                    string f = u.Substring(u.LastIndexOf('/') + 1);
+                    if (f.StartsWith("Desktop", StringComparison.OrdinalIgnoreCase)) continue;
+                    bool right = f.IndexOf("ModOnly", StringComparison.OrdinalIgnoreCase) >= 0 != maker;
+                    if (fits || url != null && !right) continue;
+                    size = (long)n; sha = h.Substring(7); url = u; fits = right;
                 }
             return Text(d, "tag_name");
         }
@@ -129,13 +134,19 @@ namespace ItemMaker
             return zip;
         }
 
+        private const string Maker = "Custom Item Maker.exe";
+        private static string Game => Path.GetFullPath(Path.Combine(mod, "..", "..", ".."));
+        /// Whether this code runs in the Windows program and not in the game.
+        internal static bool Program = typeof(Updates).Assembly.GetName().Name != "CustomItems";
+        /// Who took the mod without the Windows program does not get it with an update either.
+        private static bool HasMaker => File.Exists(Path.Combine(Game, Maker)) || Program && File.Exists(Path.Combine(Game, "DoujinShopSimulator.exe"));
+
         /// Where a file of the release goes; null for everything that is left alone, above all Items.
         private static string Target(string name)
         {
             const string home = "BepInEx/plugins/CustomItems/";
             if (name.EndsWith("/") || name.Contains("\\") || name.Contains(":") || name.Split('/').Any(p => p == ".." || p == "." || p.Length == 0)) return null;
-            string game = Path.GetFullPath(Path.Combine(mod, "..", "..", ".."));
-            if (name == "Custom Item Maker.exe") return File.Exists(Path.Combine(game, "DoujinShopSimulator.exe")) || File.Exists(Path.Combine(game, name)) ? Path.Combine(game, name) : null;
+            if (name == Maker) return HasMaker ? Path.Combine(Game, Maker) : null;
             if (!name.StartsWith(home)) return null;
             string rest = name.Substring(home.Length);
             return rest == "CustomItems.dll" || rest == "README.md" || rest.StartsWith("source/") || rest.StartsWith("Fonts/") ? Path.Combine(mod, rest.Replace('/', Path.DirectorySeparatorChar)) : null;
@@ -181,7 +192,7 @@ namespace ItemMaker
         {
             try
             {
-                var old = new List<string>(Directory.GetFiles(mod, "*.old")) { Path.GetFullPath(Path.Combine(mod, "..", "..", "..", "Custom Item Maker.exe.old")) };
+                var old = new List<string>(Directory.GetFiles(mod, "*.old")) { Path.Combine(Game, Maker + ".old") };
                 foreach (string d in new[] { "Fonts", "source" }) if (Directory.Exists(Path.Combine(mod, d))) old.AddRange(Directory.GetFiles(Path.Combine(mod, d), "*.old", SearchOption.AllDirectories));
                 foreach (string f in old) try { if (File.Exists(f)) File.Delete(f); } catch (Exception) { }
             }
