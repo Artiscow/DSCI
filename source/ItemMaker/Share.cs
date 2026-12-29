@@ -229,7 +229,7 @@ namespace ItemMaker
             void Take(string to, params string[] from) { foreach (string k in from) if (Get(p, k) is object v && !(v is Dictionary<string, object>)) { o[to] = v; return; } }
             Take("title_ja", "title_ja", "titleJa", "title_jp", "name_ja", "nameJa"); Take("circle", "circle", "artist", "author", "brand", "maker", "publisher", "creator");
             Take("retail", "retail", "retail_price", "retailPrice", "price", "list_price", "listPrice", "msrp", "sellPrice"); Take("wholesale", "wholesale", "wholesale_price", "wholesalePrice", "cost", "buyPrice");
-            Take("tags", "tags", "genres"); Take("hype", "hype", "popularity"); Take("quality", "quality"); Take("limited", "limited"); Take("series", "series"); Take("height", "height"); Take("from_day", "from_day");
+            Take("tags", "tags", "genres"); Take("hype", "hype", "popularity"); Take("quality", "quality"); Take("limited", "limited"); Take("series", "series"); Take("height", "height"); Take("from_day", "from_day"); foreach (string k in new[] { "rush", "rush_days", "sale_day", "sale_days", "sale_every", "sale_off" }) Take(k, k);
             foreach (string k in new[] { "retail", "wholesale", "hype", "quality", "height" }) if (o.TryGetValue(k, out object v) && !double.TryParse(Convert.ToString(v, CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out _)) o.Remove(k);
             object heat = Get(p, "heat") ?? Get(p, "heat_tier") ?? Get(p, "tier");
             if (heat != null && double.TryParse(Convert.ToString(heat, CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out double h)) o["heat"] = (int)Math.Max(0, Math.Min(5, h));

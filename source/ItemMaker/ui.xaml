@@ -171,14 +171,15 @@
   <DockPanel Background="{StaticResource Pink}" LastChildFill="True">
     <StackPanel DockPanel.Dock="Top" Margin="14,16,14,10">
       <Button x:Name="NewItem" Style="{StaticResource Primary}" Padding="14,10" ToolTip="Ctrl+N"><StackPanel Orientation="Horizontal"><Path Data="M7,1 V13 M1,7 H13" Stroke="White" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="0,0,9,0"/><TextBlock Text="New item"/></StackPanel></Button>
-      <TextBlock x:Name="ListTitle" Text="Your items" Style="{StaticResource Label}" Margin="2,18,0,0"/>
+      <DockPanel Margin="2,14,0,0"><Button x:Name="NewFolder" DockPanel.Dock="Right" Style="{StaticResource Link}" Content="New folder" ToolTip="A folder to sort your items into"/><TextBlock x:Name="ListTitle" Text="Your items" Style="{StaticResource Label}" Margin="0" VerticalAlignment="Center"/></DockPanel>
     </StackPanel>
     <CheckBox x:Name="CheckUpdates" DockPanel.Dock="Bottom" Margin="16,0,8,14" FontSize="13" Content="Tell me about new versions" ToolTip="Asks GitHub when the program starts. Nothing is downloaded until you press Update now."/>
     <Button x:Name="OpenFolder" DockPanel.Dock="Bottom" Style="{StaticResource Link}" Margin="8,0,8,8" Content="Open the items folder"/>
+    <Button x:Name="ShopMusic" DockPanel.Dock="Bottom" Style="{StaticResource Link}" Margin="8,0,8,0" Content="Shop music" ToolTip="Your own songs in the shop"/>
     <UniformGrid DockPanel.Dock="Bottom" Columns="2" Margin="14,8,14,4"><Button x:Name="ImportItems" Margin="0,0,4,0" Content="Import" ToolTip="Add items from a zip file or a folder"/><Button x:Name="ExportItems" Margin="4,0,0,0" Content="Export" ToolTip="Pack items into one file for other people"/></UniformGrid>
     <Border x:Name="Update" DockPanel.Dock="Bottom" Visibility="Collapsed" Background="White" CornerRadius="8" Margin="14,8,14,4" Padding="12,10"><StackPanel>
       <TextBlock x:Name="UpdateText" TextWrapping="Wrap" FontSize="13"/><Button x:Name="InstallUpdate" Style="{StaticResource Primary}" Margin="0,10,0,0" Padding="12,8" Content="Update now"/><Button x:Name="GetUpdate" Style="{StaticResource Link}" HorizontalAlignment="Center" Margin="0,4,0,-4" Content="See what's new"/></StackPanel></Border>
-    <Grid><ListBox x:Name="List" Background="Transparent" BorderThickness="0" Margin="8,0,4,0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Your items"/>
+    <Grid><ListBox x:Name="List" AllowDrop="True" Background="Transparent" BorderThickness="0" Margin="8,0,4,0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Your items"/>
       <TextBlock x:Name="ListEmpty" Style="{StaticResource Hint}" Margin="16,4" Text="Nothing here yet. Choose a type, add a cover, and press Save. Your item will appear here."/></Grid>
   </DockPanel>
 
@@ -236,7 +237,10 @@
       <TextBlock x:Name="CoverHint" Style="{StaticResource Hint}" Margin="0,10,0,0"/>
       <StackPanel x:Name="PagesBox">
         <DockPanel Margin="0,24,0,8" LastChildFill="False"><TextBlock x:Name="PagesTitle" Style="{StaticResource Label}" Margin="0" VerticalAlignment="Center"/><Button x:Name="AddPages" Style="{StaticResource Small}" DockPanel.Dock="Right" Content="Add pictures"/><Button x:Name="MakePages" Style="{StaticResource Small}" DockPanel.Dock="Right" Content="Make pictures" Margin="0,0,6,0"/></DockPanel>
+        <WrapPanel x:Name="PagesTools" Margin="0,0,0,2"><Button x:Name="NewPage" Style="{StaticResource Small}" Content="New manga page" Margin="0,0,6,6"/><Button x:Name="NewSpread" Style="{StaticResource Small}" Content="Picture across two pages" Margin="0,0,6,6"/><Button x:Name="ReadBook" Style="{StaticResource Small}" Content="Read the book" Margin="0,0,6,6" ToolTip="All pages as the game shows them"/></WrapPanel>
+        <WrapPanel x:Name="PagesLook" Margin="0,0,0,2"><TextBlock Text="All pages:" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="0,0,8,6"/></WrapPanel>
         <Border x:Name="PagesDrop" Background="{StaticResource Panel}" CornerRadius="8" Padding="12,12,4,4" MinHeight="58" AllowDrop="True"><Grid><WrapPanel x:Name="Pages"/><TextBlock x:Name="PagesEmpty" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="2,0,8,8"/></Grid></Border>
+        <WrapPanel x:Name="PagesApart" Margin="0,8,0,0" Visibility="Collapsed"><TextBlock x:Name="PagesApartText" Style="{StaticResource Hint}" Margin="0,0,0,6"/><Button x:Name="PagesFix" Style="{StaticResource Small}" Content="Add an empty page before it"/></WrapPanel>
       </StackPanel>
 
       <StackPanel x:Name="SizeBox">
@@ -261,7 +265,7 @@
       <TextBlock Text="Item ID" Style="{StaticResource Label}" Margin="0,14,0,0"/>
       <TextBox x:Name="IdBox" AutomationProperties.Name="Item ID" MaxLength="100"/>
       <TextBlock x:Name="IdError" Style="{StaticResource Error}"/>
-      <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0" Text="Saves know the item by this ID, so it stays the same when you change the title. If you change it, saves see a new item."/>
+      <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0" Text="Saves know the item by this ID, so it stays the same when you change the title. If you change it, saves see a new item, and the item's folder is renamed too."/>
       <TextBlock x:Name="RatingTitle" Text="Rating" Style="{StaticResource Label}" Margin="0,18,0,7"/>
       <WrapPanel x:Name="Ratings"/>
       <StackPanel x:Name="TagsBox">
@@ -282,6 +286,22 @@
       <TextBlock Text="Available from day" Style="{StaticResource Label}" Margin="0,18,0,6"/>
       <TextBox x:Name="DayBox" AutomationProperties.Name="Available from day" MaxLength="4" Width="200" HorizontalAlignment="Left" Tag="First day"/>
       <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="Leave it empty to sell it from the first day. Until its day, the store shows it as locked."/>
+
+      <StackPanel x:Name="EventsBox">
+        <TextBlock Text="Release rush" Style="{StaticResource Label}" Margin="0,18,0,6"/>
+        <WrapPanel x:Name="Rushes"/>
+        <StackPanel x:Name="RushLong" Orientation="Horizontal" Margin="0,8,0,0"><TextBlock Text="For the first" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBox x:Name="RushDaysBox" AutomationProperties.Name="Days of the release rush" MaxLength="2" Width="70" Tag="7"/><TextBlock Text="days on sale" VerticalAlignment="Center" Margin="8,0,0,0"/></StackPanel>
+        <TextBlock Text="Sale" Style="{StaticResource Label}" Margin="0,18,0,6"/>
+        <WrapPanel>
+          <StackPanel Margin="0,0,12,0"><TextBlock Text="Starts on day" Style="{StaticResource Hint}" Margin="0,0,0,4"/><TextBox x:Name="SaleDayBox" AutomationProperties.Name="Sale starts on day" MaxLength="4" Width="100" Tag="No sale"/></StackPanel>
+          <StackPanel x:Name="SaleMore" Orientation="Horizontal">
+            <StackPanel Margin="0,0,12,0"><TextBlock Text="Days" Style="{StaticResource Hint}" Margin="0,0,0,4"/><TextBox x:Name="SaleDaysBox" AutomationProperties.Name="Days of the sale" MaxLength="2" Width="70" Tag="7"/></StackPanel>
+            <StackPanel Margin="0,0,12,0"><TextBlock Text="Percent off" Style="{StaticResource Hint}" Margin="0,0,0,4"/><TextBox x:Name="SaleOffBox" AutomationProperties.Name="Percent off" MaxLength="2" Width="80" Tag="20"/></StackPanel>
+            <StackPanel><TextBlock Text="Again every ... days" Style="{StaticResource Hint}" Margin="0,0,0,4"/><TextBox x:Name="SaleEveryBox" AutomationProperties.Name="Sale again every so many days" MaxLength="3" Width="120" Tag="Only once"/></StackPanel>
+          </StackPanel>
+        </WrapPanel>
+        <TextBlock x:Name="EventsHint" Style="{StaticResource Hint}" Margin="0,8,0,0"/>
+      </StackPanel>
 
       <StackPanel x:Name="LookBox" Margin="0,18,0,0"><StackPanel x:Name="LookRow"/><TextBlock Style="{StaticResource Hint}" Text="Better looks raise your shop's rating. The game's own decorations add 0.3 to 3."/></StackPanel>
 

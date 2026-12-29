@@ -59,6 +59,81 @@ namespace CustomItems.Maker
             }
         }
 
+        /// Makes a folder, or changes one: its name, and what lies in it.
+        internal class FolderPanel : SharePanel
+        {
+            private readonly List<Item> items; private readonly string old; private readonly Box name;
+            public FolderPanel(MakerScreen screen, string folder) : base(screen, folder == null ? "New folder" : "Change folder", "Tick the items that belong in it. Folders only sort your list, the store stays the same.")
+            {
+                old = folder; items = ItemFolders.All().Select(d => Item.Load(d, false)).OrderBy(i => folder != null && ItemFolders.Under(i.Dir) == folder ? 0 : 1).ToList();
+                head.Add(Caption("Name").Gap(14)); head.Add(name = new Box("", 100, v => Count())); name.Value = folder ?? ""; name.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == KeyCode.Return && go.enabledSelf) { e.StopPropagation(); if (!working) Go(); } }, TrickleDown.TrickleDown);
+                head.Add(Hint("For a folder inside a folder, write both: Series/Volumes. A name that starts with _ switches everything in it off.").Gap(6));
+                foreach (Item i in items) { string under = ItemFolders.Under(i.Dir); Add(Item.Find(i.Dir, "cover") ?? Item.Find(i.Dir, "pack") ?? Item.Find(i.Dir, "header"), i.Name, i.Format.Name + (under.Length > 0 && under != folder ? ", in " + under : ""), null, false, folder != null && under == folder, true); }
+                if (items.Count == 0) list.Add(Hint("There are no items yet."));
+                if (folder != null) { Button away = Link("Remove this folder and keep its items", () => { if (!working) End(() => Folders.Remove(old) ? "The folder was removed. Its items are still here." : "The items were taken out. The folder has other files in it, so it is still there."); }); away.style.alignSelf = Align.FlexStart; away.Q<Label>().style.color = Bad; options.Add(away); }
+                Count(); if (folder == null) schedule.Execute(() => name.Focus()).StartingIn(80);
+            }
+            private void End(Func<string> act) { bool ok = false; working = true; Say("One moment\u2026", true); schedule.Execute(() => { string wrong = screen.Arrange(act); ok = wrong == null; working = false; if (ok) Close(); else Say(wrong, false); }).StartingIn(60); }
+            protected override void Count() { if (name == null) return; go.Rename(old == null ? "Create folder" : "Save folder"); go.SetEnabled(Folders.Clean(name.Value).Length > 0); all.Rename(lines.Any(l => !l.On) ? "Select all" : "Select none"); all.SetEnabled(lines.Count > 0); Say(null, true); }
+            protected override void Go()
+            {
+                if (Folders.Wrong(name.Value, old) is string wrong) { Say(wrong, false); return; }
+                string now = Folders.Clean(name.Value); List<string> some = items.Where((x, n) => lines[n].On).Select(i => i.Dir).ToList();
+                End(() => { Folders.Arrange(old, now, some); return old == null ? "The folder \u201C" + Folds.Name(now) + "\u201D was made." : "The folder was saved."; });
+            }
+        }
+
+        private void EditFolder(string folder) => LeaveItem(() => { if (panel == null && !busy) Lay(new FolderPanel(this, folder)); });
+
+        /// Moves items and folders around. The open item goes along, and the game looks where everything is now. Gives back what went wrong.
+        private string Arrange(Func<string> act)
+        {
+            string wrong = null, done = null, was = Item.Dir; Folders.Begin(); Folds.Still = true;
+            try { done = act(); } catch (Exception e) { wrong = e.Message; }
+            try { try { Live.Sync(); } catch (Exception e) { Plugin.Log.LogError(e); } RefreshList(); if (was != null) Open(Item.Load(Folders.Now(was), true)); } finally { Folds.Still = false; }
+            Say(wrong ?? done, wrong == null); return wrong;
+        }
+
+        // ---- dragging an item onto a folder, or onto an item in one
+
+        private string heldItem; private bool dragged; private Vector2 heldAt; private VisualElement ghost;
+        private void CanDrag(Button b, string dir, string name)
+        {
+            b.RegisterCallback<PointerDownEvent>(e => { dragged = false; heldItem = e.button == 0 && !busy ? dir : null; heldAt = e.position; }, TrickleDown.TrickleDown);
+            b.RegisterCallback<PointerMoveEvent>(e =>
+            {
+                if (heldItem != dir) return; Vector2 p = e.position; if (!dragged && (p - heldAt).magnitude < 8) return;
+                if (!dragged) { dragged = true; ghost = Text(name, 15, true, White, false).Back(Berry).Round(8).Pad(6, 12); ghost.pickingMode = PickingMode.Ignore; ghost.style.position = Position.Absolute; ghost.style.maxWidth = 240; Root.Add(ghost); over = p; ghost.schedule.Execute(AtEdge).Every(25); }
+                Vector2 l = Root.WorldToLocal(p); ghost.style.left = l.x + 14; ghost.style.top = l.y + 10; over = p; MarkFolder(Under(p));
+            }, TrickleDown.TrickleDown);
+            b.RegisterCallback<PointerUpEvent>(e => { string to = dragged && heldItem == dir ? Under(e.position) : null; Drop(); Root.schedule.Execute(() => dragged = false); if (to != null) PutInto(dir, to); }, TrickleDown.TrickleDown);
+            b.RegisterCallback<PointerCaptureOutEvent>(_ => Drop()); b.RegisterCallback<DetachFromPanelEvent>(_ => { if (heldItem == dir) Drop(); });
+        }
+        private Vector2 over;
+        /// A long list goes on by itself while an item is held at its top or bottom.
+        private void AtEdge()
+        {
+            ScrollView s = list.GetFirstAncestorOfType<ScrollView>(); Rect r = s.worldBound; if (ghost == null || over.x < r.xMin || over.x > r.xMax) return;
+            float by = over.y < r.yMin + 30 ? -10 : over.y > r.yMax - 30 ? 10 : 0; if (by == 0) return;
+            s.scrollOffset = new Vector2(0, Mathf.Clamp(s.scrollOffset.y + by, 0, Mathf.Max(0, list.layout.height - s.contentViewport.layout.height))); MarkFolder(Under(over));
+        }
+        private void Drop() { heldItem = null; ghost?.RemoveFromHierarchy(); ghost = null; MarkFolder(null); }
+        private void MarkFolder(string folder) { foreach (var h in heads) h.Value.Item1.parent.parent.Back(h.Key == folder ? White : None); }
+        /// The folder at a place on the screen: "" outside of all folders, null beside the list.
+        private string Under(Vector2 p)
+        {
+            if (!list.GetFirstAncestorOfType<ScrollView>().worldBound.Contains(p)) return null;
+            foreach (var h in heads) { VisualElement line = h.Value.Item1.parent.parent; if (line.Shown() && line.worldBound.Contains(p)) return h.Key; }
+            foreach (var r in rows) if (r.Item1.Shown() && r.Item1.worldBound.Contains(p)) return r.Item2;
+            return "";
+        }
+        internal void PutInto(string dir, string folder)
+        {
+            if (ItemFolders.Under(dir).Equals(folder, StringComparison.OrdinalIgnoreCase)) return;
+            bool open = dir == Item.Dir;   // saving it first can give its folder another name
+            LeaveItem(() => Root.schedule.Execute(() => { if (open) dir = Item.Dir; Arrange(() => { Folders.Put(dir, folder); return folder.Length == 0 ? "The item is not in a folder any more." : "The item is in \u201C" + Folds.Name(folder) + "\u201D now."; }); }));
+        }
+
         internal class ExportPanel : SharePanel
         {
             private readonly List<Item> items; private bool editable;

@@ -83,7 +83,7 @@ namespace CustomItems
         }
 
         /// Null when the model shows the plain cover (tapestry, pillow cover) or its mesh cannot be read.
-        public static Texture2D BuildSkin(Product prefab, CatalogueItem line, Texture2D cover, string backPath, string spinePath)
+        public static Texture2D BuildSkin(Product prefab, CatalogueItem line, Texture2D cover, string backPath, string spinePath, ItemMaker.Pic picture = null)
         {
             if (!prefab.FindCoverSlot()) return null;
             MeshFilter mf = prefab.coverRenderer.GetComponent<MeshFilter>();
@@ -92,6 +92,9 @@ namespace CustomItems
 
             Quaternion toRoot = Quaternion.Inverse(prefab.transform.rotation) * prefab.coverRenderer.transform.rotation;
             Vector4 front = prefab.frontUV;
+            // Clear files and mouse pads: there the game's "front" is only the card at the top of the bag, the product behind it has a larger place.
+            if (line.format == ProductFormat.Goods && front != new Vector4(0f, 0f, 1f, 1f) && Region(mesh, prefab.coverSlot, toRoot, Vector3.forward, 0.95f, front, out Vector4 product, null)
+                && (product.z - product.x) * (product.w - product.y) > (front.z - front.x) * (front.w - front.y) * 1.5f) return Bagged(mesh, prefab, toRoot, line, cover, front, product, backPath, spinePath, picture);
             if (front == new Vector4(0f, 0f, 1f, 1f))
             {
                 // No atlas noted on the prefab: the front is whatever part of the sheet faces forward.
@@ -146,6 +149,30 @@ namespace CustomItems
             skin.Apply(true);
             return Finish(skin, line.id + "_skin");
         }
+
+        /// The sheet of a product in a clear bag: the product with the cover, and the card at the top with a picture of its own.
+        private static Texture2D Bagged(Mesh mesh, Product prefab, Quaternion toRoot, CatalogueItem line, Texture2D cover, Vector4 card, Vector4 product, string backPath, string cardPath, ItemMaker.Pic picture)
+        {
+            var swatches = new List<Vector2>();
+            bool any = Region(mesh, prefab.coverSlot, toRoot, Vector3.back, 0.95f, null, out Vector4 back, swatches), two = Region(mesh, prefab.coverSlot, toRoot, Vector3.back, 0.95f, back, out Vector4 cardBack, null);
+            if (any && !two) cardBack = back;   // the underside of a mouse pad is plain rubber
+            Region(mesh, prefab.coverSlot, toRoot, Vector3.up, 0.95f, null, out _, swatches);
+            Plugin.Log.LogDebug($"{line.id}: product {product:F3} card {card:F3} back {(two ? back.ToString("F3") : "-")} back of the card {(any ? cardBack.ToString("F3") : "-")}");
+
+            var paper = new Color32(248, 246, 240, 255); var px = new Color32[Size * Size]; for (int i = 0; i < px.Length; i++) px[i] = paper;
+            var pic = new Picture(cover); if (two) { if (backPath != null) DrawFile(px, backPath, back); else pic.Draw(px, back, 4); }
+            Texture2D top = null;
+            try { top = cardPath != null ? Load(cardPath) : Read(ItemMaker.HeaderCard.Make(line.titleEn, line.circle, (card.z - card.x) / (card.w - card.y), picture).Bytes); } catch (Exception e) { Plugin.Log.LogWarning(line.id + ": its card is plain. " + e.Message); }
+            if (top != null)
+            {
+                var p = new Picture(top); if (any) { if (!two && backPath != null) DrawFile(px, backPath, cardBack); else p.Draw(px, cardBack, 4); }
+                p.Draw(px, card, 4); Object.Destroy(top);
+            }
+            pic.Draw(px, product, 0);
+            foreach (Vector2 s in swatches) if (!Inside(s, product) && !Inside(s, card)) Fill(px, new Vector4(s.x, s.y, s.x, s.y), 8, paper);
+            var skin = new Texture2D(Size, Size, TextureFormat.RGB24, true); skin.SetPixels32(px); skin.Apply(true); return Finish(skin, line.id + "_skin");
+        }
+        private static Texture2D Read(byte[] b) { var t = new Texture2D(2, 2, TextureFormat.RGBA32, true); if (t.LoadImage(b)) return t; Object.Destroy(t); return null; }
 
         /// A rectangle of the 2048 sheet, in pixels from its top left, as texture coordinates.
         private static Vector4 At(float x0, float y0, float x1, float y1) => new Vector4(x0 / Size, 1f - y1 / Size, x1 / Size, 1f - y0 / Size);

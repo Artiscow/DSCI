@@ -178,19 +178,33 @@ namespace ItemMaker
             return new PictureUse { Key = f.Id + "-cover", W = f.Id == "dakimakura" ? 1000 : 0, H = f.Id == "dakimakura" ? 2400 : 0, Name = f.Decor != null ? f.Word : f.Word + " cover", Aspect = f.Id == "dakimakura" ? 1000 / 2400.0 : f.W / f.H };
         }
         public static PictureUse Pages(Item it) => it.Format.Pages == "Screenshots" ? new PictureUse { Key = it.Format.Id + "-screens", Name = "screenshots", Aspect = 1.5 } : new PictureUse { Key = it.Format.Id + "-pages", Name = "pages", Aspect = it.Format.W / it.Format.H };
-        public static PictureUse Back(Item it) => new PictureUse { Key = it.Format.Id + "-back", Name = it.Format.Word + " back", Aspect = it.Format.W / it.Format.H };
+        public static PictureUse Back(Item it) => new PictureUse { Key = it.Format.Id + "-back", Name = it.Format.Word + " back", Aspect = it.Format.BackOf };
         /// No model can draw anything as narrow as a spine, so a wider picture is drawn and a part of it is used.
-        public static PictureUse Spine(Item it) => new PictureUse { Key = it.Format.Id + "-spine", Narrow = it.Format.D / it.Format.H, Name = it.Format.Word + " spine", Aspect = 1 / 3.0, Tip = "A spine is very narrow. A wider picture is drawn, and you choose which part of it shows." };
+        public static PictureUse Spine(Item it) => it.Format.CardShape > 0 ? new PictureUse { Key = it.Format.Id + "-card", Narrow = it.Format.CardShape, Name = it.Format.Word + " card", Aspect = 2, Tip = "The card is very wide. A taller picture is drawn, and you choose which part of it shows." } : new PictureUse { Key = it.Format.Id + "-spine", Narrow = it.Format.D / it.Format.H, Name = it.Format.Word + " spine", Aspect = 1 / 3.0, Tip = "A spine is very narrow. A wider picture is drawn, and you choose which part of it shows." };
         /// All sides of an item that can have a picture.
         public static List<PictureUse> Sides(Item it)
         {
             var all = new List<PictureUse> { Cover(it) }; all[0].Side = "cover";
             if (it.Format.IsSet) return all;
-            if (it.Format.Spine) { PictureUse s = Spine(it); s.Side = "spine"; all.Add(s); }
-            if (it.Format.Back) { PictureUse b = Back(it); b.Side = "back"; all.Add(b); }
+            if (it.Format.Spine) { PictureUse s = Spine(it); s.Side = "spine"; if (it.Format.CardShape > 0) s.Named = it.Format.SideName; all.Add(s); }
+            if (it.Format.Back) { PictureUse b = Back(it); b.Side = "back"; if (it.Format.BackShape > 0) b.Named = it.Format.BackName; all.Add(b); }
             return all;
         }
-        public string SideName => Side == "cover" ? "Front cover" : Side == "spine" ? "Spine" : "Back";
+        /// Floors and wallpapers have nobody in them who could stand or sit.
+        public bool Posed => Words == null && Key != "floor" && Key != "wallpaper";
+        /// Things that are cut out stand nowhere.
+        public bool Placed => Posed && !Cut;
+        /// For a panel of a manga page, or for a picture across two pages.
+        public static PictureUse Panel(Layer l) => new PictureUse { Key = "panels", Name = "panel", Aspect = Math.Max(.4, Math.Min(2.5, l.W / l.H)) };
+        public string Named; public string SideName => Named != null ? Named : Side == "cover" ? "Front cover" : Side == "spine" ? "Spine" : "Back";
+        /// Words to paint, and what they should look like. Every word has its own pictures.
+        public Layer Words; public string Look = "";
+        public static PictureUse Letters(Layer l)
+        {
+            if (l.Text.Trim().Length == 0) throw new Exception("Write the words first.");
+            uint n = 2166136261; foreach (char c in string.Join("|", l.Text, l.Font, l.Columns, l.Align, Math.Round(l.Spacing, 3), Math.Round(l.Wide, 3), Math.Round(l.Grow, 3))) n = unchecked((n ^ c) * 16777619);
+            return new PictureUse { Key = "words-" + n.ToString("x8"), Name = "text", Aspect = 1, Words = l.Copy(), Look = l.Look };
+        }
         /// For the picture editor: something to lay on the picture, or the picture behind everything.
         public static PictureUse Sticker => new PictureUse { Key = "added", Name = "added picture", Aspect = .8, Cut = true, Extra = Whole };
         public static PictureUse Under(ArtSession s) => Sides(s.Item).FirstOrDefault(u => u.Side == s.Side.Id) ?? new PictureUse { Key = s.Item.Format.Id + "-inside", Name = "background", Aspect = Math.Max(1 / 3.0, Math.Min(3, s.Art.Aspect)) };
@@ -217,8 +231,18 @@ namespace ItemMaker
         {
             new Starter { Folder = "background_removal", Name = "birefnet.safetensors", Size = 444473596, Sha = "9ab37426bf4de0567af6b5d21b16151357149139362e6e8992021b8ce356a154", Url = Hub + "Comfy-Org/BiRefNet/resolve/main/background_removal/birefnet.safetensors" },
         };
+        /// What makes the models follow a pose, one file for each family.
+        public static readonly Starter[] AnimePose =
+        {
+            new Starter { Folder = "model_patches", Name = "anima-lllite-depth-1.safetensors", Size = 7864128, Sha = "81357e51cd59874b4fbdda1eb3117aa73eafe36cc7efb9cf80a152d6bc8d0602", Url = Hub + "Comfy-Org/Anima-LLLite/resolve/main/model_patches/anima-lllite-depth-1.safetensors" },
+        };
+        public static readonly Starter[] XlPose =
+        {
+            new Starter { Folder = "controlnet", Name = "diffusers_xl_depth_full.safetensors", Size = 2502139104, Sha = "8ba4dfaa1958f1f68e5dc7f9839f9ef4e153aef0d330291e5cf966c925f97477", Url = Hub + "lllyasviel/sd_control_collection/resolve/main/diffusers_xl_depth_full.safetensors" },
+        };
+        public const string AnimePosePage = Hub + "Comfy-Org/Anima-LLLite", XlPosePage = Hub + "diffusers/controlnet-depth-sdxl-1.0";
         public const string AnimePage = Hub + "circlestone-labs/Anima", CutterPage = Hub + "Comfy-Org/BiRefNet";
-        public static string Gb(long size) => (size / 1e9).ToString(size < 1e9 ? "0.00" : "0.0", CultureInfo.InvariantCulture) + " GB";
+        public static string Gb(long size) => size < 1e8 ? Math.Max(1, Math.Round(size / 1e6)).ToString(CultureInfo.InvariantCulture) + " MB" : (size / 1e9).ToString(size < 1e9 ? "0.00" : "0.0", CultureInfo.InvariantCulture) + " GB";
 
         /// Fetches the file into ComfyUI's folder. Goes on where an earlier try stopped, and only keeps a file that is exactly the published one.
         public void Fetch(string folder, Action<long> done, Func<bool> stop)
@@ -257,6 +281,159 @@ namespace ItemMaker
         }
     }
 
+    /// A character or a place that should look the same in many pictures.
+    public class Saved
+    {
+        public string Name = "", Words = "", File;     // File: where it is kept, null for a new one
+        public byte[] Picture;
+        private Pic shown; public Pic Shown { get { if (shown == null && Picture != null) shown = Pic.Of(Picture); return shown; } }
+        public Saved Copy() { var s = (Saved)MemberwiseClone(); s.shown = null; return s; }
+        /// Of a place: the part of its picture that is used. Kept while the program runs.
+        public double Zoom = 1, X = .5, Y = .5;
+        internal Artwork Part(double aspect) => new Artwork { Base = Shown, Aspect = aspect, Zoom = Zoom, X = X, Y = Y };
+    }
+
+    /// Saved characters or places. Each is one picture and one text file with the same name, so they can be passed on.
+    public class SavedList
+    {
+        public readonly string Folder; public readonly bool Places;
+        private readonly List<Saved> all = new List<Saved>(); private bool read;
+        public readonly List<Saved> Chosen = new List<Saved>();   // characters: up to three; places: one
+        public int Close = 1;                          // of places: how closely the picture is followed, as with poses
+        public const int Most = 3;
+        public string Word => Places ? "scene" : "character";
+        public SavedList(string folder, bool places) { Folder = folder; Places = places; }
+
+        public List<Saved> All
+        {
+            get
+            {
+                if (read) return all; read = true;
+                if (Directory.Exists(Folder)) foreach (string f in Directory.GetFiles(Folder, "*.json").OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+                    try
+                    {
+                        object o = Json.Read(System.IO.File.ReadAllText(f)); string pic = new[] { ".png", ".jpg" }.Select(e => Path.ChangeExtension(f, e)).FirstOrDefault(System.IO.File.Exists);
+                        if (Json.At(o, "name") is string n && n.Trim().Length > 0) all.Add(new Saved { Name = n, Words = Json.At(o, "looks") as string ?? "", File = f, Picture = pic != null ? System.IO.File.ReadAllBytes(pic) : null });
+                    }
+                    catch (Exception) { }
+                return all;
+            }
+        }
+        /// Looks again at what is in the folder, for files somebody put there.
+        public void Again() { var names = Chosen.Select(s => s.File).ToList(); read = false; all.Clear(); Chosen.Clear(); Chosen.AddRange(All.Where(s => names.Contains(s.File))); }
+
+        public void Choose(Saved s, bool on)
+        {
+            Chosen.Remove(s); if (!on) return;
+            if (Places) Chosen.Clear(); else if (Chosen.Count >= Most) throw new Exception("Up to " + Most + " characters fit in one picture.");
+            Chosen.Add(s);
+        }
+
+        /// Keeps a new one, or a changed one in place of the old, and chooses it.
+        public void Keep(Saved s, Saved old)
+        {
+            s.Name = s.Name.Trim(); s.Words = s.Words.Trim();
+            if (s.Name.Length == 0) throw new Exception("Give the " + Word + " a name.");
+            if (s.Words.Length == 0 && (!Places || s.Picture == null)) throw new Exception(Places ? "Write what the scene looks like, or add a picture of it." : "Write what the character looks like. The model draws them from these words.");
+            if (All.Any(x => x != old && string.Equals(x.Name, s.Name, StringComparison.OrdinalIgnoreCase))) throw new Exception("There is already a " + Word + " with that name.");
+            Directory.CreateDirectory(Folder);
+            if (old?.File == null)
+            {
+                string stem = new string(s.Name.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : '-').ToArray()).Trim('-'); if (stem.Length == 0) stem = Word; if (stem.Length > 40) stem = stem.Substring(0, 40);
+                string f = stem; for (int i = 2; new[] { ".json", ".png", ".jpg" }.Any(e => System.IO.File.Exists(Path.Combine(Folder, f + e))); i++) f = stem + "-" + i; s.File = Path.Combine(Folder, f + ".json");
+            }
+            else s.File = old.File;
+            foreach (string e in new[] { ".png", ".jpg" }) if (old?.File != null && old.Picture != s.Picture) System.IO.File.Delete(Path.ChangeExtension(s.File, e));
+            if (s.Picture != null && (old?.File == null || old.Picture != s.Picture)) System.IO.File.WriteAllBytes(Path.ChangeExtension(s.File, s.Picture.Length > 1 && s.Picture[0] == 0xFF && s.Picture[1] == 0xD8 ? ".jpg" : ".png"), s.Picture);
+            System.IO.File.WriteAllText(s.File, Json.Write(new Dictionary<string, object> { { "name", s.Name }, { "looks", s.Words } }), new UTF8Encoding(false));
+            int at = old != null ? All.IndexOf(old) : -1; if (at >= 0) all[at] = s; else All.Add(s);
+            at = old != null ? Chosen.IndexOf(old) : -1; if (at >= 0) Chosen[at] = s; else if (Places || Chosen.Count < Most) Choose(s, true);
+        }
+        public void Drop(Saved s)
+        {
+            foreach (string e in new[] { ".json", ".png", ".jpg" }) System.IO.File.Delete(Path.ChangeExtension(s.File, e));
+            all.Remove(s); Chosen.Remove(s);
+        }
+    }
+
+    /// The depth pictures that figures can be posed after. They stay in a folder of their own, and are never part of an item.
+    public class Poses
+    {
+        /// Free to use one picture at a time, but not to pass on, so people get them there themselves.
+        public const string Site = "https://ai-pose-depth-gallery.pages.dev/";
+        public readonly string Folder;
+        public string Chosen;                          // the file, null for none
+        public int Close = 1;                          // how closely it is followed: 0 loosely, 1 normally, 2 closely
+        public static readonly string[] Ways = { "Loosely", "Normally", "Closely" };
+        public Poses(string folder) { Folder = folder; }
+
+        /// Newest first.
+        public string[] All => Directory.Exists(Folder) ? Directory.GetFiles(Folder, "*.png").Concat(Directory.GetFiles(Folder, "*.jpg")).OrderByDescending(f => File.GetCreationTimeUtc(f)).ThenBy(f => f).ToArray() : new string[0];
+
+        /// Keeps a copy and chooses it. Throws with a message for people when it is no depth picture.
+        public void Add(string file)
+        {
+            Pic p = Pic.Load(file);
+            if (Wrong(p) is string wrong) throw new Exception(wrong);
+            foreach (string f in All) if (new FileInfo(f).Length == p.Bytes.Length && File.ReadAllBytes(f).SequenceEqual(p.Bytes)) { Chosen = f; return; }
+            Directory.CreateDirectory(Folder);
+            string ext = p.Bytes.Length > 1 && p.Bytes[0] == 0xFF && p.Bytes[1] == 0xD8 ? ".jpg" : ".png", name = "pose_" + DateTime.Now.ToString("yyMMddHHmmssfff"), to = Path.Combine(Folder, name + ext);
+            File.WriteAllBytes(to, p.Bytes); Chosen = to;
+        }
+
+        public void Delete(string file)
+        {
+            if (!string.Equals(Path.GetDirectoryName(Path.GetFullPath(file)), Path.GetFullPath(Folder), StringComparison.OrdinalIgnoreCase)) return;
+            File.Delete(file); if (Chosen == file) Chosen = null;
+        }
+
+        /// The pose in the shape of the picture. It fills the height, or the models draw a second figure into the room that is left.
+        /// What is missing at the sides goes on like the edge of the pose, since a hard edge would be drawn too.
+        internal static byte[] Fit(byte[] pose, int w, int h)
+        {
+            var from = new System.Windows.Media.Imaging.FormatConvertedBitmap(new Pic { Bytes = pose }.Full(), System.Windows.Media.PixelFormats.Bgra32, null, 0);
+            int pw = from.PixelWidth, ph = from.PixelHeight, row = (w * 3 + 3) / 4 * 4; var px = new byte[pw * ph * 4]; from.CopyPixels(px, pw * 4, 0);
+            double k = ph >= pw ? (double)h / ph : Math.Min((double)w / pw, (double)h / ph), dx = (w - pw * k) / 2, dy = (h - ph * k) / 2;
+            var b = new byte[54 + row * h];                // a plain bitmap file, which needs nothing to write it
+            void Put(int at, int v) { for (int i = 0; i < 4; i++) b[at + i] = (byte)(v >> 8 * i); }
+            b[0] = 0x42; b[1] = 0x4D; Put(2, b.Length); Put(10, 54); Put(14, 40); Put(18, w); Put(22, h); b[26] = 1; b[28] = 24;
+            for (int y = 0; y < h; y++)
+            {
+                double v = Math.Max(0, Math.Min(ph - 1, (y + .5 - dy) / k - .5)); int y0 = (int)v, y1 = Math.Min(ph - 1, y0 + 1); v -= y0;
+                for (int x = 0; x < w; x++)
+                {
+                    double u = Math.Max(0, Math.Min(pw - 1, (x + .5 - dx) / k - .5)); int x0 = (int)u, x1 = Math.Min(pw - 1, x0 + 1); u -= x0;
+                    double g = (px[(y0 * pw + x0) * 4 + 1] * (1 - u) + px[(y0 * pw + x1) * 4 + 1] * u) * (1 - v) + (px[(y1 * pw + x0) * 4 + 1] * (1 - u) + px[(y1 * pw + x1) * 4 + 1] * u) * v;
+                    int at = 54 + (h - 1 - y) * row + x * 3; b[at] = b[at + 1] = b[at + 2] = (byte)Math.Round(g);
+                }
+            }
+            return b;
+        }
+
+        /// A depth picture is grey, with the figure lighter than what is behind it. The floor can be light too, above all when seen from above.
+        internal static string Wrong(Pic p)
+        {
+            const int n = 48;
+            var small = new System.Windows.Media.Imaging.FormatConvertedBitmap(new System.Windows.Media.Imaging.TransformedBitmap(p.Image, new System.Windows.Media.ScaleTransform((double)n / p.Image.PixelWidth, (double)n / p.Image.PixelHeight)), System.Windows.Media.PixelFormats.Bgra32, null, 0);
+            int w = small.PixelWidth, h = small.PixelHeight, colour = 0, low = 255, high = 0; var px = new byte[w * h * 4]; small.CopyPixels(px, w * 4, 0);
+            double top = 0, mid = 0; int edge = 0, core = 0;
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int i = (y * w + x) * 4, b = px[i], g = px[i + 1], r = px[i + 2], most = Math.Max(r, Math.Max(g, b)), least = Math.Min(r, Math.Min(g, b));
+                    if (most - least > 28) colour++;
+                    low = Math.Min(low, g); high = Math.Max(high, g);
+                    if (y < 2 || y < h / 2 && (x < 2 || x >= w - 2)) { top += g; edge++; }
+                    if (x > w * .4 && x < w * .6 && y > h * .35 && y < h * .65) { mid += g; core++; }
+                }
+            const string what = " A depth picture is grey: the figure is light, and everything behind it is dark.";
+            if (colour > w * h / 50) return "This picture has colours, so it is not a depth picture." + what;
+            if (high - low < 40) return "There is no figure to be seen in this picture." + what;
+            if (top / edge > 150 && mid / core < top / edge - 15) return "The background of this picture is light, so it is not a depth picture." + what;
+            return null;
+        }
+    }
+
     /// Talks to a ComfyUI that is running, on this computer or another one.
     public class Comfy
     {
@@ -265,11 +442,17 @@ namespace ItemMaker
         public List<ComfyModel> Models = new List<ComfyModel>();
         public List<string> Loras = new List<string>();
         public bool HasCutNode, Local; public string CutModel;
+        private bool canPatch; private string animePose, xlPose, oldPose;   // the files that make each family follow a pose
         private string encoder, vae;
         private IDictionary<string, object> folders;
         private readonly string client = Guid.NewGuid().ToString("N");
 
         public bool CanCut => HasCutNode && CutModel != null;
+
+        /// The file that makes this model follow a pose, null when there is none.
+        public string PoseFile(ComfyModel m) => m == null ? null : m.Kind == "anima" ? (canPatch ? animePose : null) : m.Kind == "sdxl" ? xlPose : m.Kind == "sd15" ? oldPose : null;
+        /// This ComfyUI is too old for poses with Anima.
+        public bool PoseTooOld(ComfyModel m) => m != null && m.Kind == "anima" && !canPatch;
 
         /// Finds ComfyUI. Throws with a message for people when it is not there.
         public static Comfy Connect(string wanted, string workflow)
@@ -300,6 +483,12 @@ namespace ItemMaker
             if (encoder != null && vae != null) Models.InsertRange(0, Files("diffusion_models").Where(f => Has(f, "anima") && !Has(f, "animate")).OrderByDescending(f => Has(f, "turbo")).Select(f => new ComfyModel { File = f, Kind = "anima" }));
             if (!string.IsNullOrEmpty(workflow) && File.Exists(workflow)) Models.Add(new ComfyModel { File = workflow, Kind = "own" });
             try { HasCutNode = Json.At(Get("/object_info/RemoveBackground"), "RemoveBackground") != null; } catch (Exception) { HasCutNode = false; }
+            try { canPatch = Json.At(Get("/object_info/AnimaLLLiteApply"), "AnimaLLLiteApply") != null; } catch (Exception) { canPatch = false; }
+            animePose = Files("model_patches").FirstOrDefault(f => Has(f, "anima") && Has(f, "depth"));
+            List<string> nets = Files("controlnet");
+            bool Xl(string f) => (Has(f, "xl") || Has(f, "illustrious") || Has(f, "noob")) && !Has(f, "lllite") && !Has(f, "lora") && !Has(f, "t2i");
+            xlPose = nets.FirstOrDefault(f => Path.GetFileName(f) == Starter.XlPose[0].Name) ?? nets.FirstOrDefault(f => Xl(f) && Has(f, "depth")) ?? nets.FirstOrDefault(f => Xl(f) && Has(f, "union"));
+            oldPose = nets.FirstOrDefault(f => Has(f, "depth") && (Has(f, "sd15") || Has(f, "v11")) && !Has(f, "xl"));
             List<string> cut = Files("background_removal");
             CutModel = cut.FirstOrDefault(f => Path.GetFileName(f) == "birefnet.safetensors") ?? cut.FirstOrDefault(f => Has(f, "birefnet")) ?? cut.FirstOrDefault(f => !Has(f, "ben3") && !Has(f, "rmbg"));
         }
@@ -346,11 +535,14 @@ namespace ItemMaker
         // ---- pictures
 
         /// Draws one picture and returns it as a PNG.
-        public byte[] Draw(ComfyModel m, PictureUse use, string text, ComfySettings set, bool cut, Action<string> say, Func<bool> stop)
+        public byte[] Draw(ComfyModel m, PictureUse use, string text, ComfySettings set, bool cut, byte[] pose, int close, Saved[] who, Saved where, int near, Action<string> say, Func<bool> stop, PaintedWords words = null)
         {
-            m.Size(use.Aspect, out int w, out int h);
+            double shape = use.Aspect;
+            if (pose != null && use.Cut && PoseFile(m) != null) { Pic p = new Pic { Bytes = pose }; var i = p.Full(); shape = (double)i.PixelWidth / i.PixelHeight; }   // cut out along its edge, so any shape will do
+            m.Size(shape, out int w, out int h); if (words != null) { w = words.W; h = words.H; }
             string Join(params string[] all) => string.Join(", ", all.Select(x => (x ?? "").Trim().Trim(',').Trim()).Where(x => x.Length > 0));
-            string yes = Join(set.Always, text, set.Look?.Words, cut ? use.Extra : use.Cut ? "" : use.Extra), no = set.Never;
+            string yes = Join(set.Always, Join(who.Select(s => s.Words).ToArray()), text, where?.Words, set.Look?.Words, cut ? use.Extra : use.Cut ? "" : use.Extra), no = set.Never;
+            if (words != null) { yes = Join(set.Always, "logo, stylized text, lettering, title", text, "simple background, white background, no humans"); no = Join(no, "1girl, person, subtitle, small text"); }
             long seed = Math.Abs(BitConverter.ToInt64(Guid.NewGuid().ToByteArray(), 0)) % 1000000000000L;
             if (m.Kind == "own")
             {
@@ -365,32 +557,76 @@ namespace ItemMaker
                 model = To("1", 0); clip = To("2", 0); decoder = To("3", 0);
             }
             else { g["1"] = Node("CheckpointLoaderSimple", "ckpt_name", m.File); model = To("1", 0); clip = To("1", 1); decoder = To("1", 2); }
-            if (set.Look is ComfyStyle style && style.Lora.Length > 0)
+            if (words == null && set.Look is ComfyStyle style && style.Lora.Length > 0)
             {
                 if (!Loras.Contains(style.Lora)) throw new Exception("ComfyUI does not have the LoRA of the style \u201C" + style.Name + "\u201D: " + style.Lora + ".");
                 g["9"] = Node("LoraLoader", "model", model, "clip", clip, "lora_name", style.Lora, "strength_model", style.Strength, "strength_clip", style.Strength);
                 model = To("9", 0); clip = To("9", 1);
             }
             g["4"] = Node("CLIPTextEncode", "text", yes, "clip", clip); g["5"] = Node("CLIPTextEncode", "text", no, "clip", clip);
-            g["6"] = Node("EmptyLatentImage", "width", w, "height", h, "batch_size", 1);
-            g["7"] = Node("KSampler", "model", model, "positive", To("4", 0), "negative", To("5", 0), "latent_image", To("6", 0), "seed", seed, "steps", set.Steps ?? m.Steps, "cfg", set.Cfg ?? m.Cfg, "sampler_name", m.Sampler, "scheduler", m.Scheduler, "denoise", 1);
+            object good = To("4", 0), bad = To("5", 0);
+            if (pose != null && PoseFile(m) is string file)
+            {
+                g["10"] = Node("LoadImage", "image", Upload(Poses.Fit(pose, w, h)) + " [temp]");
+                close = Math.Max(0, Math.Min(2, close));
+                if (m.Kind == "anima")
+                {
+                    g["12"] = Node("ModelPatchLoader", "name", file);
+                    g["13"] = Node("AnimaLLLiteApply", "model", model, "model_patch", To("12", 0), "image", To("10", 0), "strength", new[] { .8, 1.1, 1.4 }[close], "start_percent", 0, "end_percent", 1);
+                    model = To("13", 0);
+                }
+                else
+                {
+                    // more than this flattens the colours of anime models
+                    g["12"] = Node("ControlNetLoader", "control_net_name", file); object net = To("12", 0);
+                    if (Has(file, "union")) { g["14"] = Node("SetUnionControlNetType", "control_net", net, "type", "depth"); net = To("14", 0); }
+                    g["13"] = Node("ControlNetApplyAdvanced", "positive", good, "negative", bad, "control_net", net, "image", To("10", 0), "strength", new[] { .35, .5, .65 }[close], "start_percent", 0, "end_percent", new[] { .45, .6, .7 }[close]);
+                    good = To("13", 0); bad = To("13", 1);
+                }
+            }
+            if (words != null)
+            {
+                g["10"] = Node("LoadImage", "image", Upload(words.Depth()) + " [temp]"); string file2 = PoseFile(m);
+                if (m.Kind == "anima") { g["12"] = Node("ModelPatchLoader", "name", file2); g["13"] = Node("AnimaLLLiteApply", "model", model, "model_patch", To("12", 0), "image", To("10", 0), "strength", 1.2, "start_percent", 0, "end_percent", 1); model = To("13", 0); }
+                else
+                {
+                    g["12"] = Node("ControlNetLoader", "control_net_name", file2); object net = To("12", 0); if (Has(file2, "union")) { g["14"] = Node("SetUnionControlNetType", "control_net", net, "type", "depth"); net = To("14", 0); }
+                    g["13"] = Node("ControlNetApplyAdvanced", "positive", good, "negative", bad, "control_net", net, "image", To("10", 0), "strength", .8, "start_percent", 0, "end_percent", .9); good = To("13", 0); bad = To("13", 1);
+                }
+            }
+            double from = 1; int steps = set.Steps ?? m.Steps;
+            if (words != null) { g["15"] = Node("LoadImage", "image", Upload(words.Start()) + " [temp]"); g["6"] = Node("VAEEncode", "pixels", To("15", 0), "vae", decoder); from = m.Kind == "anima" ? .85 : .9; }
+            else if (where?.Picture != null)
+            {
+                // starts from the picture of the place instead of from nothing, and changes as much of it as is asked for
+                Artwork part = where.Part((double)w / h); part.Tall = h;
+                g["15"] = Node("LoadImage", "image", Upload(part.Render().Bytes) + " [temp]"); g["6"] = Node("VAEEncode", "pixels", To("15", 0), "vae", decoder);
+                from = new[] { .85, .75, .65 }[Math.Max(0, Math.Min(2, near))];
+            }
+            else g["6"] = Node("EmptyLatentImage", "width", w, "height", h, "batch_size", 1);
+            g["7"] = Node("KSampler", "model", model, "positive", good, "negative", bad, "latent_image", To("6", 0), "seed", seed, "steps", steps, "cfg", set.Cfg ?? m.Cfg, "sampler_name", m.Sampler, "scheduler", m.Scheduler, "denoise", from);
             g["8"] = Node("VAEDecode", "samples", To("7", 0), "vae", decoder);
             Finish(g, To("8", 0), cut);
-            return Run(g, say, stop);
+            byte[] done = Run(g, say, stop); return words != null ? words.Cut(done) : done;
         }
 
         /// Takes the background out of a picture.
         public byte[] Cut(byte[] picture, Action<string> say, Func<bool> stop)
+        {
+            var g = new Dictionary<string, object> { { "1", Node("LoadImage", "image", Upload(picture) + " [temp]") } };
+            Finish(g, To("1", 0), true);
+            return Run(g, say, stop);
+        }
+
+        /// Puts a picture among ComfyUI's temporary files and says what it is called there.
+        private string Upload(byte[] picture)
         {
             string name = "item_maker_" + Guid.NewGuid().ToString("N") + ".png", line = "----" + client;
             var body = new MemoryStream();
             void Put(string s) { byte[] b = Encoding.UTF8.GetBytes(s); body.Write(b, 0, b.Length); }
             Put("--" + line + "\r\nContent-Disposition: form-data; name=\"type\"\r\n\r\ntemp\r\n--" + line + "\r\nContent-Disposition: form-data; name=\"image\"; filename=\"" + name + "\"\r\nContent-Type: image/png\r\n\r\n");
             body.Write(picture, 0, picture.Length); Put("\r\n--" + line + "--\r\n");
-            string at = Json.At(Json.Read(Encoding.UTF8.GetString(Send("/upload/image", body.ToArray(), "multipart/form-data; boundary=" + line, 60000))), "name") as string ?? name;
-            var g = new Dictionary<string, object> { { "1", Node("LoadImage", "image", at + " [temp]") } };
-            Finish(g, To("1", 0), true);
-            return Run(g, say, stop);
+            return Json.At(Json.Read(Encoding.UTF8.GetString(Send("/upload/image", body.ToArray(), "multipart/form-data; boundary=" + line, 60000))), "name") as string ?? name;
         }
 
         private void Finish(Dictionary<string, object> g, object image, bool cut)
@@ -566,12 +802,14 @@ namespace ItemMaker
         public int Version { get; private set; }      // goes up with every change
         public readonly List<string> Done = new List<string>();   // the finished pictures, newest last
         private volatile bool stop;
+        public readonly Poses Poses; public readonly SavedList People, Places;
         /// Where the pictures stay until somebody deletes them. The name of a file says what it was made for.
         public readonly string Folder;
 
         public PictureWork(ComfySettings set, string itemsDir)
         {
-            Set = set; Folder = Path.GetFullPath(Path.Combine(itemsDir, "..", "Generated"));
+            Set = set; Folder = Path.GetFullPath(Path.Combine(itemsDir, "..", "Generated")); Poses = new Poses(Path.GetFullPath(Path.Combine(itemsDir, "..", "Poses")));
+            People = new SavedList(Path.GetFullPath(Path.Combine(itemsDir, "..", "Characters")), false); Places = new SavedList(Path.GetFullPath(Path.Combine(itemsDir, "..", "Scenes")), true);
             if (Directory.Exists(Folder)) Done.AddRange(Directory.GetFiles(Folder, "*.png").Where(f => KeyOf(f) != null).OrderBy(f => File.GetLastWriteTimeUtc(f)));
             // earlier versions left theirs among the temporary files
             string old = Path.Combine(Path.GetTempPath(), "CustomItemMaker");
@@ -622,13 +860,16 @@ namespace ItemMaker
 
         public void Draw(ComfyModel model, PictureUse use, string text, bool cut)
         {
-            int n = Set.Count;
+            int n = Set.Count, close = Poses.Close; string chosen = use.Posed && Comfy.PoseFile(model) != null ? Poses.Chosen : null;
+            Saved[] who = use.Posed ? People.Chosen.ToArray() : new Saved[0]; Saved where = use.Placed ? Places.Chosen.FirstOrDefault() : null; int near = Places.Close;
+            PaintedWords words = use.Words != null ? new PaintedWords(use.Words, text, model) : null;
             Start("Starting", () =>
             {
+                byte[] pose = chosen != null ? File.ReadAllBytes(chosen) : null;
                 for (int i = 0; i < n && !stop; i++)
                 {
                     string head = n > 1 ? "Picture " + (i + 1) + " of " + n + ". " : "";
-                    byte[] png = Comfy.Draw(model, use, text, Set, cut, s => { if (!stop) Say(head + s); }, () => stop); Keep(use, png);
+                    byte[] png = Comfy.Draw(model, use, text, Set, cut, pose, close, who, where, near, s => { if (!stop) Say(head + s); }, () => stop, words); Keep(use, png);
                 }
             });
         }

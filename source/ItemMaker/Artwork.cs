@@ -14,21 +14,29 @@ namespace ItemMaker
     /// all sizes are parts of the picture's height.
     public class Layer
     {
-        public string Kind = "text";                   // text, box, round, circle, burst, bubble, barcode, picture
+        public string Kind = "text";                   // text, box, round, circle, burst, bubble, barcode, picture, panel, and the bubbles and lines of manga
         public string Text = "", Font = FontFile.Title, Color = "#FFFFFF", Line = "#1A1018";
         public double X = .5, Y = .5, Size = .1, Wide = 1, LineWidth = .12, Angle, Spacing;
         public double W = .3, H = .15;                 // of shapes and pictures
         public bool Shadow, Columns;
         public int Align;                              // 0 middle, 1 left, 2 right
         public Pic Image;
+        // manga: what a panel shows and how it is cut, where a bubble points to
+        public double Zoom = 1, PX = .5, PY = .5, Middle = .5, Grow, TX, TY;
+        public bool Tail;
+        public double[] Cuts;                          // the corners in parts of W and H around the middle, null for a plain box
+        public string Tone = "";                       // of pictures: how they look in black and white, "" in colour
+        public string Look = ""; public double PaintW;   // of words that a model painted: how they look, and how wide they were when they came
+        public string Ink = "#1A1018";                 // of the words in a bubble
 
+        public bool IsPanel => Kind == "panel"; public bool IsBubble => Manga.Bubble(Kind); public bool IsLines => Manga.Line(Kind);
         public bool IsText => Kind == "text";
         public Layer Copy() => (Layer)MemberwiseClone();
         public Lettering Letters => Lettering.Of(Text.Length > 0 ? Text : "Text", Font, Columns, Spacing, Align);
         /// Width and height as parts of the picture's height, without the outline.
-        internal void Extent(out double w, out double h) { if (IsText) { Lettering l = Letters; w = l.Width * Size * Wide; h = l.Height * Size; } else { w = W; h = H; } }
+        internal void Extent(out double w, out double h) { if (IsText) { Lettering l = Letters; w = l.Width * Size * Wide * (Columns ? 1 + Math.Abs(Grow) : 1); h = l.Height * Size * (Columns ? 1 : 1 + Math.Abs(Grow)); } else { w = W; h = H; } }
 
-        public static readonly string[,] Shapes = { { "box", "Box" }, { "round", "Rounded box" }, { "circle", "Circle" }, { "burst", "Burst" }, { "bubble", "Speech bubble" }, { "barcode", "Barcode" } };
+        public static readonly string[,] Shapes = { { "box", "Box" }, { "round", "Rounded box" }, { "circle", "Circle" }, { "burst", "Burst" }, { "barcode", "Barcode" } };
         public string Label
         {
             get
@@ -36,7 +44,9 @@ namespace ItemMaker
                 if (IsText) return Text.Trim().Length > 0 ? Text.Replace("\n", " ").Trim() : "Text";
                 if (Kind == "picture") return Text.Length > 0 ? Text : "Picture";
                 for (int i = 0; i < Shapes.GetLength(0); i++) if (Shapes[i, 0] == Kind) return Shapes[i, 1];
-                return Kind;
+                if (IsPanel) return Image != null ? "Panel" : "Empty panel";
+                string name = Kind == "bubble" ? "Speech bubble" : Manga.Name(Manga.Bubbles, Kind) ?? Manga.Name(Manga.Lines, Kind) ?? Kind;
+                return IsBubble && Text.Trim().Length > 0 ? name + ": " + Text.Replace("\n", " ").Trim() : name;
             }
         }
 
@@ -51,6 +61,7 @@ namespace ItemMaker
         /// The outline of a shape around the middle, in hundredths.
         private string Figure()
         {
+            if (IsBubble) return Manga.Figure(this);
             double w = W * 50, h = H * 50;
             switch (Kind)
             {
@@ -70,7 +81,7 @@ namespace ItemMaker
                 default: return "F1 M" + N(-w) + " " + N(-h) + " L" + N(w) + " " + N(-h) + " L" + N(w) + " " + N(h) + " L" + N(-w) + " " + N(h) + " Z";
             }
         }
-        private static string Oval(double w, double h)
+        internal static string Oval(double w, double h)
         {
             const double k = .5523; string s = "F1 M" + N(-w) + " 0";
             foreach (var c in new[] { (-w, -h * k, -w * k, -h, 0d, -h), (w * k, -h, w, -h * k, w, 0d), (w, h * k, w * k, h, 0d, h), (-w * k, h, -w, h * k, -w, 0d) }) s += " C" + N(c.Item1) + " " + N(c.Item2) + " " + N(c.Item3) + " " + N(c.Item4) + " " + N(c.Item5) + " " + N(c.Item6);
@@ -104,25 +115,43 @@ namespace ItemMaker
             d.PushTransform(new RotateTransform(Angle));
             if (Kind == "picture")
             {
-                if (Image != null) d.DrawImage(full(Image), new Rect(-W * h / 2, -H * h / 2, W * h, H * h));
+                if (Image != null) d.DrawImage(Tones.See(Image, Tone, H, full), new Rect(-W * h / 2, -H * h / 2, W * h, H * h));
+            }
+            else if (IsPanel || IsLines)
+            {
+                // a frame with its own picture in it, or lines that end at the frame
+                Geometry g = Shape(Manga.Outline(this)); d.PushTransform(new ScaleTransform(h / 100, h / 100));
+                if (IsPanel && Color.Length > 0) d.DrawGeometry(Fill(Color), null, g);
+                if (IsLines || Image != null)
+                {
+                    d.PushClip(g);
+                    if (IsLines) d.DrawGeometry(Fill(Color), null, Shape(Manga.Rays(this))); else { Rect r = Manga.Inside(this); d.DrawImage(Tones.See(Image, Tone, r.Height, full), new Rect(r.X * 100, r.Y * 100, r.Width * 100, r.Height * 100)); }
+                    d.Pop();
+                }
+                if (IsPanel && Line.Length > 0 && LineWidth > 0) d.DrawGeometry(null, new Pen(Fill(Line), LineWidth * 24) { LineJoin = PenLineJoin.Round }, g);
+                d.Pop();
             }
             else
             {
                 double k = (IsText ? Size : 1) * h / 100, line = Line.Length == 0 ? 0 : LineWidth * (IsText ? 100 : 12);
-                Geometry g = Shape(IsText ? Letters.Path : Figure());
-                void Ink(string fill, string edge)
+                Geometry g = Shape(IsText ? Manga.Grown(Letters.Path, Grow, Columns, (Columns ? Letters.Height : Letters.Width) * 50) : Figure());
+                void Colour(string fill, string edge)
                 {
-                    if (line > 0) d.DrawGeometry(null, new Pen(Fill(edge), line * 2) { LineJoin = PenLineJoin.Round }, g);
+                    if (line > 0) d.DrawGeometry(null, Edge(edge, line * 2), g);
                     if (fill.Length > 0) d.DrawGeometry(Fill(fill), null, g);
                 }
                 if (Shadow)
                 {
                     double by = IsText ? 6 + line * .5 : 1.2;
                     d.PushTransform(new TranslateTransform(by * k * .8, by * k)); d.PushTransform(new ScaleTransform(k * (IsText ? Wide : 1), k));
-                    Ink("#1A1018", "#1A1018"); d.Pop(); d.Pop();
+                    Colour("#1A1018", "#1A1018"); d.Pop(); d.Pop();
                 }
                 d.PushTransform(new ScaleTransform(k * (IsText ? Wide : 1), k));
-                Ink(Color, Line);
+                Colour(Color, Line);
+                if (IsBubble && Text.Trim().Length > 0)
+                {
+                    Lettering n = Manga.Words(this, out double f); d.PushTransform(new ScaleTransform(f, f)); d.DrawGeometry(Fill(Ink), null, Shape(n.Path)); d.Pop();
+                }
                 if (Kind == "barcode")
                 {
                     d.DrawGeometry(Fill("#111111"), null, Shape(Bars()));
@@ -135,12 +164,20 @@ namespace ItemMaker
             d.Pop(); d.Pop();
         }
 
+        private Pen Edge(string colour, double width)
+        {
+            var p = new Pen(Fill(colour), width) { LineJoin = PenLineJoin.Round };
+            if (Kind == "whisper") { p.DashStyle = new DashStyle(new[] { 1.6, 1.1 }, 0); p.DashCap = PenLineCap.Flat; }
+            return p;
+        }
+
         // ---- kept next to the item
 
         public Dictionary<string, object> ToJson() => new Dictionary<string, object>
         {
             { "kind", Kind }, { "text", Text }, { "font", Font }, { "color", Color }, { "line", Line }, { "x", R(X) }, { "y", R(Y) }, { "size", R(Size) }, { "wide", R(Wide) }, { "line_width", R(LineWidth) }, { "angle", R(Angle) },
-            { "spacing", R(Spacing) }, { "w", R(W) }, { "h", R(H) }, { "shadow", Shadow }, { "columns", Columns }, { "align", Align }
+            { "spacing", R(Spacing) }, { "w", R(W) }, { "h", R(H) }, { "shadow", Shadow }, { "columns", Columns }, { "align", Align },
+            { "zoom", R(Zoom) }, { "px", R(PX) }, { "py", R(PY) }, { "middle", R(Middle) }, { "grow", R(Grow) }, { "tail", Tail }, { "tx", R(TX) }, { "ty", R(TY) }, { "ink", Ink }, { "paint", Look }, { "paint_w", R(PaintW) }, { "tone", Tone }, { "cuts", Cuts?.Select(c => (object)Math.Round(c, 5)).ToList() }
         };
         private static double R(double v) => Math.Round(v, 4);
         public static Layer FromJson(object o)
@@ -148,8 +185,10 @@ namespace ItemMaker
             string S(string k, string d) => Json.At(o, k) as string ?? d;
             double V(string k, double d) => Json.Number(Json.At(o, k)) ? Convert.ToDouble(Json.At(o, k), CultureInfo.InvariantCulture) : d;
             bool B(string k) => Json.At(o, k) is bool b && b;
+            double[] cuts = Json.List(Json.At(o, "cuts")).Where(Json.Number).Select(c => Convert.ToDouble(c, CultureInfo.InvariantCulture)).ToArray();
             return new Layer { Kind = S("kind", "text"), Text = S("text", ""), Font = S("font", FontFile.Title), Color = S("color", "#FFFFFF"), Line = S("line", ""), X = V("x", .5), Y = V("y", .5), Size = V("size", .1), Wide = V("wide", 1), LineWidth = V("line_width", .1),
-                Angle = V("angle", 0), Spacing = V("spacing", 0), W = V("w", .3), H = V("h", .1), Shadow = B("shadow"), Columns = B("columns"), Align = (int)V("align", 0) };
+                Angle = V("angle", 0), Spacing = V("spacing", 0), W = V("w", .3), H = V("h", .1), Shadow = B("shadow"), Columns = B("columns"), Align = (int)V("align", 0),
+                Zoom = V("zoom", 1), PX = V("px", .5), PY = V("py", .5), Middle = V("middle", .5), Grow = V("grow", 0), Tail = B("tail"), TX = V("tx", 0), TY = V("ty", 0), Ink = S("ink", "#1A1018"), Look = S("paint", ""), PaintW = V("paint_w", 0), Tone = Tones.Known(S("tone", "")), Cuts = cuts.Length >= 6 && cuts.Length % 2 == 0 ? cuts : null };
         }
     }
 
@@ -160,8 +199,10 @@ namespace ItemMaker
         public Pic Twin;                               // of pages: the picture with mosaics, which gets the same words
         public string Paper = "#FFFFFF";
         public double Aspect = .7, Zoom = 1, X = .5, Y = .5;   // which part of the picture shows
+        public string Tone = "";                       // how the picture looks in black and white, "" in colour
         public int Tall;                               // the height the game shows, 0 when any will do
         public List<Layer> Layers = new List<Layer>();
+        public int Half; public string Pair = "";       // of a picture across two pages: 1 the left half, 2 the right one, and what the two have in common
 
         /// The part of the picture that shows, in parts of the picture.
         internal Rect Frame() { Rect r = Place(Aspect, 1); return new Rect(-r.X / r.Width, -r.Y / r.Height, Aspect / r.Width, 1 / r.Height); }
@@ -171,12 +212,12 @@ namespace ItemMaker
         internal void FrameZoom(double zoom) { Rect f = Frame(); double cx = f.X + f.Width / 2, cy = f.Y + f.Height / 2; Zoom = Math.Max(1, Math.Min(5, zoom)); Rect n = Frame(); FrameTo(cx - n.Width / 2, cy - n.Height / 2); }
 
         public Artwork Copy() { var a = (Artwork)MemberwiseClone(); a.Layers = Layers.Select(l => l.Copy()).ToList(); return a; }
-        public bool Plain => Base != null && (Tall == 0 || Tall == Base.Full().PixelHeight) && Layers.Count == 0 && Zoom == 1 && Math.Abs(Aspect - (double)Base.Image.PixelWidth / Base.Image.PixelHeight) < .004;
+        public bool Plain => Base != null && Tone.Length == 0 && (Tall == 0 || Tall == Base.Full().PixelHeight) && Layers.Count == 0 && Zoom == 1 && Math.Abs(Aspect - (double)Base.Image.PixelWidth / Base.Image.PixelHeight) < .004;
 
         internal void Draw(DrawingContext d, double w, double h, Func<Pic, BitmapSource> full)
         {
             if (Base == null || Zoom < 1) { if (Paper.Length > 0) d.DrawRectangle(Layer.Fill(Paper), null, new Rect(0, 0, w, h)); }
-            if (Base != null) d.DrawImage(full(Base), Place(w, h));
+            if (Base != null) { Rect at = Place(w, h); d.DrawImage(Tones.See(Base, Tone, at.Height / h, full), at); }
             foreach (Layer l in Layers) l.Draw(d, w, h, full);
         }
         /// Where the whole picture lies when the canvas is w times h.
@@ -201,7 +242,7 @@ namespace ItemMaker
             var v = new DrawingVisual(); RenderOptions.SetBitmapScalingMode(v, BitmapScalingMode.HighQuality);
             using (DrawingContext d = v.RenderOpen()) Draw(d, w, hh, Full);
             var r = new RenderTargetBitmap(w, hh, 96, 96, PixelFormats.Pbgra32); r.Render(v); r.Freeze();
-            Pic made = Pic.Of(r); made.Edit = this;
+            Pic made = Pic.Of(r); made.Edit = this; foreach (Pic p in pictures.Keys) p.Toned = null;   // large, and quickly made again
             if (Twin != null) { Artwork t = Copy(); t.Base = Twin; t.Twin = null; Pic m = t.Render(); made.Mosaic = m.Bytes; made.MosaicExt = m.Ext; }
             return made;
         }
@@ -218,7 +259,7 @@ namespace ItemMaker
                 string Give(string n, Pic p) { if (p == null) return null; Put(n + p.Ext, p.Bytes); return n + p.Ext; }
                 var layers = new List<object>(); int i = 0;
                 foreach (Layer l in a.Layers) { Dictionary<string, object> j = l.ToJson(); if (l.Image != null) j["image"] = Give(name + "-" + ++i, l.Image); layers.Add(j); }
-                var o = new Dictionary<string, object> { { "made", Mark(kv.Value.Bytes) }, { "base", Give(name, a.Base) }, { "twin", Give(name + "-0", a.Twin) }, { "paper", a.Paper }, { "aspect", Math.Round(a.Aspect, 5) }, { "zoom", Math.Round(a.Zoom, 4) }, { "x", Math.Round(a.X, 4) }, { "y", Math.Round(a.Y, 4) }, { "layers", layers } };
+                var o = new Dictionary<string, object> { { "made", Mark(kv.Value.Bytes) }, { "base", Give(name, a.Base) }, { "twin", Give(name + "-0", a.Twin) }, { "paper", a.Paper }, { "aspect", Math.Round(a.Aspect, 5) }, { "zoom", Math.Round(a.Zoom, 4) }, { "x", Math.Round(a.X, 4) }, { "y", Math.Round(a.Y, 4) }, { "half", a.Half }, { "pair", a.Pair }, { "tone", a.Tone }, { "layers", layers } };
                 Put(name + ".json", new System.Text.UTF8Encoding(false).GetBytes(JsonText.Write(o)));
             }
             // what earlier edits left
@@ -239,11 +280,30 @@ namespace ItemMaker
                 if (Json.At(o, "made") as string != Mark(made.Bytes)) return null;
                 double V(string k, double d) => Json.Number(Json.At(o, k)) ? Convert.ToDouble(Json.At(o, k), CultureInfo.InvariantCulture) : d;
                 Pic Load(object n) => n is string s && s.Length > 0 && s.IndexOfAny(new[] { '/', '\\', ':' }) < 0 ? Pic.Load(Path.Combine(folder, s)) : null;
-                var a = new Artwork { Base = Load(Json.At(o, "base")), Twin = Load(Json.At(o, "twin")), Paper = Json.At(o, "paper") as string ?? "#FFFFFF", Aspect = V("aspect", .7), Zoom = V("zoom", 1), X = V("x", .5), Y = V("y", .5) };
-                foreach (object l in Json.List(Json.At(o, "layers"))) { Layer x = Layer.FromJson(l); if (x.Kind == "picture") { x.Image = Load(Json.At(l, "image")); if (x.Image == null) continue; } a.Layers.Add(x); }
+                var a = new Artwork { Base = Load(Json.At(o, "base")), Twin = Load(Json.At(o, "twin")), Paper = Json.At(o, "paper") as string ?? "#FFFFFF", Aspect = V("aspect", .7), Zoom = V("zoom", 1), X = V("x", .5), Y = V("y", .5), Half = (int)V("half", 0), Pair = Json.At(o, "pair") as string ?? "", Tone = Tones.Known(Json.At(o, "tone") as string) };
+                foreach (object l in Json.List(Json.At(o, "layers"))) { Layer x = Layer.FromJson(l); if (x.Kind == "picture") { x.Image = Load(Json.At(l, "image")); if (x.Image == null) continue; } else if (x.IsPanel) x.Image = Load(Json.At(l, "image")); a.Layers.Add(x); }
                 return a;
             }
             catch (Exception) { return null; }
+        }
+    }
+
+    /// The card at the top of a clear file's or a mouse pad's bag.
+    public static class HeaderCard
+    {
+        internal static void Print(Artwork a, string title, string by, string band, string ink, string font)
+        {
+            double A = a.Aspect; int n = Convert.ToInt32(band.TrimStart('#').Substring(0, 6), 16); bool dark = (n >> 16 & 255) * .3 + (n >> 8 & 255) * .59 + (n & 255) * .11 < 150;
+            void Put(string t, double y, double h, string color, string f) { if (string.IsNullOrWhiteSpace(t)) return; var l = new Layer { Text = t.Trim().Replace("\n", " "), X = A / 2, Y = y, Font = f, Color = color, Line = "", LineWidth = 0, Size = h }; l.X = .5; l.Extent(out double w, out double _); if (w > A * .9) l.Size *= A * .9 / w; a.Layers.Add(l); }
+            // the hole for the hook is in the middle of the upper edge
+            a.Layers.Add(new Layer { Kind = "box", X = .5, Y = .56, W = A * 1.1, H = .42, Color = band, Line = "" });
+            Put(title, .56, .26, dark ? "#FFFFFF" : "#1A1018", font); Put(by, .88, .11, ink, FontFile.Plain);
+        }
+        /// What is printed on it when the item has no picture for it.
+        public static Pic Make(string title, string by, double shape, Pic cover)
+        {
+            string band = "#8A3FD1"; if (cover != null) { Color c = cover.Tint; band = "#" + c.R.ToString("X2") + c.G.ToString("X2") + c.B.ToString("X2"); }
+            var a = new Artwork { Aspect = shape, Paper = "#FBFAF7", Tall = 320 }; Print(a, title, by, band, "#1A1018", FontFile.Plain); return a.Render();
         }
     }
 
@@ -251,7 +311,7 @@ namespace ItemMaker
     public class ArtSide
     {
         public string Id, Name; public Artwork Art; public bool Touched, Free;   // Free: takes the shape of its picture
-        public Action<Pic> Set;
+        public Action<Pic> Set; public Action<Artwork> Give;       // Give: for whoever finishes the picture on their own
     }
 
     /// What the picture editor does, for the window of the desktop program and the page in the game.
@@ -321,14 +381,19 @@ namespace ItemMaker
             double usual = f.W / f.H; bool free = f.Decor != null || f.Id == CustomItems.Shared.Charm.Id || f.Id == "dakimakura" || f.Id == "figure_loose" || f.Id == "prop";
             if (f.IsSet) usual = PictureUse.Cover(it).Aspect; if (f.Id == "dakimakura") usual = 1000 / 2400.0;
             Add("cover", f.IsSet ? "Picture" : f.Back ? "Cover" : "Picture", it.Cover ?? (it.UsesShape && it.Shape != null ? Preview.Portrait(it) : null), usual, free, p => it.Cover = p);
-            if (f.Spine) Add("spine", "Spine", it.Spine, f.D / f.H, false, p => it.Spine = p);
-            if (f.Back) Add("back", "Back", it.Back, usual, false, p => it.Back = p);
+            if (f.Spine) Add("spine", f.SideName, it.Spine, f.SideShape, false, p => it.Spine = p);
+            if (f.Back) Add("back", f.BackName, it.Back, f.BackShape > 0 ? f.BackShape : usual, false, p => it.Back = p);
             if (!free) Sides[0].Art.Tall = PictureUse.Cover(it).H;
             At = Math.Max(0, Sides.FindIndex(s => s.Id == side));
         }
         public ArtSession(Item it, string name, Pic pic, Action<Pic> set, PictureUse use = null) { Item = it; mine = pic; bool own = use == null || use.Cut; Add("one", name, pic, own ? .7 : use.Aspect, own, set); if (!own) Art.Tall = use.H; }
+        /// A page, or two that lie next to each other.
+        public ArtSession(Item it, Artwork art, string name, bool wide, Action<Artwork> give) { Item = it; Page = true; Wide = wide; Sides.Add(new ArtSide { Id = "one", Name = name, Art = art.Copy(), Free = false, Give = give }); }
+        public bool Page, Wide, New;                   // New: to be kept even when nothing was done to it
+        /// Pages of books can be made of panels.
+        public bool Paged => Page && Item.Format.Pages == "Pages";
         /// A side can be cropped when it has a picture and a shape of its own.
-        public bool CanCrop => Art.Base != null && !Side.Free;
+        public bool CanCrop => Art.Base != null && !Side.Free && !Page;
 
         private void Add(string id, string name, Pic pic, double aspect, bool free, Action<Pic> set)
         {
@@ -343,7 +408,7 @@ namespace ItemMaker
         private class Moment { public int At, Selected; public List<Artwork> Art; public List<bool> Touched; }
         private readonly Stack<Moment> past = new Stack<Moment>(), future = new Stack<Moment>(); private string doing;
         private Moment Now() => new Moment { At = At, Selected = Art.Layers.IndexOf(Selected), Art = Sides.Select(s => s.Art.Copy()).ToList(), Touched = Sides.Select(s => s.Touched).ToList() };
-        public bool CanUndo => past.Count > 0; public bool CanRedo => future.Count > 0; public bool Changed => Sides.Any(s => s.Touched);
+        public bool CanUndo => past.Count > 0; public bool CanRedo => future.Count > 0; public bool Changed => Sides.Any(s => s.Touched); public bool Wanted => New || Changed;
 
         /// Call before a change. Changes of the same name in a row are undone together.
         public void Do(string what) { if (what != null && what == doing) return; doing = what; past.Push(Now()); future.Clear(); Side.Touched = true; }
@@ -364,15 +429,100 @@ namespace ItemMaker
         public Layer Put(Layer l) { Do(null); Art.Layers.Add(l); Selected = l; return l; }
         public Layer PutText()
         {
-            bool spine = Side.Id == "spine";
-            return Put(new Layer { Text = "Text", X = .5, Y = .5, Size = spine ? Art.Aspect * .7 : Math.Min(.12, Art.Aspect * .2), Angle = spine ? 90 : 0, LineWidth = spine ? 0 : .1, Line = spine ? "" : "#1A1018" });
+            bool spine = Side.Id == "spine" && Art.Aspect < 1;
+            return Put(new Layer { Text = "Text", X = Wide ? .75 : .5, Y = .5, Size = spine ? Art.Aspect * .7 : Math.Min(.12, Art.Aspect * .2), Angle = spine ? 90 : 0, LineWidth = spine ? 0 : .1, Line = spine ? "" : "#1A1018" });
         }
         public Layer PutShape(string kind) => Put(new Layer
         {
             Kind = kind, Color = kind == "burst" ? "#FFD92E" : "#FFFFFF", Line = kind == "barcode" ? "" : "#1A1018", LineWidth = .06, Text = kind == "barcode" ? "9 784000 " + (100000 + Math.Abs((Item.Title + "x").Aggregate(7, (a, c) => a * 31 + c)) % 900000) : "",
             W = Math.Min(Art.Aspect * .7, kind == "circle" || kind == "burst" ? .2 : .3), H = Math.Min(Art.Aspect * .7, kind == "barcode" ? .1 : .2)
         });
+        public void Paint(Layer l, Pic p, string look) { Do(null); PaintedWords.Put(l, p, look); }
+        /// The look that all pictures here have, null when they differ or there are none.
+        public string Tone
+        {
+            get { List<string> all = Art.Layers.Where(l => l.Image != null).Select(l => l.Tone).Concat(Art.Base != null ? new[] { Art.Tone } : new string[0]).Distinct().ToList(); return all.Count == 1 ? all[0] : null; }
+            set { Do(null); if (Art.Base != null) Art.Tone = value; foreach (Layer l in Art.Layers) if (l.Image != null) l.Tone = value; }
+        }
+        public bool Pictures => Art.Base != null || Art.Layers.Any(l => l.Image != null);
+        public void Unpaint(Layer l) { Do(null); PaintedWords.Back(l); }
         public Layer PutPicture(Pic p) { double a = (double)p.Image.PixelWidth / p.Image.PixelHeight, w = Math.Min(Art.Aspect * .6, .5 * a); return Put(new Layer { Kind = "picture", Image = p, W = w, H = w / a, Line = "" }); }
+
+        // ---- manga
+
+        /// What the list of things on the picture calls it. Panels have numbers, in the order they are read.
+        public string NameOf(Layer l) => l.IsPanel ? "Panel " + (Panels.ToList().IndexOf(l) + 1) + (l.Image == null ? ", empty" : "") : l.Label;
+
+        public IEnumerable<Layer> Panels => Art.Layers.Where(l => l.IsPanel);
+        /// Other panels, with the pictures of the ones before. What lies on top of them stays.
+        public void Layout(int n) => Layout(Manga.Panels(n, Wide, Art.Aspect));
+        public void Layout(List<Layer> all)
+        {
+            Do(null); List<Pic> had = Panels.Where(l => l.Image != null).Select(l => l.Image).ToList(); if (Art.Base != null) { had.Insert(0, Art.Base); Art.Base = Art.Twin = null; Art.Zoom = 1; Art.Paper = "#FFFFFF"; }
+            Art.Layers.RemoveAll(l => l.IsPanel || l.IsLines); for (int i = 0; i < all.Count && i < had.Count; i++) Show(all[i], had[i]);
+            Art.Layers.InsertRange(0, all); Selected = null;
+        }
+        /// Puts pictures into the panels that have none, in the order they are read. Says how many found a place.
+        public int Fill(IEnumerable<Pic> pictures)
+        {
+            var empty = new Queue<Layer>(Panels.Where(l => l.Image == null)); int n = 0; Do(null);
+            foreach (Pic p in pictures) { if (empty.Count == 0) break; Show(empty.Dequeue(), p); n++; }
+            return n;
+        }
+        /// Tall pictures show their upper part, where the faces are.
+        private static void Show(Layer l, Pic p) { l.Image = p; l.Zoom = 1; l.PX = l.PY = .5; if (p != null) l.PY = (double)p.Image.PixelHeight / p.Image.PixelWidth > l.H / l.W * 1.1 ? .12 : .5; }
+        public void PutInto(Layer panel, Pic p) { Do(null); Show(panel, p); }
+        private int OverPanels => Art.Layers.FindLastIndex(l => l.IsPanel || l.IsLines) + 1;
+        public Layer PutPanel() { Do(null); var l = new Layer { Kind = "panel", W = Math.Min(.5, Art.Aspect * .5), H = .3, Line = "#1A1018", LineWidth = .025 }; Art.Layers.Insert(OverPanels, l); return Selected = l; }
+        /// Cuts the chosen panel in two. False when it is too small for that.
+        public bool Split(bool down, double slant)
+        {
+            Layer l = Selected; if (l == null || !l.IsPanel) return false;
+            List<Layer> two = Manga.Split(l, down, .5, slant, Manga.Gap, Art.Aspect); if (two == null) return false;
+            Do(null); int at = Art.Layers.IndexOf(l); Art.Layers.RemoveAt(at); Art.Layers.InsertRange(at, two); Selected = two[0]; return true;
+        }
+        /// Over the chosen panel, or over the whole page.
+        public Layer PutLines(string kind)
+        {
+            Do(null); Layer p = Selected != null && Selected.IsPanel ? Selected : null;
+            var l = new Layer { Kind = kind, Color = "#1A1018", Line = "", X = p?.X ?? .5, Y = p?.Y ?? .5, W = p?.W ?? Art.Aspect, H = p?.H ?? 1, Angle = p?.Angle ?? 0, Cuts = p?.Cuts };
+            if (p != null) Art.Layers.Insert(Art.Layers.IndexOf(p) + 1, l); else Art.Layers.Add(l);
+            return Selected = l;
+        }
+        /// In the upper or lower part of the chosen panel, or in the middle of the page. Never over the edge.
+        private void Near(Layer l, double up)
+        {
+            if (Selected != null && Selected.IsPanel) { l.X = Selected.X; l.Y = Selected.Y + Selected.H * up; }
+            else if (Wide) l.X = .75;    // the fold would swallow the words
+            l.Extent(out double w, out double h); double mx = Math.Min(.5, (w / 2 + .02) / Art.Aspect), my = Math.Min(.5, h / 2 + .02); l.X = Math.Max(mx, Math.Min(1 - mx, l.X)); l.Y = Math.Max(my, Math.Min(1 - my, l.Y));
+        }
+        public Layer PutBubble(string kind)
+        {
+            double a = Math.Min(Art.Aspect, 1); var l = new Layer { Kind = kind, Text = Manga.Japanese ? "\u3053\u3093\u306B\u3061\u306F" : "Hello!", Columns = Manga.Japanese, Font = kind == "shout" ? FontFile.Title : FontFile.Plain, Color = "#FFFFFF", Line = "#1A1018", LineWidth = .025, Size = .03, W = Math.Min(.26, a * .4), H = .15, Tail = kind != "caption" && kind != "shout", TX = -.05, TY = .13 };
+            if (Manga.Japanese) { l.W = Math.Min(.15, a * .25); l.H = .22; l.TY = .17; } if (kind == "caption") { l.W = Math.Min(.3, a * .5); l.H = .06; } if (kind == "shout") { l.Size = .04; l.H = Math.Max(l.H, .18); }
+            if (Selected != null && Selected.IsPanel)
+            {
+                // in an upper corner, where it hides no face: on the right, where reading starts, and on the left when there is one already
+                Layer p = Selected; double left = p.X * Art.Aspect - p.W / 2, top = p.Y - p.H / 2; l.W = Math.Min(l.W, p.W * .5); l.H = Math.Min(l.H, p.H * .5);
+                bool taken = Art.Layers.Any(o => o.IsBubble && o.X * Art.Aspect > p.X * Art.Aspect && o.X * Art.Aspect < left + p.W && o.Y > top && o.Y < top + p.H);
+                l.X = (taken ? left + l.W / 2 + .015 : left + p.W - l.W / 2 - .015) / Art.Aspect; l.Y = top + l.H / 2 + .015; l.TX = l.W * (taken ? .3 : -.3); l.TY = l.H * .8;
+                return Put(l);
+            }
+            Near(l, -.28); return Put(l);
+        }
+        /// One of somebody's own, or the start of a new one.
+        public Layer PutSound(OwnSound own)
+        {
+            Layer l = own != null ? own.Words.Copy() : new Layer { Text = Manga.Japanese ? "\u97F3" : "YOUR SOUND", Font = Manga.Japanese ? "ReggaeOne-Regular.ttf" : "Bangers-Regular.ttf", Color = "#FFFFFF", LineWidth = .07, Angle = -6 };
+            double size = own != null ? l.Size : .1, a = Math.Min(Art.Aspect, 1); l.Size = 1; l.Extent(out double w, out double h); l.Size = Math.Min(size, Math.Min(a * .9 / w, .9 / h)); l.X = l.Y = .5; Near(l, .2); return Put(l);
+        }
+        public Layer PutSound(int n)
+        {
+            Manga.Sound s = Manga.Sounds[n]; bool ja = Manga.Japanese; double a = Math.Min(Art.Aspect, 1);
+            var l = new Layer { Text = ja ? s.Ja : s.En, Font = ja ? "ReggaeOne-Regular.ttf" : "Bangers-Regular.ttf", Color = s.Fill, Line = s.Line, LineWidth = s.Edge * .6, Angle = s.Angle, Grow = s.Grow, Columns = ja && s.Down, Size = 1 };
+            l.Extent(out double w, out double h); l.Size = Math.Min(.14, Math.Min(a * .5 / w, .4 / h)); Near(l, .2); return Put(l);
+        }
+
         private readonly Pic mine;
         public static bool Rim = true;    // stickers get a white edge
 
@@ -407,20 +557,24 @@ namespace ItemMaker
 
         // ---- the mouse; everything in pixels of a canvas that is w times h
 
-        private string grab; private double gx, gy, fx, fy, fs, fw, fh, fa;
+        private string grab; private double gx, gy, fx, fy, fs, fw, fh, fa, fz, ft; private int corner;
+        public static bool Frames;                     // dragging a panel moves the panel and not the picture in it
         public bool SnapX, SnapY;
-        /// The corners of the selected thing, then the point to turn it with.
+        /// The corners of the selected thing, then the point to turn it with, then the end of a bubble's tail.
         public double[][] Corners(double w, double h)
         {
             if (Selected == null) return null;
             Selected.Extent(out double ew, out double eh); double pad = Math.Max(4, (Selected.Line.Length > 0 && Selected.IsText ? Selected.LineWidth * Selected.Size * h : 0)), x = ew * h / 2 + pad, y = eh * h / 2 + pad, a = Selected.Angle * Math.PI / 180, c = Math.Cos(a), s = Math.Sin(a);
-            return new[] { (-x, -y), (x, -y), (x, y), (-x, y), (0d, -y - 22) }.Select(p => new[] { Selected.X * w + p.Item1 * c - p.Item2 * s, Selected.Y * h + p.Item1 * s + p.Item2 * c }).ToArray();
+            return new[] { (-x, -y), (x, -y), (x, y), (-x, y), (0d, -y - 22) }.Concat(Selected.IsBubble && Selected.Tail ? new[] { (Selected.TX * h, Selected.TY * h) } : new (double, double)[0]).Select(p => new[] { Selected.X * w + p.Item1 * c - p.Item2 * s, Selected.Y * h + p.Item1 * s + p.Item2 * c }).ToArray();
         }
         private Layer Hit(double px, double py, double w, double h)
         {
-            foreach (Layer l in Enumerable.Reverse(Art.Layers))
+            // lines lie over whole panels, so they are only taken when they are chosen already or there is nothing else
+            foreach (Layer l in new[] { Selected != null && Selected.IsLines ? Selected : null }.Concat(Enumerable.Reverse(Art.Layers).Where(l => !l.IsLines)).Concat(Enumerable.Reverse(Art.Layers).Where(l => l.IsLines)))
             {
+                if (l == null) continue;
                 l.Extent(out double ew, out double eh); double a = -l.Angle * Math.PI / 180, dx = px - l.X * w, dy = py - l.Y * h, x = dx * Math.Cos(a) - dy * Math.Sin(a), y = dx * Math.Sin(a) + dy * Math.Cos(a);
+                if (l.IsPanel || l.IsLines) { if (Manga.Within(l, x / h, y / h)) return l; continue; }
                 if (Math.Abs(x) <= Math.Max(8, ew * h / 2 + 3) && Math.Abs(y) <= Math.Max(8, eh * h / 2 + 3)) return l;
             }
             return null;
@@ -429,10 +583,10 @@ namespace ItemMaker
         {
             Rest(); grab = null; double[][] c = Corners(w, h);
             bool Near(double[] p) => Math.Abs(p[0] - px) < 11 && Math.Abs(p[1] - py) < 11;
-            if (c != null && Near(c[4])) grab = "turn"; else if (c != null && c.Take(4).Any(Near)) grab = "size";
-            else { Selected = Hit(px, py, w, h); grab = Selected != null ? "move" : Art.Base != null ? "picture" : null; }
+            if (c != null && c.Length > 5 && Near(c[5])) grab = "tail"; else if (c != null && Near(c[4])) grab = "turn"; else if (c != null && c.Take(4).Any(Near)) { corner = Array.FindIndex(c, Near); grab = Selected.IsPanel || Selected.IsBubble || Selected.IsLines ? "corner" : "size"; }
+            else { Selected = Hit(px, py, w, h); grab = Selected != null ? Selected.IsPanel && Selected.Image != null && !Frames ? "inside" : "move" : Art.Base != null ? "picture" : null; }
             gx = px; gy = py; fx = Selected?.X ?? Art.X; fy = Selected?.Y ?? Art.Y;
-            if (Selected != null) { fs = Selected.Size; fw = Selected.W; fh = Selected.H; fa = Selected.Angle; }
+            if (Selected != null) { fs = Selected.Size; fw = Selected.W; fh = Selected.H; fa = Selected.Angle; fz = Selected.PX; ft = Selected.PY; if (grab == "tail") { fz = Selected.TX; ft = Selected.TY; } }
         }
         /// True when something changed.
         public bool Move(double px, double py, double w, double h)
@@ -445,6 +599,24 @@ namespace ItemMaker
                 Do("drag"); if (Math.Abs(roomX) >= 1) Art.X = Math.Max(0, Math.Min(1, fx + (px - gx) / roomX)); if (Math.Abs(roomY) >= 1) Art.Y = Math.Max(0, Math.Min(1, fy + (py - gy) / roomY)); return true;
             }
             Do("drag"); double cx = fx * w, cy = fy * h;
+            if (grab == "inside" || grab == "corner" || grab == "tail")
+            {
+                // how far the mouse went, seen from the thing itself and in parts of the height
+                Layer l = Selected; double t = -l.Angle * Math.PI / 180, ux = (px - gx) / h, uy = (py - gy) / h, dx = ux * Math.Cos(t) - uy * Math.Sin(t), dy = ux * Math.Sin(t) + uy * Math.Cos(t);
+                if (grab == "tail") { l.TX = fz + dx; l.TY = ft + dy; }
+                else if (grab == "inside")
+                {
+                    Rect r = Manga.Inside(l); double mx = l.W - r.Width, my = l.H - r.Height;
+                    if (mx < -1e-4) l.PX = Math.Max(0, Math.Min(1, fz + dx / mx)); if (my < -1e-4) l.PY = Math.Max(0, Math.Min(1, ft + dy / my));
+                }
+                else
+                {
+                    // the corner across stays where it is
+                    int sx = corner == 0 || corner == 3 ? -1 : 1, sy = corner < 2 ? -1 : 1; l.W = Math.Max(.02, Math.Min(4, fw + sx * dx)); l.H = Math.Max(.02, Math.Min(3, fh + sy * dy));
+                    double ox = sx * (l.W - fw) / 2, oy = sy * (l.H - fh) / 2; l.X = fx + (ox * Math.Cos(t) + oy * Math.Sin(t)) * h / w; l.Y = fy - ox * Math.Sin(t) + oy * Math.Cos(t);
+                }
+                return true;
+            }
             if (grab == "move")
             {
                 Selected.X = Math.Max(-.1, Math.Min(1.1, fx + (px - gx) / w)); Selected.Y = Math.Max(-.1, Math.Min(1.1, fy + (py - gy) / h));
@@ -461,7 +633,7 @@ namespace ItemMaker
         public void Up() { grab = null; SnapX = SnapY = false; Rest(); }
 
         /// Gives every side that was changed its finished picture.
-        public void Finish() { foreach (ArtSide s in Sides.Where(s => s.Touched)) s.Set(s.Art.Base == null && s.Art.Layers.Count == 0 && s.Id != "spine" && s.Id != "back" ? null : s.Art.Render()); }
+        public void Finish() { foreach (ArtSide s in Sides.Where(s => s.Touched || New)) if (s.Give != null) s.Give(s.Art); else s.Set(!Page && s.Art.Base == null && s.Art.Layers.Count == 0 && s.Id != "spine" && s.Id != "back" ? null : s.Art.Render()); }
     }
 
     /// Where a picture lies when it is looked at closely: scale 1 fits the window.
@@ -537,6 +709,7 @@ namespace ItemMaker
                 side.Touched = true; Artwork a = side.Art; List<Layer> l = a.Layers; l.Clear(); double A = a.Aspect;
                 Layer Text(string t, double x, double yy, double w, double h, double most, string font, string fill, string line = "", double edge = 0, bool wrap = false, bool columns = false)
                 { var q = new Layer { Text = t, X = x, Y = yy, Font = font, Color = fill, Line = line, LineWidth = edge, Columns = columns }; Fit(q, w, h, most, wrap); l.Add(q); return q; }
+                if (A > 3) { a.Base = null; a.Paper = paper; HeaderCard.Print(a, title, by, y.Mark, y.Ink, y.Font); continue; }
                 if (side.Id == "spine")
                 {
                     a.Base = null; a.Paper = paper; double room = A * .74;

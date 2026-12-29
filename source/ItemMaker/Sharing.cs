@@ -61,6 +61,33 @@ namespace ItemMaker
         }
     }
 
+    /// Makes a folder, or changes one: its name, and what lies in it.
+    internal class FolderWindow : ShareWindow
+    {
+        private readonly List<Item> items; private readonly string old; private readonly TextBox name; private readonly Func<Func<string>, string> run;
+
+        /// The owner does the work, as it has an item of its own open: it gives back what went wrong.
+        public FolderWindow(Window owner, ResourceDictionary res, List<Item> all, string folder, Func<Func<string>, string> run) : base(owner, res, folder == null ? "New folder" : "Change folder", "Tick the items that belong in it. Folders only sort your list, the store stays the same.")
+        {
+            old = folder; this.run = run; items = all.OrderBy(i => folder != null && ItemFolders.Under(i.Dir) == folder ? 0 : 1).ToList();
+            head.Children.Add(new TextBlock { Text = "Name", Style = (Style)res["Label"], Margin = new Thickness(0, 14, 0, 4) });
+            head.Children.Add(name = new TextBox { Text = folder ?? "", MaxLength = 100 }); AutomationProperties.SetName(name, "Name"); name.TextChanged += (s, e) => Count(); name.KeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Enter && go.IsEnabled) { e.Handled = true; Go(); } };
+            head.Children.Add(new TextBlock { Text = "For a folder inside a folder, write both: Series/Volumes. A name that starts with _ switches everything in it off.", TextWrapping = TextWrapping.Wrap, Style = (Style)res["Hint"], Margin = new Thickness(0, 6, 0, 0) });
+            foreach (Item i in items) { string under = ItemFolders.Under(i.Dir); Row(Item.Find(i.Dir, "cover") ?? Item.Find(i.Dir, "pack") ?? Item.Find(i.Dir, "header"), i.Name, i.Format.Name + (under.Length > 0 && under != folder ? ", in " + under : ""), null, false, folder != null && under == folder, true); }
+            if (items.Count == 0) list.Children.Add(new TextBlock { Text = "There are no items yet.", Style = (Style)res["Hint"] });
+            if (folder != null) { var away = new Button { Style = (Style)res["Link"], Content = "Remove this folder and keep its items", Foreground = Ui.Bad, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 10) }; away.Click += (s, e) => End(() => Folders.Remove(old) ? "The folder was removed. Its items are still here." : "The items were taken out. The folder has other files in it, so it is still there."); options.Children.Add(away); }
+            Loaded += (s, e) => { name.Focus(); name.CaretIndex = name.Text.Length; }; Count();
+        }
+        private void End(Func<string> act) { string wrong = run(act); if (wrong == null) Close(); else Say(wrong, false); }
+        protected override void Count() { go.Content = old == null ? "Create folder" : "Save folder"; go.IsEnabled = Folders.Clean(name.Text).Length > 0; all.Content = boxes.Any(b => b.IsChecked != true) ? "Select all" : "Select none"; all.IsEnabled = boxes.Count > 0; Say(null, true); }
+        protected override void Go()
+        {
+            if (Folders.Wrong(name.Text, old) is string wrong) { Say(wrong, false); return; }
+            string now = Folders.Clean(name.Text); List<string> some = items.Where((x, n) => boxes[n].IsChecked == true).Select(i => i.Dir).ToList();
+            End(() => { Folders.Arrange(old, now, some); return old == null ? "The folder \u201C" + Folds.Name(now) + "\u201D was made." : "The folder was saved."; });
+        }
+    }
+
     internal class ExportWindow : ShareWindow
     {
         private readonly List<Item> items; private bool editable;

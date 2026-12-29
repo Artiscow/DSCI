@@ -17,18 +17,19 @@ using UnityEngine.UIElements;
 
 namespace CustomItems
 {
-    /// Everything custom is sold in the game's own store, under a tab of its own next to the game's suppliers. That tab has four
+    /// Everything custom is sold in the game's own store, under a tab of its own next to the game's suppliers. That tab has five
     /// pages, and each is one of the game's order pages (goods, furniture, floors and walls, capsules), which then show custom items only.
     internal static class Store
     {
-        public const string App = "order", Goods = "custom_goods", Decor = "custom_decor", Toys = "custom_toys", Rooms = "custom_rooms", Site = "custom-goods-market.jp";
+        public const string App = "order", Goods = "custom_goods", Decor = "custom_decor", Toys = "custom_toys", Rooms = "custom_rooms", Sold = "custom_sales", Site = "custom-goods-market.jp";
         public const string NameEn = "Custom Goods Market";
         private const UiScreen Furniture = (UiScreen)201, Capsules = (UiScreen)211;
 
         /// The Custom tab is open.
         public static bool On { get; private set; }
 
-        private static readonly (string id, string en, string ja)[] tabs = { (Goods, "Goods and cards", "グッズ・カード"), (Decor, "Decorations", "装飾"), (Rooms, "Floors and walls", "床と壁"), (Toys, "Capsule toys", "カプセルトイ") };
+        private static readonly (string id, string en, string ja)[] tabs = { (Goods, "Goods and cards", "グッズ・カード"), (Decor, "Decorations", "装飾"), (Rooms, "Floors and walls", "床と壁"), (Toys, "Capsule toys", "カプセルトイ"), (Sold, "Sales", "売上") };
+        private static bool sales;   // the page about sales, which lies over the one for decorations
 
         public static bool Mine(string id) => id != null && (id.StartsWith("custom-") || id.StartsWith("standee_custom-") || id.StartsWith("tcg_cs") || id.StartsWith("tcgs_cs"));
 
@@ -38,7 +39,7 @@ namespace CustomItems
             void Before(Type t, string method, string mine) => h.Patch(AccessTools.Method(t, method) ?? throw new Exception(t.Name + "." + method + " is missing"), Me(mine));
             void After(Type t, string method, string mine) => h.Patch(AccessTools.Method(t, method) ?? throw new Exception(t.Name + "." + method + " is missing"), null, Me(mine));
 
-            section = AccessTools.FieldRefAccess<DepthPcScreen, string>("section"); furnitureTab = AccessTools.FieldRefAccess<DepthPcScreen, string>("tab");
+            barOf = AccessTools.FieldRefAccess<DepthPcScreen, PcAppBar>("bar"); section = AccessTools.FieldRefAccess<DepthPcScreen, string>("section"); furnitureTab = AccessTools.FieldRefAccess<DepthPcScreen, string>("tab");
             dist = AccessTools.FieldRefAccess<OrderScreen, string>("dist");
 
             After(typeof(Distributors), nameof(Distributors.Of), nameof(AfterOf));
@@ -85,8 +86,8 @@ namespace CustomItems
         public static void Show(string tab)
         {
             IUiNavigator nav = UiHub.Nav;
-            if (tab == Toys && (GachaHub.Pc == null || !GachaHub.InstallOn(nav)) || (tab == Decor || tab == Rooms) && DepthHub.Pc == null) { HsSfx.Error(); return; }
-            On = true;
+            if (tab == Toys && (GachaHub.Pc == null || !GachaHub.InstallOn(nav)) || (tab == Decor || tab == Rooms || tab == Sold) && DepthHub.Pc == null) { HsSfx.Error(); return; }
+            On = true; sales = tab == Sold;
             PcApps.Opened(App);
             UiScreen to = tab == Goods ? UiScreen.OrderPc : tab == Toys ? Capsules : Furniture;
             foreach (UiScreen s in new[] { UiScreen.OrderPc, Furniture, Capsules }) if (s != to && nav.IsOpen(s)) nav.Close(s);
@@ -95,7 +96,7 @@ namespace CustomItems
                 Live.Sync();
                 DepthHub.PcTab = tab == Rooms ? "interior" : "furniture"; DepthHub.PcSection = tab == Rooms ? null : Decor;
                 // Decorations and floors are pages of the same screen, which only looks at these when it opens. When it is open it notices the next moment.
-                if (nav.IsOpen(Furniture) && (nav as HsUIRoot)?.GetScreen(Furniture) is DepthPcScreen page) { furnitureTab(page) = DepthHub.PcTab; if (tab == Rooms) page.InteriorSelect(null, null); }
+                if (nav.IsOpen(Furniture) && (nav as HsUIRoot)?.GetScreen(Furniture) is DepthPcScreen page) { furnitureTab(page) = DepthHub.PcTab; if (tab == Rooms) page.InteriorSelect(null, null); else { AfterFurniture(page); barOf(page)?.SetBrowser(PcApps.SiteUrl("furniture", "")); } }
             }
             nav.Open(to);
             if (tab == Goods) Supplier(Goods);
@@ -196,7 +197,7 @@ namespace CustomItems
 
         // ---- decorations
 
-        private static AccessTools.FieldRef<DepthPcScreen, string> section, furnitureTab;
+        private static AccessTools.FieldRef<DepthPcScreen, string> section, furnitureTab; private static AccessTools.FieldRef<DepthPcScreen, PcAppBar> barOf;
 
         private static bool BeforeFurniture(DepthPcScreen __instance)
         {
@@ -218,12 +219,14 @@ namespace CustomItems
         {
             if (!On) return;
             bool rooms = furnitureTab(__instance) == "interior";
+            Sales.Show(__instance.Root.Q("body"), __instance.Root.Q("footer"), sales && !rooms);
             VisualElement sections = __instance.Root.Q("body")?.Q(null, "dp-chips");
             if (sections != null && !rooms) sections.style.display = DisplayStyle.None;
             Dress(__instance.Root);
             Tabs(__instance.Root.Q("tabs"));
-            Pages(__instance.Root, "pc-browserbar", rooms ? Rooms : Decor);
+            Pages(__instance.Root, "pc-browserbar", rooms ? Rooms : sales ? Sold : Decor);
             if (rooms && __instance.Root.Q("body")?.Q<Label>(null, "fo__owned") is Label seller) seller.text = LocText.Pick("Your own. Buy one once and it is yours for every room.", "自作の内装材。一度買えばどの部屋にも使えます。");
+            if (sales && !rooms) return;
             if (rooms ? !Surface.all.Any(s => !s.withdrawn) : __instance.Root.Q(null, "dp-grid")?.childCount == 0) Empty(__instance);
         }
 
@@ -299,7 +302,7 @@ namespace CustomItems
         /// And back, when it is opened as the game's own page.
         private static void Undress(VisualElement root)
         {
-            if (!dressed.Remove(root)) return;
+            Sales.Show(root.Q("body"), root.Q("footer"), false); if (!dressed.Remove(root)) return;
             root.UnregisterCallback<GeometryChangedEvent>(Refit);
             Fit(root, HsUiScale.ScreenMin.y); Bar(root, false); Pages(root, "", null);
             VisualElement bar = root.Q("tabs"); if (bar == null) return;
@@ -384,7 +387,7 @@ namespace CustomItems
 
         private static void AfterSite(string id, ref string __result)
         {
-            if (On && id == "furniture") __result = Site + "/catalog/decorations";
+            if (On && id == "furniture") __result = Site + (sales ? "/my-sales" : "/catalog/decorations");
             if (On && id == "interior") __result = Site + "/catalog/floors-and-walls";
             if (On && id == "gacha") __result = Site + "/catalog/capsule-toys";
         }

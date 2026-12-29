@@ -82,7 +82,7 @@ namespace CustomItems.Maker
                 Add(right);
 
                 timer = schedule.Execute(Look).Every(150);
-                if (!work.Busy) work.Connect();
+                if (!work.Busy) { work.People.Again(); work.Places.Again(); work.Connect(); }
                 Look();
             }
 
@@ -99,10 +99,12 @@ namespace CustomItems.Maker
             {
                 if (C == null) { work.Connect(); return; }
                 if (cutting != null) { work.Cut(uses[at], cutting.Bytes); return; }
-                if (text.Trim().Length == 0) { Status("Describe the picture first.", true); form.Q<Box>()?.Focus(); return; }
+                if (uses[at].Words != null && C.PoseFile(Model) == null) { Status("This model cannot paint text yet. See what is missing on the left.", true); return; }
+                if ((uses[at].Words != null ? uses[at].Look : text).Trim().Length == 0) { Status(uses[at].Words != null ? "Choose a look first, or describe one." : "Describe the picture first.", true); form.Q<Box>()?.Focus(); return; }
                 if (editing != null) { Status("Save the style first, or cancel it.", true); return; }
+                if (saving != null) { Status("Save the " + savingIn.Word + " first, or cancel it.", true); return; }
                 work.Set.Save();
-                work.Draw(Model, uses[at], text, clear && C.CanCut);
+                work.Draw(Model, uses[at], uses[at].Words != null ? uses[at].Look : text, clear && C.CanCut);
             }
             private void Status(string s, bool bad) { status.text = s ?? ""; status.style.color = bad ? Bad : Soft; status.Show(!string.IsNullOrEmpty(s)); }
 
@@ -133,6 +135,8 @@ namespace CustomItems.Maker
                     VisualElement pic = Col().Size(t.width * k, t.height * k).Round(4).Back(Pink); pic.Picture(t);
                     Button see = Tap(() => Enlarge(file), new Hshop.UI.HsIcon("search")).Back(White).Pad(5, 5).Round(6); see.style.position = Position.Absolute; see.style.right = see.style.bottom = 6; see.tooltip = "See it large";
                     Button bin = Tap(() => Delete(new[] { file }), Sign("bin", Bad)).Back(White).Pad(5, 5).Round(6); bin.style.position = Position.Absolute; bin.style.left = bin.style.bottom = 6; bin.tooltip = "Delete it from this computer";
+                    // words are wide and low, so the buttons go below them
+                    if (uses[at].Words != null) { VisualElement both = Col().Size(Math.Max(80, t.width * k), t.height * k + 42).Put(pic); pic.style.alignSelf = Align.Center; pic.pickingMode = PickingMode.Ignore; pic = both; }
                     pic.Add(see); pic.Add(bin); pic.pickingMode = PickingMode.Position;
                     Button b = null; b = Tap(() => Pick(b), pic).Pad(5, 5).Gap(0, 8, 8).Border(2.5f, None); b.userData = file;
                     wall.Insert(0, b);
@@ -192,7 +196,7 @@ namespace CustomItems.Maker
             private void Form()
             {
                 form.Clear();
-                form.Add(Text(cutting != null ? "Remove the background" : many ? "Make pictures" : "Make a picture", 26, true));
+                form.Add(Text(cutting != null ? "Remove the background" : uses[at].Words != null ? "Paint this text" : many ? "Make pictures" : "Make a picture", 26, true));
                 if (C == null) { if (!work.Busy) Lost(); return; }
                 if (cutting != null)
                 {
@@ -214,11 +218,18 @@ namespace CustomItems.Maker
                     for (int i = 0; i < uses.Count; i++) { int n = i; Choice c = null; c = new Choice(uses[n].SideName, () => { at = n; clear = uses[at].Cut; wall.Clear(); picked.Clear(); shown = 0; before = work.For(uses[at]).Length; Wall(); Sized(); tip.text = uses[at].Tip; tip.Show(tip.text.Length > 0); foreach (Choice o in both) o.On = o == c; }) { On = at == n }; both.Add(c); row.Add(c); }
                     form.Add(row); form.Add(tip = Hint(uses[at].Tip)); tip.Show(uses[at].Tip.Length > 0);
                 }
+                if (uses[at].Words != null) LookPart();
+                else
+                {
                 Head("What should it show?", uses.Count > 1 ? 6 : 16);
                 form.Add(Many("For example: 1girl, witch, red cloak, holding a lantern, night forest, smile", 1500, text, 104, v => text = v));
                 form.Add(sizes = Hint("").Gap(6)); Sized();
-                Tell("Short tags with commas work best." + (many ? " For different " + uses[at].Name + ", change the words and press the button again." : ""));
+                Tell("Short tags with commas work best." + (many ? " For different pictures, change the words and press the button again." : ""));
+                if (uses[at].Posed) SavedPart(work.People);
+                if (uses[at].Placed) SavedPart(work.Places);
                 Styles();
+                if (uses[at].Posed) PosePart();
+                }
                 if (uses[at].Cut)
                 {
                     Button c = Check("Make the background transparent", v => clear = v, out Action<bool> show); show(clear && C.CanCut); c.SetEnabled(C.CanCut); form.Add(c.Gap(14));
@@ -244,6 +255,148 @@ namespace CustomItems.Maker
                 Tell("Any workflow that makes a picture. In ComfyUI, save it with Export (API). Write %prompt% where the description goes, or leave your text there and it is replaced.", 0);
                 form.Add(Row().Gap(8).Put(Small("Choose a workflow", () => Dialogs.Choose("Choose a workflow", "ComfyUI workflow (API)|*.json", false, f => work.Use(f[0])))));
                 Address();
+            }
+
+            /// For painted words: what they are made of. The letters themselves come from the font.
+            private void LookPart()
+            {
+                Layer l = uses[at].Words; Tell("\u201C" + l.Label + "\u201D in " + (FontFile.Get(l.Font)?.Name ?? "its font") + ". The letters keep this shape, so the spelling stays right.", 10);
+                if (C.PoseFile(Model) == null) Shapes();
+                Head("What should it look like?", 14); VisualElement looks = Row(true); form.Add(looks);
+                Box box = Many("For example: autumn leaves, orange and red", 1000, uses[at].Look, 80, v => uses[at].Look = v);
+                for (int i = 0; i < PaintedWords.Looks.GetLength(0); i++) { string words = PaintedWords.Looks[i, 1]; looks.Add(Small(PaintedWords.Looks[i, 0], () => { uses[at].Look = words; box.Value = words; }).Gap(0, 6, 6)); }
+                form.Add(box); Tell("Pick a look and change its words if you like. Every picture turns out differently, so make a few.");
+            }
+            private void Shapes()
+            {
+                if (Model.Kind == "own") { Tell("Your own workflows cannot paint text. Choose another model below.", 10); return; }
+                if (C.PoseTooOld(Model)) { Tell("Painting text needs a newer ComfyUI. Update ComfyUI, then open this again.", 10); return; }
+                if (Model.Kind == "sd15") { Tell("To paint text with this model, put a depth ControlNet for SD 1.5 into ComfyUI's models/controlnet folder, or choose another model below.", 10); return; }
+                Tell("This needs one more file for ComfyUI, the same one as for poses.", 10); bool anime = Model.Kind == "anima"; Starter[] set = anime ? Starter.AnimePose : Starter.XlPose;
+                Offer(set, "Download it (" + Starter.Gb(PictureWork.Left(C, set)) + ")", anime ? Starter.AnimePosePage : Starter.XlPosePage, "");
+            }
+
+            // ---- characters and scenes that stay the same
+
+            private Saved saving, savedAs; private SavedList savingIn; private string savedError;
+            internal void Choose(SavedList list, Saved s, bool on) { savedError = null; try { list.Choose(s, on); } catch (Exception ex) { savedError = ex.Message; savingIn = list; } Form(); }
+            private static Texture2D Shown(Saved s) { try { return s.Shown?.Image.Texture; } catch (Exception) { return null; } }
+            private void SavedPart(SavedList list)
+            {
+                bool places = list.Places; Head(places ? "Scene" : "Characters", 14);
+                if (saving != null && savingIn == list) { EditSaved(); return; }
+                List<Saved> all = list.All;
+                if (all.Count > 0)
+                {
+                    ScrollView v = Scroll(); v.style.flexGrow = 0; v.style.maxHeight = 250; VisualElement tiles = v.contentContainer; tiles.style.flexDirection = FlexDirection.Row; tiles.style.flexWrap = Wrap.Wrap;
+                    foreach (Saved x in all)
+                    {
+                        Saved s = x; float w = places ? 112 : 76, h = places ? 70 : 88; VisualElement face = Col().Size(w, h).Round(4).Back(Panel); face.style.justifyContent = Justify.Center; face.style.alignItems = Align.Center;
+                        if (Shown(s) is Texture2D t) { face.Picture(t); if (!places) face.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Top); } else face.Add(Text("No picture", 12, false, Soft, false));
+                        Label name = Text(s.Name, 13, true, null, false).Gap(3); name.style.maxWidth = w; VisualElement one = Col().Put(face, name); one.style.alignItems = Align.Center; one.style.width = w;
+                        Button b = Tap(() => Choose(list, s, !list.Chosen.Contains(s)), one).Pad(4, 4).Gap(0, 6, 6).Border(2.5f, list.Chosen.Contains(s) ? Berry : None).Round(8); b.tooltip = s.Words.Length > 0 ? s.Words : s.Name; tiles.Add(b);
+                    }
+                    form.Add(v);
+                }
+                else Tell(places ? "Save a place once, and use it as the background of many pictures." : "Save how somebody looks once, and they look the same in every picture you choose them for.", 0);
+                if (savedError != null && savingIn == list) { Label wrong = Error(); form.Add(wrong); Fail(wrong, savedError); }
+                Saved now = places ? list.Chosen.FirstOrDefault() : null;
+                if (now?.Picture != null)
+                {
+                    if (Model.Kind == "own") Tell("Only the words go into your own workflow, not the picture of the scene.");
+                    else
+                    {
+                        Head("How closely to follow its picture", 4); VisualElement way = Row(); var ways = new List<Choice>();
+                        for (int i = 0; i < Poses.Ways.Length; i++) { int n = i; Choice c = null; c = new Choice(Poses.Ways[n], () => { list.Close = n; foreach (Choice o in ways) o.On = o == c; }) { On = list.Close == n }; ways.Add(c); way.Add(c); }
+                        form.Add(way); Tell("Closely keeps the place the same and makes people small in it. Loosely gives people more room, but changes the place.");
+                    }
+                }
+                else if (list.Chosen.Count > 0 && !places) Tell(list.Chosen.Count > 1 ? "Their looks are added to your description. Models sometimes mix up the looks of two people." : "The look is added to your description, so only write what happens.");
+                VisualElement r = Row(true).Gap(8); form.Add(r);
+                r.Add(Small("New " + list.Word, () => Change(list, null)).Gap(0, 6, 6));
+                if (now?.Picture != null && Model.Kind != "own") r.Add(Small("Choose the part", () => { Model.Size(uses[at].Aspect, out int w, out int h); screen.Lay(new CropPanel(now.Part((double)w / h), a => { now.Zoom = a.Zoom; now.X = a.X; now.Y = a.Y; })); }).Gap(0, 6, 6));
+                foreach (Saved x in list.Chosen) { Saved s = x; r.Add(Small("Change " + s.Name, () => Change(list, s)).Gap(0, 6, 6)); }
+            }
+            internal void Change(SavedList list, Saved s) { savedAs = s; saving = s?.Copy() ?? new Saved(); savingIn = list; savedError = null; Form(); }
+            internal void Give(string file)
+            {
+                try { saving.Picture = Pic.Load(file).Bytes; saving = saving.Copy(); savedError = null; } catch (Exception x) { savedError = x.Message; }
+                Form();
+            }
+            internal Saved Saving => saving;           // for the tests, like the next one
+            internal void KeepSaved() { try { savingIn.Keep(saving, savedAs); saving = null; savedError = null; } catch (Exception x) { savedError = x.Message; } Form(); }
+
+            private void EditSaved()
+            {
+                Saved e = saving; SavedList list = savingIn; bool places = list.Places; VisualElement p = Col().Back(Panel).Round(8).Pad(12, 14); form.Add(p);
+                p.Put(Caption("Name"), new Box(places ? "For example: Old library" : "For example: Yuki", 40, v => e.Name = v) { Value = e.Name }, Caption("What " + (places ? "it looks" : "they look") + " like").Gap(12, 0, 6),
+                    Many(places ? "For example: old library, green walls, round window, wooden stairs" : "For example: 1girl, long silver hair, side braid, purple eyes, round glasses, navy coat, orange scarf", 1000, e.Words, 104, v => e.Words = v),
+                    Hint(places ? "Name what makes the place special. With a picture, a few words are enough." : "Write everything that must never change: hair, eyes, clothes, colours. The more exact, the more alike your pictures get. Leave out the pose and the place.").Gap(6), Caption("Picture").Gap(12, 0, 6));
+                if (e.Picture != null && Shown(e) is Texture2D t) { float k = Mathf.Min(220f / t.width, 180f / t.height); VisualElement pic = Col().Size(t.width * k, t.height * k).Round(4).Gap(0, 0, 8); pic.Picture(t); p.Add(pic); }
+                p.Add(Row(true).Put(Small("Use the picked picture", () => { if (picked.Count != 1) { savedError = "Pick one picture on the right first."; Form(); } else Give(picked[0]); }).Gap(0, 6, 6), Small("Choose a picture", () => Dialogs.Choose("Choose a picture", Dialogs.Pictures, false, f => { if (!closed && saving != null) Give(f[0]); })).Gap(0, 6, 6),
+                    e.Picture != null ? Link("Remove", () => { e.Picture = null; saving = e.Copy(); Form(); }) : null));
+                p.Add(Hint(places ? "New pictures start from this one, so the room stays the same. A picture without people works best." : "For you, to recognise them. The model only reads the words.").Gap(2));
+                if (savedError != null) { Label wrong = Error(); p.Add(wrong); Fail(wrong, savedError); }
+                p.Add(Row(true).Gap(12).Put(Small("Save " + list.Word, KeepSaved).Gap(0, 6), Small("Cancel", () => { saving = null; savedError = null; Form(); }).Gap(0, 6),
+                    savedAs != null ? Link("Delete", () => Hshop.UI.HsConfirm.Show(screen.Root, "Delete from this computer?", "\u201C" + savedAs.Name + "\u201D is deleted for good. Pictures you made with it stay.", "Delete", () => { try { list.Drop(savedAs); saving = null; savedError = null; } catch (Exception x) { savedError = "It could not be deleted: " + x.Message; } Form(); })) : null));
+            }
+
+            private string poseError; private readonly Dictionary<string, Texture2D> poseShots = new Dictionary<string, Texture2D>();
+            internal void AddPose(string file)
+            {
+                poseError = null;
+                try { work.Poses.Add(file); } catch (Exception e) { poseError = e.Message; }
+                Form();
+            }
+            private void PosePart()
+            {
+                Poses all = work.Poses;
+                form.Add(Row().Gap(16, 0, 6).Put(Caption("Pose"), Kit.Fill(), all.Chosen != null && C.PoseFile(Model) != null ? Link("Delete pose", () => Hshop.UI.HsConfirm.Show(screen.Root, "Delete from this computer?", "This pose is deleted for good. Pictures you made with it stay.", "Delete", DropPose)).Pad(0, 8) : null));
+                if (C.PoseFile(Model) == null)
+                {
+                    if (Model.Kind == "own") { Tell("Poses do not go into your own workflows. Choose another model to use one.", 0); return; }
+                    if (C.PoseTooOld(Model)) { Tell("Poses need a newer ComfyUI. Update ComfyUI, then open this again.", 0); return; }
+                    if (Model.Kind == "sd15") { Tell("For poses with this model, put a depth ControlNet for SD 1.5 into ComfyUI's models/controlnet folder.", 0); return; }
+                    Tell("You can choose how the figure stands or sits. This needs one more file for ComfyUI.", 0);
+                    bool anime = Model.Kind == "anima"; Starter[] set = anime ? Starter.AnimePose : Starter.XlPose;
+                    Offer(set, "Download it (" + Starter.Gb(PictureWork.Left(C, set)) + ")", anime ? Starter.AnimePosePage : Starter.XlPosePage, "");
+                    return;
+                }
+                string[] files = all.All;
+                if (files.Length > 0)
+                {
+                    ScrollView s = Scroll(); s.style.flexGrow = 0; s.style.maxHeight = 232; VisualElement tiles = s.contentContainer; tiles.style.flexDirection = FlexDirection.Row; tiles.style.flexWrap = Wrap.Wrap;
+                    void Tile(string file, string name, VisualElement inside)
+                    {
+                        Button b = Tap(() => { all.Chosen = file; poseError = null; Form(); }, inside).Pad(4, 4).Gap(0, 6, 6).Border(2.5f, all.Chosen == file ? Berry : None).Round(8); b.tooltip = name; tiles.Add(b);
+                    }
+                    VisualElement none = Col().Size(68, 90).Round(4).Back(Panel); none.style.justifyContent = Justify.Center; none.style.alignItems = Align.Center; none.pickingMode = PickingMode.Ignore;
+                    Tile(null, "No pose", none.Put(Text("No pose", 13, true, null, false)));
+                    for (int i = 0; i < files.Length; i++)
+                    {
+                        if (!poseShots.TryGetValue(files[i], out Texture2D t)) try { poseShots[files[i]] = t = Load(files[i]); } catch (Exception) { continue; }
+                        VisualElement p = Col().Size(68, 90).Round(4).Back(Color.black); p.pickingMode = PickingMode.Ignore; p.Picture(t, true); Tile(files[i], "Pose " + (i + 1), p);
+                    }
+                    form.Add(s);
+                }
+                else Tell("Choose how the figure stands or sits. Without a pose, the model decides.", 0);
+                if (all.Chosen != null)
+                {
+                    Head("How closely to follow it", 4);
+                    VisualElement way = Row(); var ways = new List<Choice>();
+                    for (int i = 0; i < Poses.Ways.Length; i++) { int n = i; Choice c = null; c = new Choice(Poses.Ways[n], () => { all.Close = n; foreach (Choice o in ways) o.On = o == c; }) { On = all.Close == n }; ways.Add(c); way.Add(c); }
+                    form.Add(way);
+                    Tell("Name the pose in your description too, for example \u201Csitting\u201D or \u201Cwaving\u201D. That helps a lot.");
+                }
+                form.Add(Row().Gap(10).Put(Small("Use my own pose", () => Dialogs.Choose("Choose a depth picture", "Pictures|*.png;*.jpg;*.jpeg", false, f => { if (!closed) AddPose(f[0]); })).Gap(0, 6),
+                    Small("Find poses online", () => Application.OpenURL(Poses.Site)).Gap(0, 6)));
+                if (poseError != null) { Label wrong = Error(); form.Add(wrong); Fail(wrong, poseError); }
+                Tell("The website opens in your browser, outside the game. It is in Japanese and also has 18+ poses. Open a pose, press the download button below it, then choose the file here.", 8);
+            }
+            internal void DropPose()
+            {
+                try { work.Poses.Delete(work.Poses.Chosen); poseError = null; } catch (Exception e) { poseError = "It could not be deleted: " + e.Message; }
+                Form();
             }
 
             /// The look all pictures share.

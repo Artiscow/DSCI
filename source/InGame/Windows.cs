@@ -55,6 +55,8 @@ namespace System.Windows.Media
     internal enum BrushMappingMode { Absolute, Relative }
     internal enum BitmapScalingMode { HighQuality }
     internal enum PenLineJoin { Round }
+    internal enum PenLineCap { Flat }
+    internal class DashStyle { public readonly double[] Dashes; public DashStyle(IEnumerable<double> d, double offset) { Dashes = d.ToArray(); } }
     internal static class RenderOptions { public static void SetBitmapScalingMode(object o, BitmapScalingMode m) { } }
 
     internal abstract class Brush { public void Freeze() { } }
@@ -69,7 +71,7 @@ namespace System.Windows.Media
         public ImageBrush(BitmapSource image) { Image = image; }
     }
     internal static class Brushes { public static readonly Brush White = new SolidColorBrush(Colors.White), Black = new SolidColorBrush(Colors.Black); }
-    internal class Pen { public Brush Brush; public double Thickness; public PenLineJoin LineJoin; public Pen(Brush b, double t) { Brush = b; Thickness = t; } }
+    internal class Pen { public Brush Brush; public double Thickness; public PenLineJoin LineJoin; public DashStyle DashStyle; public PenLineCap DashCap; public Pen(Brush b, double t) { Brush = b; Thickness = t; } }
 
     internal abstract class Transform { internal abstract D2.Matrix M { get; } }
     internal class ScaleTransform : Transform { public double X, Y; public ScaleTransform(double x, double y) { X = x; Y = y; } internal override D2.Matrix M => new D2.Matrix((float)X, 0, 0, (float)Y, 0, 0); }
@@ -241,6 +243,7 @@ namespace System.Windows.Media
         public void Dispose() { }
 
         public void PushTransform(Transform t) => steps.Add(g => { states.Push(g.Save()); g.MultiplyTransform(t.M); });
+        public void PushClip(Geometry o) => steps.Add(g => { states.Push(g.Save()); g.SetClip(o.Path, D2.CombineMode.Intersect); });
         public void Pop() => steps.Add(g => g.Restore(states.Pop()));
         public void DrawImage(BitmapSource img, Rect r) => steps.Add(g => Draw(g, img, new Rect(0, 0, 1, 1), r));
         public void DrawText(FormattedText t, Point at) => DrawGeometry(t.Brush, null, t.BuildGeometry(at));
@@ -318,7 +321,7 @@ namespace System.Windows.Media
                     break;
                 }
             }
-            if (p != null) using (var x = new D.Pen(((SolidColorBrush)p.Brush).Color.F, (float)p.Thickness) { LineJoin = D2.LineJoin.Round, StartCap = D2.LineCap.Round, EndCap = D2.LineCap.Round }) g.DrawPath(x, o);
+            if (p != null) using (var x = new D.Pen(((SolidColorBrush)p.Brush).Color.F, (float)p.Thickness) { LineJoin = D2.LineJoin.Round, StartCap = D2.LineCap.Round, EndCap = D2.LineCap.Round }) { if (p.DashStyle != null) { x.DashPattern = p.DashStyle.Dashes.Select(d => (float)d).ToArray(); x.StartCap = x.EndCap = D2.LineCap.Flat; } g.DrawPath(x, o); }
         }
     }
 
@@ -344,6 +347,12 @@ namespace System.Windows.Media.Imaging
             if (System.Threading.Interlocked.Add(ref held, size) > 500_000_000) { GC.Collect(); GC.WaitForPendingFinalizers(); }
         }
         private long size;
+        internal static BitmapSource Create(int w, int h, double dpiX, double dpiY, PixelFormat f, object palette, byte[] px, int stride)
+        {
+            var b = new D.Bitmap(w, h, DI.PixelFormat.Format32bppArgb); DI.BitmapData d = b.LockBits(new D.Rectangle(0, 0, w, h), DI.ImageLockMode.WriteOnly, DI.PixelFormat.Format32bppArgb);
+            try { for (int y = 0; y < h; y++) Marshal.Copy(px, y * stride, d.Scan0 + y * d.Stride, w * 4); } finally { b.UnlockBits(d); }
+            var s = new BitmapSource(); s.Hold(b); return s;
+        }
         /// Gives the pixels back at once, for pictures that are made many times a second.
         internal void Free() { if (size == 0) return; System.Threading.Interlocked.Add(ref held, -size); size = 0; Bitmap.Dispose(); GC.SuppressFinalize(this); }
         ~BitmapSource() { System.Threading.Interlocked.Add(ref held, -size); if (size > 0) Bitmap.Dispose(); }

@@ -22,6 +22,19 @@ namespace ItemMaker
         public bool Back, Spine, SpineOnRight;
         public string Pages;          // the name of its pages, null = it has none
         public DecorKind Decor;       // set for decorations
+        /// Goods in a clear bag with a printed card on top, which has a picture of its own. It is kept as the item's spine.
+        public double CardShape; public double SideShape => CardShape > 0 ? CardShape : D / H; public double BackShape = 0; public double BackOf => BackShape > 0 ? BackShape : W / H;
+        public string SideName => CardShape > 0 ? "Card on top" : "Spine"; public string BackName => BackShape > 0 ? "Card, back side" : "Back";
+        private static Format file, pad;
+        /// Some goods have another shape than the others.
+        public Format For(string model)
+        {
+            if (Id != "goods" || model == null) return this;
+            if (model.StartsWith("goods_file")) return file ?? (file = new Format { Id = Id, Name = Name, Icon = Icon, W = .22, H = .314, D = .006, PriceFactor = PriceFactor, Back = true, Spine = true, CardShape = 4.44, CoverHint = "1000 x 1427" });
+            // the rubber side of a mouse pad has no print, so its back picture goes on the back of the card
+            if (model.StartsWith("goods_pad")) return pad ?? (pad = new Format { Id = Id, Name = Name, Icon = Icon, W = .24, H = .197, D = .006, PriceFactor = PriceFactor, Back = true, Spine = true, CardShape = 4.86, BackShape = 4.87, CoverHint = "1220 x 1000" });
+            return this;
+        }
         public bool IsSet => Id == Sets.Gacha || Id == Sets.Cards;   // many prizes or cards in one item
 
         public static readonly Format[] All =
@@ -63,7 +76,7 @@ namespace ItemMaker
         private static Format Deco(string id, string name, string icon) => new Format { Id = id, Name = name, Icon = icon, W = DecorKind.Get(id).Surface != null ? 1 : .707, H = 1, Decor = DecorKind.Get(id) };
         public bool IsSurface => Decor?.Surface != null;   // a floor or wallpaper
         /// What it is called in the middle of a sentence.
-        public string Word => Id == "dvd" ? "DVD" : Id == "game" ? "PC game" : Id == "prop" ? "3D object" : Name.ToLower();
+        public string Word => Id == "dvd" ? "DVD" : Id == "game" ? "PC game" : Id == "prop" ? "3D object" : BackShape > 0 ? "mouse pad" : CardShape > 0 ? "clear file" : Name.ToLower();
 
         public static Format Get(string id)
         {
@@ -115,6 +128,7 @@ namespace ItemMaker
             return i;
         }
         public Artwork Edit;      // what it was put together from in the picture editor
+        internal List<KeyValuePair<string, BitmapSource>> Toned;   // in black and white, as it was last drawn
         private Outline outline;
         /// Where a cutout of this picture is cut.
         public Outline Outline
@@ -190,6 +204,12 @@ namespace ItemMaker
             return px;
         }
 
+        /// A picture that is in memory already.
+        public static Pic Of(byte[] bytes)
+        {
+            BitmapFrame f = BitmapDecoder.Create(new MemoryStream(bytes), BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad).Frames[0];
+            return new Pic { Bytes = bytes, Ext = bytes.Length > 1 && bytes[0] == 0xFF && bytes[1] == 0xD8 ? ".jpg" : ".png", Image = Preview(bytes, f.PixelWidth, f.PixelHeight) };
+        }
         public static Pic Of(BitmapSource image)
         {
             var enc = new PngBitmapEncoder();
@@ -298,6 +318,123 @@ namespace ItemMaker
     }
 
     /// The Items folder. An item is a folder with an item.json; folders without one only keep things in order, as deep as you like.
+    /// The item list in both programs: items in a folder of their own lie under its name, which can be folded.
+    public static class Folds
+    {
+        private static HashSet<string> closed; private static string file;
+
+        private static HashSet<string> Shut()
+        {
+            if (closed != null) return closed;
+            closed = new HashSet<string>(StringComparer.OrdinalIgnoreCase); string config = Path.GetFullPath(Path.Combine(ItemFolders.Root, "..", "..", "..", "config"));
+            file = Path.Combine(Directory.Exists(config) ? config : Path.GetFullPath(Path.Combine(ItemFolders.Root, "..")), "CustomItems.Folders.json");
+            try { if (File.Exists(file) && Json.Read(File.ReadAllText(file)) is Dictionary<string, object> d && d.TryGetValue("closed", out object v) && v is List<object> l) foreach (object o in l) closed.Add(o + ""); } catch (Exception) { }
+            return closed;
+        }
+        private static void Keep() { try { File.WriteAllText(file, JsonText.Write(new Dictionary<string, object> { ["closed"] = closed.Select(s => (object)s).ToList() })); } catch (Exception) { } }
+
+        public static void Renamed(string was, string now) { foreach (string f in Shut().Where(c => (c + "/").StartsWith(was + "/", StringComparison.OrdinalIgnoreCase)).ToList()) { closed.Remove(f); if (now != null) closed.Add(now + f.Substring(was.Length)); } Keep(); }
+        public static bool Closed(string folder) => Shut().Contains(folder);
+        public static void Turn(string folder) { if (!Shut().Remove(folder)) closed.Add(folder); Keep(); }
+        /// Is it, or a folder around it, closed?
+        public static bool Hidden(string folder) => Up(folder).Any(Closed);
+        /// The folder of an item is opened, when the item itself is.
+        public static bool Still;   // while items are being moved around, nothing opens by itself
+        public static bool Reveal(string dir) { if (Still) return false; List<string> shut = Up(ItemFolders.Under(dir)).Where(Closed).ToList(); foreach (string f in shut) closed.Remove(f); if (shut.Count > 0) Keep(); return shut.Count > 0; }
+        public static string Outer(string folder) => folder.Contains('/') ? folder.Substring(0, folder.LastIndexOf('/')) : "";
+        private static IEnumerable<string> Up(string folder) { for (string f = folder; f.Length > 0; f = Outer(f)) yield return f; }
+        public static int Depth(string folder) => folder.Length == 0 ? 0 : folder.Count(c => c == '/') + 1;
+
+        /// The loose items first, as "", then every folder with what lies directly in it.
+        public static List<KeyValuePair<string, List<Item>>> Of(List<Item> all)
+        {
+            var by = new Dictionary<string, List<Item>>(StringComparer.OrdinalIgnoreCase) { [""] = new List<Item>() };
+            foreach (string e in Folders.All()) by[e] = new List<Item>();
+            foreach (Item it in all) { string u = ItemFolders.Under(it.Dir); foreach (string f in Up(u)) if (!by.ContainsKey(f)) by[f] = new List<Item>(); by[u].Add(it); }
+            return by.OrderBy(b => string.Join("\u0001", b.Key.Split('/').Select(n => n.TrimStart('_'))), StringComparer.OrdinalIgnoreCase).ToList();
+        }
+        public static bool In(Item it, string folder) => (ItemFolders.Under(it.Dir) + "/").StartsWith(folder + "/", StringComparison.OrdinalIgnoreCase);
+        public static string Name(string folder) => folder.Substring(folder.LastIndexOf('/') + 1).TrimStart('_');
+        public static string About(string folder, int items, int broken) => (items == 0 ? "Empty" : items == 1 ? "1 item" : items + " items") + (Name(folder).Length < folder.Length - folder.LastIndexOf('/') - 1 ? ", off" : "") + (broken > 0 ? ", " + broken + " to fix" : "");
+    }
+
+    /// Making, naming and filling the folders that items lie in. They are plain folders in Items, written here as "Series/Volumes".
+    public static class Folders
+    {
+        private static readonly List<KeyValuePair<string, string>> moves = new List<KeyValuePair<string, string>>();
+
+        public static string Full(string folder) => folder.Length == 0 ? ItemFolders.Root : Path.Combine(ItemFolders.Root, folder.Replace('/', Path.DirectorySeparatorChar));
+        /// Every folder that is not an item, the empty ones too.
+        public static List<string> All() { var found = new List<string>(); if (ItemFolders.Root != null && Directory.Exists(ItemFolders.Root)) ItemFolders.Look(ItemFolders.Root, 0, new List<string>(), found); return found.Select(d => ItemFolders.Under(Path.Combine(d, "x"))).ToList(); }
+
+        public static string Clean(string name) => string.Join("/", (name ?? "").Split('/', '\\').Select(p => p.Trim()).Where(p => p.Length > 0));
+        /// What is wrong with a name for a new folder, or for the folder that has the old one. Null when it can be used.
+        public static string Wrong(string name, string old)
+        {
+            string n = Clean(name); if (n.Length == 0) return "Give the folder a name.";
+            if (n.Length > 100) return "This name is too long.";
+            foreach (string p in n.Split('/'))
+            {
+                char bad = p.FirstOrDefault(c => c < ' ' || "<>:\"|?*".IndexOf(c) >= 0); if (bad != 0) return bad < ' ' ? "This name has a sign in it that Windows does not allow." : "A folder's name cannot have " + bad + " in it.";
+                if (p.StartsWith(".") || p.EndsWith(".")) return "A folder's name cannot start or end with a dot.";
+                if (Regex.IsMatch(p, @"^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$", RegexOptions.IgnoreCase)) return "Windows does not allow the name \u201C" + p + "\u201D.";
+            }
+            if (old != null && n.Equals(old, StringComparison.OrdinalIgnoreCase)) return null;
+            if (old != null && (n + "/").StartsWith(old + "/", StringComparison.OrdinalIgnoreCase)) return "A folder cannot go into itself.";
+            string at = ""; foreach (string p in n.Split('/')) { at += (at.Length > 0 ? "/" : "") + p; if (ItemFolders.IsItem(Full(at))) return "\u201C" + p + "\u201D is the folder of an item. Choose another name."; }
+            return Directory.Exists(Full(n)) || File.Exists(Full(n)) ? "There is already a folder with this name." : null;
+        }
+
+        public static void Begin() => moves.Clear();
+        /// Where something is now that was there before Begin.
+        public static string Now(string dir)
+        {
+            foreach (var m in moves) if ((dir + Path.DirectorySeparatorChar).StartsWith(m.Key + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) dir = m.Value + dir.Substring(m.Key.Length);
+            return dir;
+        }
+        private static void Move(string from, string to)
+        {
+            try { if (from.Equals(to, StringComparison.OrdinalIgnoreCase)) { string between = from + "~"; Directory.Move(from, between); from = between; Directory.Move(from, to); from = to; } else Directory.Move(from, to); }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { throw new Exception("\u201C" + Path.GetFileName(from).TrimStart('_') + "\u201D could not be moved. Is it open in another program?"); }
+            moves.Add(new KeyValuePair<string, string>(from, to));
+        }
+
+        public static void Make(string name) => Directory.CreateDirectory(Full(Clean(name)));
+        public static void Rename(string old, string name)
+        {
+            string now = Clean(name); if (now == old) return;
+            Directory.CreateDirectory(Full(Folds.Outer(now))); Move(Full(old), Full(now)); Folds.Renamed(old, now);
+        }
+        /// Puts an item into a folder, "" for none.
+        public static void Put(string dir, string folder)
+        {
+            if (ItemFolders.Under(dir).Equals(folder, StringComparison.OrdinalIgnoreCase)) return;
+            string parent = Full(folder), name = Path.GetFileName(dir), bare = name.TrimStart('_'), free = Item.FreeFolder(parent, bare);
+            // without an ID of its own it goes by its folder's name, which must not change then
+            if (free != bare && !Item.Load(dir, false).Json.ContainsKey("id")) throw new Exception("There is already a folder called \u201C" + bare + "\u201D there. Save the item once, then it can be moved.");
+            Move(dir, Path.Combine(parent, (name.StartsWith("_") ? "_" : "") + free));
+        }
+        /// Exactly these items lie directly in the folder afterwards. The ones taken out go one folder up.
+        public static void Fill(string folder, IEnumerable<string> dirs)
+        {
+            var want = new HashSet<string>(dirs, StringComparer.OrdinalIgnoreCase);
+            foreach (string d in ItemFolders.All()) if (want.Contains(d)) Put(d, folder); else if (ItemFolders.Under(d).Equals(folder, StringComparison.OrdinalIgnoreCase)) Put(d, Folds.Outer(folder));
+        }
+        /// A new folder, or an old one under the name it has now, with exactly these items.
+        public static void Arrange(string old, string name, List<string> dirs) { if (old == null) Make(name); else Rename(old, name); Fill(Clean(name), dirs.Select(Now).ToList()); }
+        /// Takes a folder away. Everything in it goes one folder up. False when it had other files, so it is still there.
+        public static bool Remove(string folder)
+        {
+            string dir = Full(folder), up = Folds.Outer(folder); List<string> inside = All().Where(f => Folds.Outer(f).Equals(folder, StringComparison.OrdinalIgnoreCase)).ToList();
+            foreach (string f in inside) if (Directory.Exists(Path.Combine(Full(up), Path.GetFileName(Full(f))))) throw new Exception("There is already a folder called \u201C" + Folds.Name(f) + "\u201D outside. Rename one of them first.");
+            Fill(folder, new string[0]);
+            foreach (string f in inside) { string to = (up.Length > 0 ? up + "/" : "") + Path.GetFileName(Full(f)); Move(Full(f), Full(to)); Folds.Renamed(f, to); }
+            Folds.Renamed(folder, null);
+            if (Directory.GetFileSystemEntries(dir).Length > 0) return false;
+            Directory.Delete(dir); return true;
+        }
+    }
+
     public static class ItemFolders
     {
         private static string root;
@@ -309,7 +446,8 @@ namespace ItemMaker
             if (Root != null && Directory.Exists(Root)) Look(Root, 0, found);
             return found;
         }
-        private static void Look(string dir, int depth, List<string> found)
+        public static bool IsItem(string d) => File.Exists(Path.Combine(d, "item.json")) || new[] { "cover", "pack", "header" }.Any(n => Item.Find(d, n) != null);
+        internal static void Look(string dir, int depth, List<string> found, List<string> folders = null)
         {
             string[] inside;
             try { inside = Directory.GetDirectories(dir); } catch (Exception) { return; }
@@ -317,8 +455,8 @@ namespace ItemMaker
             {
                 if (Path.GetFileName(d).StartsWith(".")) continue;
                 // One with a cover and no item.json is an item that lost it: it is shown as one that needs fixing.
-                if (File.Exists(Path.Combine(d, "item.json")) || new[] { "cover", "pack", "header" }.Any(n => Item.Find(d, n) != null)) found.Add(d);
-                else if (depth < 30) Look(d, depth + 1, found);
+                if (IsItem(d)) found.Add(d);
+                else if (depth < 30) { folders?.Add(d); Look(d, depth + 1, found, folders); }
             }
         }
 
@@ -368,7 +506,8 @@ namespace ItemMaker
     {
         public string Dir;                    // null until the first save
         public Dictionary<string, object> Json = new Dictionary<string, object>();
-        public Format Format = Format.All[0];
+        private Format format = Format.All[0];
+        public Format Format { get => format.For(Model); set => format = value; }
         public string Id = "";                // what saved games know it by; empty: made from the title at the first save
         private string savedId = "", savedTitle = "";
         public string Into;                   // a copy goes into the same folder as the first one
@@ -377,6 +516,7 @@ namespace ItemMaker
         public List<string> Tags = new List<string>();
         public int? Retail, Wholesale, Quality, FromDay;   // FromDay: sold from that day of the save on
         public double? Hype;
+        public SaleEvents Events = new SaleEvents();
         public bool Limited;
         public Dictionary<string, double> Appeal = new Dictionary<string, double>();
         public Pic Cover, Back, Spine;
@@ -424,7 +564,7 @@ namespace ItemMaker
 
         private static readonly string[] Known = { "id", "title", "title_en", "titleEn", "name_en", "name", "title_ja", "titleJa", "title_jp", "titleJp", "name_ja", "circle", "artist", "brand", "maker",
             "format", "heat", "heat_tier", "tier", "tags", "genres", "retail", "retail_price", "price", "list_price", "msrp", "wholesale", "wholesale_price", "cost",
-            "hype", "popularity", "quality", "limited", "appeal", "model_from", "height", "look", "model_turn", "model_tilt", "cover_auto", "kind", "code", "finished_cards", "auto_prints", "prizes", "cards", "next_no", "from_day" };
+            "hype", "popularity", "quality", "limited", "appeal", "model_from", "height", "look", "model_turn", "model_tilt", "cover_auto", "kind", "code", "finished_cards", "auto_prints", "prizes", "cards", "next_no", "from_day", "rush", "rush_days", "sale_day", "sale_days", "sale_every", "sale_off", "spreads" };
 
         public static Item Load(string dir, bool pictures)
         {
@@ -470,6 +610,12 @@ namespace ItemMaker
                         it.Pages.Add(p);
                     }
                 foreach (var one in it.Pictures()) one.Value.Edit = Artwork.Read(Path.Combine(dir, "edit"), one.Key, one.Value);
+                // items of other people come without what their pages were made of
+                foreach (object s in ItemMaker.Json.List(it.Any("spreads")).Where(ItemMaker.Json.Number))
+                {
+                    int n = Convert.ToInt32(s) - 1; if (n < 0 || n + 1 >= it.Pages.Count || it.Pages[n].Edit != null || it.Pages[n + 1].Edit != null) continue;
+                    try { it.JoinPages(n); } catch (Exception) { }
+                }
             }
             return it;
         }
@@ -520,6 +666,7 @@ namespace ItemMaker
             Retail = Price(Any("retail", "retail_price", "price", "list_price", "msrp"));
             Wholesale = Price(Any("wholesale", "wholesale_price", "cost"));
             FromDay = Num(Any("from_day")) is double day && day > 1 ? (int?)Math.Min(9999, day) : null;
+            Events = SaleEvents.Read(k => Any(k));
             Hype = Num(Any("hype", "popularity"));
             if (Hype > 1.5) Hype /= 100;
             if (Hype != null) Hype = Hype < 0 ? null : (double?)Clamp(Hype.Value, 0, 1);
@@ -675,6 +822,9 @@ namespace ItemMaker
             if (Retail != null) o["retail"] = Retail;
             if (Wholesale != null) o["wholesale"] = Wholesale;
             if (FromDay > 1) o["from_day"] = FromDay;
+            if (SaleEvents.For(Format)) Events.Write(o);
+            // where a picture goes across two pages, so that the mod joins them at the fold
+            var list = new PageList(this); List<object> spreads = list.Book ? Enumerable.Range(0, Pages.Count).Where(list.Two).Select(i => (object)(i + 1)).ToList() : new List<object>(); if (spreads.Count > 0) o["spreads"] = spreads; else o.Remove("spreads");
             if (Hype != null) o["hype"] = Math.Round(Hype.Value, 2);
             if (Quality != null) o["quality"] = Quality;
             if (Limited) o["limited"] = true;
@@ -717,18 +867,19 @@ namespace ItemMaker
             if (slug.Length > 48) slug = slug.Substring(0, 48).Trim('-');
             return slug.Length == 0 ? id : slug;
         }
-        private static string FreeFolder(string parent, string name)
+        internal static string FreeFolder(string parent, string name)
         {
             string free = name;
             for (int n = 2; Directory.Exists(Path.Combine(parent, free)) || Directory.Exists(Path.Combine(parent, "_" + free)); n++) free = name + "-" + n;
             return free;
         }
 
-        /// A folder that was named after the title goes on having its name. One you named yourself stays as it is.
-        private void FollowTitle()
+        /// The folder takes a new ID as its name. Else one that was named after the title follows the title, and one you named yourself stays as it is.
+        private void NameFolder()
         {
             string now = Path.GetFileName(Dir), bare = now.TrimStart('_'), was = FolderName(savedTitle, savedId), name = FolderName(Title, Id);
-            if (savedTitle.Length == 0 || name == was || !Regex.IsMatch(bare, "^" + Regex.Escape(was) + "(-[0-9]+)?$", RegexOptions.IgnoreCase)) return;
+            if (savedId.Length > 0 && Id != savedId) { name = Id; if (bare.Equals(name, StringComparison.OrdinalIgnoreCase)) return; }
+            else if (savedTitle.Length == 0 || name == was || !Regex.IsMatch(bare, "^" + Regex.Escape(was) + "(-[0-9]+)?$", RegexOptions.IgnoreCase)) return;
             string parent = Path.GetDirectoryName(Dir), to = Path.Combine(parent, (now.StartsWith("_") ? "_" : "") + FreeFolder(parent, name));
             try { Directory.Move(Dir, to); } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { return; }   // open somewhere: it keeps its old name
             if (Shape != null && Shape.Source != null && Shape.Source.StartsWith(Dir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) Shape.Source = to + Shape.Source.Substring(Dir.Length);
@@ -777,8 +928,14 @@ namespace ItemMaker
             Replace(Path.Combine(Dir, "item.json"), new UTF8Encoding(false).GetBytes(JsonText.Write(json)));
             Json = json;
             Problem = null;
-            FollowTitle();
+            NameFolder();
             savedId = Id; savedTitle = Title; Into = null;
+        }
+
+        private void JoinPages(int n)
+        {
+            Pic both = Manga.Join(Pages[n + 1], Pages[n]); string pair = "shared-" + n;
+            for (int i = 0; i < 2; i++) Pages[n + i].Edit = new Artwork { Base = both, Aspect = (double)both.Image.PixelWidth / both.Image.PixelHeight, Half = 2 - i, Pair = pair };
         }
 
         /// Everything that can be changed in the picture editor, with the name its parts are kept under.

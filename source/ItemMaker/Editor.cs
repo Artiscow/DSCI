@@ -16,10 +16,11 @@ namespace ItemMaker
     {
         public class Shot
         {
-            public string Name; private readonly Pic pic; private readonly string file;
+            public string Name; private readonly Func<Pic> later; private readonly Pic pic; private readonly string file;
             public Shot(string name, Pic p) { Name = name; pic = p; }
             public Shot(string name, string f) { Name = name; file = f; }
-            public BitmapSource Load() => (pic ?? Pic.Load(file)).Full();
+            public Shot(string name, Func<Pic> p) { Name = name; later = p; }
+            public BitmapSource Load() => (later?.Invoke() ?? pic ?? Pic.Load(file)).Full();
         }
 
         public int At { get; private set; }
@@ -31,9 +32,9 @@ namespace ItemMaker
         private readonly Grid stage = new Grid { ClipToBounds = true, Background = Ui.Brush("#2A1830"), Focusable = true };
         private readonly TextBlock name = new TextBlock { FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center }, size = new TextBlock { Foreground = Ui.Soft, FontSize = 13, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         private readonly Button before, after;
-        private BitmapSource now; private Point? grab; private double gx, gy;
+        private BitmapSource now; private readonly bool book; private Point? grab; private double gx, gy;
 
-        public ZoomWindow(Window owner, ResourceDictionary res, List<Shot> shots, int at, string use = null)
+        public ZoomWindow(Window owner, ResourceDictionary res, List<Shot> shots, int at, string use = null, bool book = false)
         {
             this.shots = shots; At = Math.Max(0, at);
             Owner = owner; Title = "Custom Item Maker"; Icon = owner.Icon; ShowInTaskbar = false; WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -42,7 +43,7 @@ namespace ItemMaker
             Resources.MergedDictionaries.Add(res);
             RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
             var both = new TransformGroup(); both.Children.Add(scale); both.Children.Add(move);
-            back.Child = image; back.Background = PictureWindow.Checks; back.RenderTransform = both; back.RenderTransformOrigin = new Point(.5, .5);
+            back.Child = image; if (!book) back.Background = PictureWindow.Checks; back.RenderTransform = both; back.RenderTransformOrigin = new Point(.5, .5);
             stage.Children.Add(back);
 
             var bar = new DockPanel { Margin = new Thickness(20, 12, 20, 14), LastChildFill = false };
@@ -50,7 +51,9 @@ namespace ItemMaker
             bar.Children.Add(name); bar.Children.Add(size);
             var right = new StackPanel { Orientation = Orientation.Horizontal };
             before = B("Previous", () => Go(-1)); after = B("Next", () => Go(1));
-            if (shots.Count > 1) { right.Children.Add(before); right.Children.Add(after); }
+            // a book is read from right to left, so its next pages are on the left
+            if (book) { this.book = true; before.Content = "Back \u25B6"; after.Content = "\u25C0 Next pages"; right.Children.Add(after); right.Children.Add(before); }
+            else if (shots.Count > 1) { right.Children.Add(before); right.Children.Add(after); }
             var close = B("Close", Close); close.IsCancel = true; close.Margin = new Thickness(20, 0, 0, 0); right.Children.Add(close);
             if (use != null) right.Children.Add(B(use, () => DialogResult = true, "Primary"));
             DockPanel.SetDock(right, Dock.Right); bar.Children.Add(right);
@@ -69,7 +72,7 @@ namespace ItemMaker
             PreviewKeyDown += (s, e) =>
             {
                 e.Handled = true;
-                if (e.Key == Key.Left || e.Key == Key.PageUp) Go(-1); else if (e.Key == Key.Right || e.Key == Key.PageDown) Go(1);
+                if (e.Key == Key.Left || e.Key == Key.Right) Go(e.Key == Key.Left == this.book ? 1 : -1); else if (e.Key == Key.PageUp) Go(-1); else if (e.Key == Key.PageDown || this.book && e.Key == Key.Space) Go(1);
                 else if (e.Key == Key.Add || e.Key == Key.OemPlus) Zoom(1.25, 0, 0); else if (e.Key == Key.Subtract || e.Key == Key.OemMinus) Zoom(.8, 0, 0); else if (e.Key == Key.D0 || e.Key == Key.NumPad0) { Lens.Reset(); Place(); }
                 else e.Handled = false;
             };
@@ -185,6 +188,7 @@ namespace ItemMaker
                 d.Pop();
                 d.DrawRectangle(null, new Pen(Ui.Line, 1), new Rect(-.5, -.5, w + 1, h + 1));
                 var guide = new Pen(Ui.Berry, 1) { DashStyle = DashStyles.Dash };
+                if (s.Wide) d.DrawLine(new Pen(Ui.Soft, 1) { DashStyle = DashStyles.Dash }, new Point(w / 2, 0), new Point(w / 2, h));   // the fold
                 if (s.SnapX) d.DrawLine(guide, new Point(w / 2, 0), new Point(w / 2, h));
                 if (s.SnapY) d.DrawLine(guide, new Point(0, h / 2), new Point(w, h / 2));
                 if (s.Corners(w, h) is double[][] c)
@@ -193,7 +197,7 @@ namespace ItemMaker
                     var white = new Pen(Brushes.White, 4); var pen = new Pen(Ui.Berry, 1.6);
                     foreach (Pen p in new[] { white, pen }) { for (int i = 0; i < 4; i++) d.DrawLine(p, P(i), P((i + 1) % 4)); d.DrawLine(p, new Point((c[0][0] + c[1][0]) / 2, (c[0][1] + c[1][1]) / 2), P(4)); }
                     for (int i = 0; i < 4; i++) d.DrawRectangle(Brushes.White, pen, new Rect(c[i][0] - 5, c[i][1] - 5, 10, 10));
-                    d.DrawEllipse(Brushes.White, pen, P(4), 6, 6);
+                    d.DrawEllipse(Brushes.White, pen, P(4), 6, 6); if (c.Length > 5) d.DrawEllipse(Ui.Berry, new Pen(Brushes.White, 2), P(5), 7, 7);
                 }
                 d.Pop();
             }
@@ -238,7 +242,7 @@ namespace ItemMaker
             var row = new DockPanel { Margin = new Thickness(20, 12, 20, 20) };
             var ends = new StackPanel { Orientation = Orientation.Horizontal };
             var no = new Button { Content = "Cancel", IsCancel = true }; no.Click += (a, b) => Close(); ends.Children.Add(no);
-            var yes = new Button { Content = "Use it", Style = (Style)res["Primary"], Margin = new Thickness(8, 0, 0, 0) }; yes.Click += (a, b) => { sure = true; DialogResult = Session.Changed; }; ends.Children.Add(yes);
+            var yes = new Button { Content = "Use it", Style = (Style)res["Primary"], Margin = new Thickness(8, 0, 0, 0) }; yes.Click += (a, b) => { sure = true; DialogResult = Session.Wanted; }; ends.Children.Add(yes);
             DockPanel.SetDock(ends, Dock.Right); row.Children.Add(ends);
             hint = new TextBlock { Style = (Style)res["Hint"], VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 14, 0) }; row.Children.Add(hint);
             DockPanel.SetDock(row, Dock.Bottom); right.Children.Add(row);
@@ -265,8 +269,8 @@ namespace ItemMaker
             };
             Again();
         }
-        public Action<PictureUse, Action<string>> Make;    // drawn by ComfyUI
-        private void MakePicture(PictureUse use, Action<Pic> then) => Make(use, f => Try(() => { then(Pic.Load(f)); Again(); }));
+        public Action<PictureUse, bool, Action<string[]>> Make;    // drawn by ComfyUI; the second says whether several may be used
+        private void MakePicture(PictureUse use, Action<Pic> then) => Make(use, false, f => Try(() => { then(Pic.Load(f[0])); Again(); }));
         internal static bool Quiet;    // for the tests
 
         private Button Small(string text, Action act, string style = "Small") { var b = new Button { Style = (Style)res[style], Content = text }; b.Click += (s, e) => act(); return b; }
@@ -283,7 +287,9 @@ namespace ItemMaker
                 int n = i; var r = new RadioButton { Style = (Style)res["Chip"], Content = Session.Sides[i].Name, IsChecked = i == Session.At, GroupName = "side" };
                 r.Click += (s, e) => { Session.Turn(n); Paper.Lens.Reset(); Again(); }; tabs.Children.Add(r);
             }
-            hint.Text = Session.Selected != null ? "Drag to move. The corners change the size, the round handle turns it." : "Click something to change it. Scroll to zoom in.";
+            Layer l = Session.Selected;
+            hint.Text = l != null && l.IsPanel ? (l.Image == null ? "Choose or make a picture for this panel. The corners change its size." : ArtSession.Frames ? "Drag to move the panel. The corners change its size." : "Drag to choose what shows. The corners change the panel's size.")
+                : l != null && l.IsBubble && l.Tail ? "Drag to move. The red dot moves the end of the tail, and the corners change the size." : l != null ? "Drag to move. The corners change the size, the round handle turns it." : Session.Paged ? "Click a panel to change it. Scroll to zoom in." : "Click something to change it. Scroll to zoom in.";
             string now = Session.At + "|" + (Session.Selected != null ? Session.Art.Layers.IndexOf(Session.Selected) + Session.Selected.Kind : ""); double at = now == shown ? formScroll.VerticalOffset : 0; shown = now;
             Form(); formScroll.ScrollToVerticalOffset(at); Steps(); Paper.InvalidateVisual();
         }
@@ -330,7 +336,70 @@ namespace ItemMaker
             form.Children.Clear(); error.Visibility = Visibility.Collapsed;
             Artwork art = Session.Art; Layer l = Session.Selected;
             if (l != null) { Thing(l); return; }
-            form.Children.Add(new TextBlock { Text = "Text and layout", FontSize = 22, FontWeight = FontWeights.SemiBold }); form.Children.Add(error);
+            form.Children.Add(new TextBlock { Text = !Session.Paged ? "Text and layout" : Session.Wide ? "Two pages" : "Manga page", FontSize = 22, FontWeight = FontWeights.SemiBold }); form.Children.Add(error);
+            if (Session.Paged) PagePart(); else Ready();
+            Head("Add");
+            Wrap(Small("Text", () => { Session.PutText(); Again(); Write(); }), Small("Picture", () => ChoosePicture(p => Session.PutPicture(p))), Small("Make a picture", () => MakePicture(PictureUse.Sticker, p => Session.PutPicture(p))));
+            Wrap(Enumerable.Range(0, Layer.Shapes.GetLength(0)).Select(i => (UIElement)Small(Layer.Shapes[i, 1], () => { Session.PutShape(Layer.Shapes[i, 0]); Again(); })).ToArray());
+            if (Session.Side.Id != "spine") Comic();
+            More(art);
+        }
+        private void Write() { TextBox t = form.Children.OfType<TextBox>().FirstOrDefault(); t?.Focus(); t?.SelectAll(); }
+
+        /// How a page is divided, and the pictures for it.
+        private void PagePart()
+        {
+            Head("Panels", 14); var w = new WrapPanel(); form.Children.Add(w); string[] names = Manga.Names(Session.Wide);
+            for (int i = 0; i < names.Length; i++)
+            {
+                int n = i; BitmapSource icon = Manga.Icon(n, Session.Wide, Session.Art.Aspect);
+                var b = new Button { Style = (Style)res["Small"], Padding = new Thickness(5), Margin = new Thickness(0, 0, 6, 6), ToolTip = names[n], Content = new Image { Source = icon, Height = 62, Width = 62.0 * icon.PixelWidth / icon.PixelHeight, Stretch = Stretch.Fill } };
+                RenderOptions.SetBitmapScalingMode(b, BitmapScalingMode.HighQuality); AutomationProperties.SetName(b, "Layout: " + names[n]); b.Click += (s, e) => { Session.Layout(n); Again(); }; w.Children.Add(b);
+            }
+            List<OwnLayout> own = OwnLayout.All(Session.Wide);
+            if (own.Count > 0)
+            {
+                Head("Your layouts", 8); var mine = new WrapPanel(); form.Children.Add(mine);
+                for (int i = 0; i < own.Count; i++)
+                {
+                    OwnLayout o = own[i]; BitmapSource icon = Manga.Icon(o, Session.Art.Aspect); string name = "your layout " + (i + 1); var one = new StackPanel { Margin = new Thickness(0, 0, 6, 4) };
+                    var b = new Button { Style = (Style)res["Small"], Padding = new Thickness(5), ToolTip = System.IO.Path.GetFileNameWithoutExtension(o.File), Content = new Image { Source = icon, Height = 62, Width = 62.0 * icon.PixelWidth / icon.PixelHeight, Stretch = Stretch.Fill } };
+                    RenderOptions.SetBitmapScalingMode(b, BitmapScalingMode.HighQuality); AutomationProperties.SetName(b, "Use " + name); b.Click += (s, e) => { Session.Layout(o.Panels(Session.Art.Aspect)); Again(); }; one.Children.Add(b);
+                    var x = new Button { Style = (Style)res["Link"], Content = "Delete", HorizontalAlignment = HorizontalAlignment.Center }; AutomationProperties.SetName(x, "Delete " + name); x.Click += (s, e) => Try(() => { if (PictureWindow.Sure(this, "This layout is deleted for good. Pages you made with it stay.")) { o.Drop(); Again(); } }); one.Children.Add(x); mine.Children.Add(one);
+                }
+            }
+            Wrap(Small("Add one panel", () => { Session.PutPanel(); Again(); }), Session.Panels.Any() ? Small("Save this layout", () => Try(() => { OwnLayout.Keep(Session.Panels, Session.Wide, Session.Art.Aspect); Again(); })) : null);
+            if (own.Count == 0) Tell("For a layout of your own, add, move, size and cut panels, then save it to use it again.");
+            int empty = Session.Panels.Count(p => p.Image == null);
+            if (empty > 0)
+            {
+                Head("Fill the panels", 8);
+                Wrap(Small("Choose pictures", () => { var d = new Microsoft.Win32.OpenFileDialog { Title = "Choose pictures for the panels", Filter = MainWindow.PictureFilter, Multiselect = true }; if (d.ShowDialog(this) == true) Fill(d.FileNames); }), Small("Make pictures", () => Make(PictureUse.Panel(Session.Panels.First(p => p.Image == null)), true, Fill)));
+                Tell("Pick as many as you like. They go into the empty panels in reading order, from right to left.");
+            }
+            else Tell("Another layout keeps your pictures. Click a panel to change its picture, or to cut it in two.");
+            if (Session.Wide) Tell("The dashed line is the fold. Keep faces and words away from it.");
+        }
+        internal void Fill(string[] files) => Try(() => { Session.Fill(Item.Sorted(files).Select(Pic.Load).ToList()); Again(); });
+
+        /// Bubbles, sounds and lines.
+        private void Comic()
+        {
+            Head("Speech and thoughts");
+            Wrap(Enumerable.Range(0, Manga.Bubbles.GetLength(0)).Select(i => (UIElement)Small(Manga.Bubbles[i, 1], () => { Session.PutBubble(Manga.Bubbles[i, 0]); Again(); Write(); })).ToArray());
+            Head("Sound effects");
+            var both = new WrapPanel(); form.Children.Add(both);
+            foreach (bool ja in new[] { false, true }) { bool j = ja; var r = new RadioButton { Style = (Style)res["Chip"], Content = ja ? "Japanese" : "English", IsChecked = Manga.Japanese == ja, GroupName = "sounds" }; r.Click += (s, e) => { Manga.Japanese = j; Again(); }; both.Children.Add(r); }
+            Wrap(Manga.Sounds.Select((s, i) => { Button b = Small(Manga.Japanese ? s.Ja : s.En, () => { Session.PutSound(i); Again(); }); b.ToolTip = Manga.Japanese ? s.En : s.Ja; return (UIElement)b; }).ToArray());
+            List<OwnSound> own = OwnSound.All(); if (own.Count > 0) Head("Your sound effects", 8);
+            Wrap(own.Select(o => (UIElement)Small(o.Words.Label, () => { Session.PutSound(o); Again(); })).Concat(new UIElement[] { Small("Make your own", () => { Session.PutSound(null); Again(); Write(); }) }).ToArray());
+            Tell("You can change the words, the font and the colours afterwards.");
+            Head("Action lines");
+            Wrap(Enumerable.Range(0, Manga.Lines.GetLength(0)).Select(i => (UIElement)Small(Manga.Lines[i, 1], () => { Session.PutLines(Manga.Lines[i, 0]); Again(); })).ToArray());
+        }
+
+        private void Ready()
+        {
             Head("Ready-made", 14);
             var ready = Wrap(Enumerable.Range(0, Layouts.Names.Length).Select(i => (UIElement)Small(Layouts.Names[i], () => { Layouts.Apply(Session, i, all); Again(); })).ToArray());
             if (Session.Sides.Count > 1)
@@ -338,9 +407,10 @@ namespace ItemMaker
                 var c = new CheckBox { Content = "On all sides, also the spine and the back", IsChecked = all, Margin = new Thickness(0, 2, 0, 0) }; c.Click += (s, e) => all = c.IsChecked == true; form.Children.Add(c);
             }
             Tell("Uses the title, number and circle you filled in. It replaces what is on the picture now, and you can change every part.");
-            Head("Add");
-            Wrap(Small("Text", () => { Session.PutText(); Again(); (form.Children.OfType<TextBox>().FirstOrDefault())?.Focus(); form.Children.OfType<TextBox>().FirstOrDefault()?.SelectAll(); }), Small("Picture", () => ChoosePicture(p => Session.PutPicture(p))), Small("Make a picture", () => MakePicture(PictureUse.Sticker, p => Session.PutPicture(p))));
-            Wrap(Enumerable.Range(0, Layer.Shapes.GetLength(0)).Select(i => (UIElement)Small(Layer.Shapes[i, 1], () => { Session.PutShape(Layer.Shapes[i, 0]); Again(); })).ToArray());
+        }
+
+        private void More(Artwork art)
+        {
             List<Sticker> own = Session.Stickers();
             if (own.Count > 0)
             {
@@ -359,28 +429,42 @@ namespace ItemMaker
             if (art.Layers.Count > 0)
             {
                 Head("On this picture");
-                foreach (Layer x in Enumerable.Reverse(art.Layers)) { Layer t = x; Button b = Small(t.Label, () => { Session.Selected = t; Again(); }); b.HorizontalContentAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 0, 0, 4); form.Children.Add(b); }
+                foreach (Layer x in Enumerable.Reverse(art.Layers)) { Layer t = x; Button b = Small(Session.NameOf(t), () => { Session.Selected = t; Again(); }); b.HorizontalContentAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 0, 0, 4); form.Children.Add(b); }
             }
+            if (Session.Page && Session.Pictures) { Head("Pictures on this page"); Looks("page", Session.Tone, t => Session.Tone = t); }
             Head("Background");
             Wrap(Small(art.Base == null ? "Choose a picture" : "Change picture", () => ChoosePicture(Session.Under)), Small("Make one", () => MakePicture(PictureUse.Under(Session), Session.Under)), art.Base != null ? Small("Remove picture", () => { Session.Under(null); Again(); }) : null);
-            if (art.Base != null) { Slide("Zoom", 100, 100, 400, 5, art.Zoom * 100, Percent, v => art.Zoom = v / 100); Tell("Drag the picture to choose the part that shows."); }
+            if (art.Base != null) { Slide("Zoom", 100, 100, 400, 5, art.Zoom * 100, Percent, v => art.Zoom = v / 100); Tell("Drag the picture to choose the part that shows."); if (!Session.Page) { Head("Look of the picture"); Looks("base", art.Tone, t => { Session.Do(null); art.Tone = t; }); } }
             else Colours("Colour", art.Paper, false, c => art.Paper = c);
         }
 
         private void Thing(Layer l)
         {
             var head = new DockPanel { LastChildFill = false };
-            head.Children.Add(new TextBlock { Text = l.IsText ? "Text" : l.Label, FontSize = 22, FontWeight = FontWeights.SemiBold });
+            head.Children.Add(new TextBlock { Text = l.IsText ? "Text" : l.IsPanel ? Session.NameOf(l).Split(',')[0] : l.IsBubble ? Manga.Name(Manga.Bubbles, l.Kind) : l.Label, FontSize = 22, FontWeight = FontWeights.SemiBold });
             Button done = Small("Done", () => { Session.Selected = null; Again(); }); DockPanel.SetDock(done, Dock.Right); head.Children.Add(done);
             form.Children.Add(head); form.Children.Add(error);
-            if (l.IsText || l.Kind == "barcode")
+            if (l.IsPanel) { PanelPart(l); return; }
+            if (l.IsBubble)
             {
-                var t = new TextBox { Text = l.Text, AcceptsReturn = l.IsText, TextWrapping = TextWrapping.Wrap, Height = l.IsText ? 72 : double.NaN, VerticalContentAlignment = l.IsText ? VerticalAlignment.Top : VerticalAlignment.Center, Margin = new Thickness(0, 12, 0, 0), MaxLength = 400 };
+                var kinds = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) }; form.Children.Add(kinds);
+                for (int i = 0; i < Manga.Bubbles.GetLength(0); i++) { string k = Manga.Bubbles[i, 0]; var r = new RadioButton { Style = (Style)res["Chip"], Content = Manga.Bubbles[i, 1], IsChecked = l.Kind == k, GroupName = "bubble" }; r.Click += (s, e) => { Set("bubble", () => l.Kind = k); Again(); }; kinds.Children.Add(r); }
+            }
+            if (l.IsText || l.IsBubble || l.Kind == "barcode")
+            {
+                var t = new TextBox { Text = l.Text, AcceptsReturn = l.Kind != "barcode", TextWrapping = TextWrapping.Wrap, Height = l.Kind != "barcode" ? 72 : double.NaN, VerticalContentAlignment = l.Kind != "barcode" ? VerticalAlignment.Top : VerticalAlignment.Center, Margin = new Thickness(0, 12, 0, 0), MaxLength = 400 };
                 AutomationProperties.SetName(t, "Text"); t.TextChanged += (s, e) => Set("text", () => l.Text = t.Text.Replace("\r", "")); form.Children.Add(t);
             }
-            if (l.IsText)
+            if (l.IsBubble)
             {
-                Head("Font", 14);
+                Slide("Letters", 3, 1, 12, .25, l.Size * 100, v => v.ToString("0.##"), v => l.Size = v / 100); Tell("Lines break on their own, and the letters get smaller when the words do not fit.");
+                var c = new CheckBox { Content = "Tail", IsChecked = l.Tail, Margin = new Thickness(0, 10, 0, 0) }; c.Click += (s, e) => { Set("tail", () => { l.Tail = c.IsChecked == true; if (l.Tail && l.TX == 0 && l.TY == 0) l.TY = l.H; }); Again(); }; form.Children.Add(c);
+                var t = new CheckBox { Content = "Top to bottom, as in Japanese manga", IsChecked = l.Columns, Margin = new Thickness(0, 6, 0, 0) }; t.Click += (s, e) => Set("columns", () => l.Columns = t.IsChecked == true); form.Children.Add(t);
+            }
+            if (l.IsText || l.Look.Length > 0 && l.Kind == "picture") PaintPart(l); 
+            if (l.IsText || l.IsBubble)
+            {
+                if (l.IsText && Session.Side.Id != "spine") SoundPart(l); Head("Font", 14);
                 var list = new ListBox { Height = 190, BorderBrush = Ui.Line, Background = Brushes.White }; ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled); AutomationProperties.SetName(list, "Font");
                 foreach (FontFile f in FontFile.All)
                 {
@@ -398,20 +482,24 @@ namespace ItemMaker
                     if (d.ShowDialog(this) == true) Try(() => AddFont(d.FileName));
                 }); add.HorizontalAlignment = HorizontalAlignment.Left; add.Margin = new Thickness(0, 8, 0, 0); form.Children.Add(add);
             }
-            if (l.Kind != "picture") Colours("Colour", l.Color, !l.IsText, c => l.Color = c);
-            if (l.Kind != "picture") { Colours("Outline", l.Line, true, c => l.Line = c); Slide("Thickness", 10, 0, 40, 1, l.LineWidth * 100, v => Math.Round(v).ToString(), v => l.LineWidth = v / 100); }
+            if (l.IsBubble) Colours("Words", l.Ink, false, c => l.Ink = c);
+            if (l.Kind != "picture") Colours(l.IsBubble ? "Bubble" : "Colour", l.Color, !l.IsText && !l.IsLines, c => l.Color = c);
+            if (l.IsLines) { Slide("How many", 10, 2, 30, 1, l.Size * 100, v => Math.Round(v * 10) + "%", v => l.Size = v / 100); if (l.Kind == "focus") Slide("Middle", 50, 5, 95, 5, l.Middle * 100, v => Math.Round(v).ToString(), v => l.Middle = v / 100); }
+            else if (l.Kind != "picture") { Colours("Outline", l.Line, true, c => l.Line = c); Slide("Thickness", 10, 0, 40, 1, l.LineWidth * 100, v => Math.Round(v).ToString(), v => l.LineWidth = v / 100); }
             Head("Size and place");
             if (l.IsText) Slide("Size", 10, 1, 60, .5, l.Size * 100, v => v.ToString("0.#"), v => l.Size = v / 100);
             else
             {
                 double shape = l.H / l.W;
                 Slide(l.Kind == "picture" ? "Size" : "Width", 30, 1, 150, 1, l.W * 100, v => Math.Round(v).ToString(), v => { l.W = v / 100; if (l.Kind == "picture") l.H = l.W * shape; });
+                if (l.Kind == "picture") Looks("tone", l.Tone, t => { Session.Do(null); l.Tone = t; });
                 if (l.Kind != "picture") Slide("Height", 15, 1, 120, 1, l.H * 100, v => Math.Round(v).ToString(), v => l.H = v / 100);
             }
             Slide("Turn", 0, -180, 180, 1, Math.IEEERemainder(l.Angle, 360), v => Math.Round(v) + "\u00B0", v => l.Angle = v);
             if (l.IsText)
             {
                 Slide("Stretch", 100, 40, 200, 5, l.Wide * 100, Percent, v => l.Wide = v / 100);
+                Slide("Growing", 0, -60, 60, 5, l.Grow * 100, v => Math.Round(v) + "%", v => l.Grow = v / 100);
                 Slide("Spacing", 0, -10, 60, 1, l.Spacing * 100, v => Math.Round(v).ToString(), v => l.Spacing = v / 100);
                 var c = new CheckBox { Content = "Top to bottom, as on Japanese spines", IsChecked = l.Columns, Margin = new Thickness(0, 6, 0, 0) }; c.Click += (s, e) => { Set("columns", () => { l.Columns = c.IsChecked == true; if (l.Columns && Math.Abs(l.Angle) == 90) l.Angle = 0; }); Again(); }; form.Children.Add(c);
                 if (l.Text.Contains("\n"))
@@ -421,7 +509,56 @@ namespace ItemMaker
                     form.Children.Add(w);
                 }
             }
-            if (l.Kind != "picture") { var c = new CheckBox { Content = "Shadow", IsChecked = l.Shadow, Margin = new Thickness(0, 10, 0, 0) }; c.Click += (s, e) => Set("shadow", () => l.Shadow = c.IsChecked == true); form.Children.Add(c); }
+            if (l.Kind != "picture" && !l.IsLines) { var c = new CheckBox { Content = "Shadow", IsChecked = l.Shadow, Margin = new Thickness(0, 10, 0, 0) }; c.Click += (s, e) => Set("shadow", () => l.Shadow = c.IsChecked == true); form.Children.Add(c); }
+            Order();
+        }
+        /// Words that a model paints.
+        private void PaintPart(Layer l)
+        {
+            bool had = !l.IsText; Head(had ? "Painted text" : "Painted look", 14);
+            void Paint() => Try(() => { PictureUse u = PictureUse.Letters(l); MakePicture(u, p => Session.Paint(l, p, u.Look)); });
+            Wrap(Small(had ? "Paint it again" : "Paint this text", Paint), had ? Small("Back to plain text", () => { Session.Unpaint(l); Again(); }) : null);
+            Tell(had ? "To change the words or the font, go back to plain text first." : "Turns the words into fire, ice, gold or anything else, with ComfyUI. They keep their font and their spelling.");
+        }
+        /// Words can be kept as a sound effect, with everything that was chosen for them.
+        private void SoundPart(Layer l)
+        {
+            OwnSound had = OwnSound.Of(l); Head("Your sound effects");
+            Wrap(Small(had == null ? "Save as a sound effect" : "Save the changes", () => Try(() => { OwnSound.Keep(l); Again(); })),
+                had != null ? Small("Delete it", () => Try(() => { if (PictureWindow.Sure(this, "\u201C" + had.Words.Label + "\u201D is deleted from your sound effects for good. Pages you made with it stay.")) { had.Drop(); Again(); } })) : null);
+            Tell(had == null ? "It is then in the list with its font, colours and slant." : "It is in your list. After changing its look, save it again.");
+        }
+        /// In colour, or in black and white as in a printed manga.
+        private void Looks(string group, string now, Action<string> set)
+        {
+            var w = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) }; form.Children.Add(w);
+            for (int i = 0; i < Tones.All.GetLength(0); i++) { string k = Tones.All[i, 0]; var r = new RadioButton { Style = (Style)res["Chip"], Content = Tones.All[i, 1], IsChecked = now == k, GroupName = group }; r.Click += (s, e) => Try(() => { set(k); Again(); }); w.Children.Add(r); }
+            Tell(Tones.Hint);
+        }
+        private void PanelPart(Layer l)
+        {
+            Head("Picture", 14);
+            Wrap(Small(l.Image == null ? "Choose a picture" : "Change picture", () => ChoosePicture(p => Session.PutInto(l, p))), Small("Make one", () => MakePicture(PictureUse.Panel(l), p => Session.PutInto(l, p))), l.Image != null ? Small("Remove picture", () => { Session.PutInto(l, null); Again(); }) : null);
+            if (l.Image != null)
+            {
+                Slide("Zoom", 100, 100, 500, 5, l.Zoom * 100, Percent, v => l.Zoom = v / 100);
+                Looks("tone", l.Tone, t => { Session.Do(null); l.Tone = t; });
+                var c = new CheckBox { Content = "Drag the panel instead of its picture", IsChecked = ArtSession.Frames, Margin = new Thickness(0, 4, 0, 0) }; c.Click += (s, e) => { ArtSession.Frames = c.IsChecked == true; Again(); }; form.Children.Add(c);
+            }
+            Head("Cut this panel in two");
+            void Cut(bool down, double slant) => Try(() => { if (!Session.Split(down, slant)) throw new Exception("This panel is too small to cut."); Again(); });
+            Wrap(Small("Side by side", () => Cut(true, 0)), Small("Side by side, slanted", () => Cut(true, 12)), Small("One above the other", () => Cut(false, 0)), Small("One above the other, slanted", () => Cut(false, -8)));
+            Tell("The picture goes on across the cut. Give either part another one if you like.");
+            Comic();
+            Colours("Border", l.Line, true, c => l.Line = c); Slide("Thickness", 2.5, 0, 12, .5, l.LineWidth * 100, v => v.ToString("0.#"), v => l.LineWidth = v / 100);
+            Colours("Behind the picture", l.Color, true, c => l.Color = c);
+            Head("Size and place");
+            Slide("Width", 30, 2, 150, 1, l.W * 100, v => Math.Round(v).ToString(), v => l.W = v / 100); Slide("Height", 30, 2, 120, 1, l.H * 100, v => Math.Round(v).ToString(), v => l.H = v / 100);
+            Slide("Turn", 0, -180, 180, 1, Math.IEEERemainder(l.Angle, 360), v => Math.Round(v) + "\u00B0", v => l.Angle = v);
+            Order();
+        }
+        private void Order()
+        {
             Head("Order");
             Wrap(Small("Forward", () => { Session.Lift(1); Again(); }), Small("Backward", () => { Session.Lift(-1); Again(); }), Small("Duplicate", () => { Session.Twin(); Again(); }), Small("Delete", () => { Session.Drop(); Again(); }));
         }

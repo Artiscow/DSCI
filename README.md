@@ -45,6 +45,19 @@ Press **Text and layout** under the pictures to put words on a cover, spine or b
 There are 11 fonts. Dela Gothic One, Rounded M+ and Yusei Magic look like the game's own lettering, the others suit action, romance, comedy, horror and retro covers.
 **Add a font** adds your own (TTF, OTF or TTC). It is copied to `Fonts` in the mod's folder.
 
+## Manga pages
+
+For manga, doujinshi and magazines there are two buttons above the pages:
+
+- **New manga page** starts a page with panels. Choose how the page is divided, then **Choose pictures** or **Make pictures**: they go into the panels in reading order, from right to left. Click a panel to change its picture, move or zoom what shows of it, or cut the panel in two, straight or slanted.
+- **Picture across two pages** makes one large picture that covers both pages of the open book. It can have panels too. Keep faces and words away from the dashed line, that is the fold.
+
+On both you can add **speech bubbles, thought bubbles, shouts, whispers and caption boxes**, **sound effects** in English or Japanese, and **focus and speed lines**. Click a bubble to write in it; the red dot moves the end of its tail. Everything can be changed later with the pencil under the page, and pages you already have can get bubbles and sounds the same way.
+
+**Your own layouts and sound effects.** Add, move, size and cut panels until the page is divided the way you like, then press **Save this layout**. For a sound, press **Make your own**, or write any text, choose its font, colours and slant, and press **Save as a sound effect**. Both are then in the list for every page. They are small files in `Manga/Layouts` and `Manga/Sounds` in the mod's folder. To share one, send that file; the other person puts it into the same folder.
+
+The first page of a book stands beside the title page. After that, pages 2 and 3 face each other, then 4 and 5, and so on. When a picture across two pages lands in the wrong place, the maker says so, and one click adds an empty page before it.
+
 ## Let ComfyUI draw the pictures
 
 Both editors have a **Make a picture** button. You describe the picture, [ComfyUI](https://www.comfy.org/download) on your own computer draws a few, and you pick one.
@@ -61,6 +74,41 @@ You need a computer that can run it. A graphics card with 6 GB of memory or more
 5. **For transparent backgrounds**, press **Download BiRefNet** (0.44 GB) when the editor offers it. Keychains, cutouts, floor stickers and capsule toys use it.
 6. **Describe the picture**, for example `1girl, witch, red cloak, holding a lantern, night forest, smile`, and press the button.
 
+### Choose a pose
+
+Under **Pose** you decide how the figure stands or sits. It works with Anima and with SDXL models such as Illustrious, NoobAI and Pony.
+
+1. The first time, press **Download it** if the editor offers it: 8 MB for Anima, 2.5 GB for SDXL models. Anima needs an up-to-date ComfyUI for this.
+2. Press **Find poses online**. A [gallery of poses](https://ai-pose-depth-gallery.pages.dev/) by ギア (@giaaibusi) opens in your browser. It is in Japanese and **also has 18+ poses**. Open a pose and press the download button below it.
+3. Press **Use my own pose** and choose that file. In the Windows program you can also drop it onto the window.
+4. **Name the pose in your description too**, for example `sitting` or `waving`. That helps a lot, above all with Anima.
+
+- If the picture does not follow the pose, choose **Closely**. If faces or colours suffer, choose **Loosely**.
+- On tall, narrow pictures such as a dakimakura or a spine, a pose with wide arms or legs loses something at the sides. Standing poses fit best there.
+- A pose has to be a depth picture: grey, with a light figure in front of something dark. [PoseMy.Art](https://posemy.art/) can make them too.
+- The poses you add stay in `Poses` in the mod's folder, only on your computer. They are never part of an item or an export.
+- The gallery's author allows using the poses one at a time for your pictures, but not passing them on or downloading them in bulk. That is why none come with this mod.
+
+### Paint your text
+
+Titles and sound effects can be made of fire, ice, candy, gold, neon and more. In **Text and layout** or on a manga page, add a text, choose its font, and press **Paint this text**. Pick one of the looks or describe your own, for example `autumn leaves, orange and red`, make a few and use the one you like.
+
+- The letters keep the shape of the font, so the words are always spelled right, in Japanese too. Thick fonts and a few words work best.
+- The background is transparent, and the painted text can be moved, sized and turned like a picture.
+- **Paint it again** makes another one. **Back to plain text** brings back the words, so you can change them.
+- It uses the same extra file as the poses: 8 MB for Anima, 2.5 GB for SDXL models. The editor offers the download when it is missing. Your own workflows cannot paint text.
+
+### Keep characters and scenes the same
+
+For a manga, somebody should look the same on every page. Save them once under **Characters**, with a name, what they look like and a picture. Then click them for every picture they are in, and only describe what happens. You can choose up to three at a time.
+
+- **What they look like does the work.** Name everything that must never change: hair, eyes, clothes, colours. The picture is for you, to recognise them; the model does not see it. Small details can still differ from picture to picture, so make a few and pick the best.
+- With two or three people in one picture, models sometimes mix up their looks. Drawing them in separate panels is safer.
+
+A place is saved under **Scene** in the same way. Here the picture counts: new pictures start from it, so the room stays the same. **Closely** keeps the place exactly and makes people small in it, which suits a first panel. **Loosely** gives people more room. **Choose the part** picks the piece of the scene that shows, so that not every panel has the same view. A picture without people works best.
+
+Characters and scenes stay in `Characters` and `Scenes` in the mod's folder, only on your computer. They are never part of an item or an export.
+
 ### Use your own models
 
 The list shows the Stable Diffusion 1.5, SDXL (also Illustrious, NoobAI and Pony) and Anima models that ComfyUI has. Put files into these folders inside ComfyUI's `models` folder, then open **Make a picture** again:
@@ -73,6 +121,8 @@ The list shows the Stable Diffusion 1.5, SDXL (also Illustrious, NoobAI and Pony
 | `qwen_3_06b_base.safetensors` (for Anima) | `text_encoders` |
 | `qwen_image_vae.safetensors` (for Anima) | `vae` |
 | `birefnet.safetensors` (removes backgrounds) | `background_removal` |
+| `anima-lllite-depth-1.safetensors` (poses with Anima) | `model_patches` |
+| `diffusers_xl_depth_full.safetensors`, or another depth ControlNet for SDXL (poses) | `controlnet` |
 
 ### If it does not work
 
@@ -95,6 +145,15 @@ The list shows the Stable Diffusion 1.5, SDXL (also Illustrious, NoobAI and Pony
 - The downloads come from Hugging Face ([Anima](https://huggingface.co/circlestone-labs/Anima), [BiRefNet](https://huggingface.co/Comfy-Org/BiRefNet)) and are checked before use. Anima's licence allows non-commercial use of the model, read it on its page. BiRefNet is under the MIT licence.
 - Your settings are kept in `BepInEx/config/CustomItems.ComfyUI.json`.
 
+## Black and white
+
+Panels, pages and covers can look like printed manga: **Manga dots**, **Light dots**, **Soft grey** or **Only ink**. Choose it for one panel or sticker, for all pictures on a page, or above the page list for the whole book. Speech bubbles and text keep their colours.
+Your colour pictures are kept, so **In colour** brings them back at any time.
+
+## Read your book
+
+**Read the book** above the pages shows your book open, the way the game shows it: the cover, the title page, then two pages at a time from right to left, and the back. Use the buttons or the arrow keys, and scroll to zoom in.
+
 ## New versions
 
 When the game or `Custom Item Maker.exe` starts, it asks GitHub for the number of the latest version. If yours is older, the game tells you once, and both editors show an **Update now** button.
@@ -103,8 +162,23 @@ Nothing is downloaded or changed by itself. To switch this off, untick "Tell me 
 
 ## The Custom tab
 
-Everything custom is sold in **Order stock** on the shop PC, under the **Custom** tab next to the suppliers. It has four pages: goods and cards, decorations, floors and walls, and capsule toys.
+Everything custom is sold in **Order stock** on the shop PC, under the **Custom** tab next to the suppliers. It has five pages: goods and cards, decorations, floors and walls, capsule toys, and sales.
+**Sales** lists how many of each custom item you sold, what they took in and what you kept after costs: today, in the last 7 or 28 days, or since the start.
 The game's own tabs and apps only sell the game's own things. Nothing under Custom needs a shop level. Items with an "Available from day" are locked until that day.
+
+## Release rushes and sales
+
+Under "Price" in both editors:
+
+- **Release rush**: customers want the item more in its first days in the store. Choose how much and for how many days.
+- **Sale**: from the day you choose, the item costs you less to order for some days and more customers want it. It can come back every so many days.
+
+The game tells you on the day a rush or sale begins, and the Sales page shows which ones are on.
+
+## Shop music
+
+Press **Shop music** under the item list and add your own songs as MP3, OGG or WAV. They play in the shop in a mixed order, with the game's own songs or without them, and you can set how loud they are. In the game, **Next song** skips to another one.
+The songs are in the `Music` folder of the mod. They stay on your PC and are never put into an exported pack.
 
 ## Add an item by hand
 
@@ -141,10 +215,10 @@ Your editable text and uncropped pictures stay out unless you tick the box for t
 
 ## Folders and IDs
 
-- Keep your items in as many folders inside `Items` as you like, as deep as you like, for example `Items/My series/Volumes/volume-1`. Every folder with an `item.json` is an item. The editors show which folder an item is in, and a duplicate is saved next to the first one.
+- Keep your items in as many folders inside `Items` as you like, as deep as you like, for example `Items/My series/Volumes/volume-1`. Every folder with an `item.json` is an item. The item list shows each folder under its own name. Click the name to fold it closed or open; the editors remember it. Press **New folder** to make one: give it a name and tick the items that belong in it. The pencil beside a folder renames it, changes what is in it, or removes it and keeps its items. You can also drag an item onto a folder. A duplicate is saved next to the first one.
 - Saves know an item by its **ID**, not by its folder. You can see and change it in the editor under "Item ID". A new item gets one made from its title, and it stays the same when you change the title.
 - **If you change the ID, saves see a new item**, and your shop loses what it has of the old one. Best choose it before you first sell the item.
-- The folder is named after the title and follows it when you change the title. A folder you named yourself keeps its name.
+- The folder is named after the title and follows it when you change the title. A folder you named yourself keeps its name. When you change the ID, the folder gets the new ID as its name.
 - Items made before version 1.7.0 have no ID of their own yet, and use their folder name. **Save them once in the editor before you rename their folder.** Moving it to another folder is always fine.
 - An ID can have small letters, digits, `-` and `_`. Capitals become small letters, and spaces and other signs become `-`.
 - Two items cannot have the same ID, and `my-item` and `my_item` count as the same. If you copied a folder by hand, the editor marks both items. Give one of them another ID.
@@ -157,7 +231,7 @@ Your editable text and uncropped pictures stay out unless you tick the box for t
 | `item.json` | yes | The item's details, see below |
 | `cover.png` | yes | The front. It is cropped to the shape of the format. For decorations and keychains it is the picture itself, not cropped |
 | `model.glb` | see text | Your own 3D model, for `figure_loose` and `prop`. Also `.vrm`, `.gltf`, `.obj`, `.stl` |
-| `back.png`, `spine.png` | no | Back and spine art. Without them they are made from the cover |
+| `back.png`, `spine.png` | no | Back and spine art. Without them they are made from the cover. For a clear file or mouse pad see "Clear files and mouse pads" |
 | `pages/1.png, 2.png, ...` | no | Sample pages (manga, doujin, magazine) or screenshots (dvd, game) |
 | `pages_en/` | no | English pages, if they differ from the Japanese ones in `pages` |
 | `edit/` | no | Made by the editors: your text and the uncropped pictures. Without it the item works, but its text can no longer be changed |
@@ -173,6 +247,10 @@ Your editable text and uncropped pictures stay out unless you tick the box for t
 | `heat` | no | Rating: 0 all ages, 1 mild, 2 ecchi, 3 18+, 4 hardcore, 5 extreme. Default 0 |
 | `retail`, `wholesale` | no | List price and your cost in yen. Defaults come from format and heat |
 | `from_day` | no | The day of the save it is sold from, for example `12`. Without it, it is there from the first day |
+| `rush`, `rush_days` | no | A release rush: `"small"`, `"big"` or `"huge"`, and for how many days. Default 7 days |
+| `sale_day`, `sale_days` | no | A sale: the day it starts and how many days it lasts. Default 7 days |
+| `sale_off`, `sale_every` | no | How many percent less you pay in the sale, and after how many days it comes again |
+| `spreads` | no | Where a picture goes across two pages: the first page of each pair, for example `[2, 4]`. The game then joins the two pages at the fold. The first page is the right half, the second one the left half |
 | `tags` | no | What customers look for. Tags the game already uses (romance, comedy, fantasy, scifi, idol, maid, ...) take part in its trends |
 | `hype` | no | 0 to 1, how popular it starts out |
 | `quality` | no | 0 to 100, default 50 |
@@ -190,7 +268,7 @@ Your editable text and uncropped pictures stay out unless you tick the box for t
 |---|---|
 | `manga` | 1000 x 1422 |
 | `doujin`, `magazine` | 1000 x 1412 |
-| `goods` | 800 x 1200 |
+| `goods` | 800 x 1200, clear file 1000 x 1427, mouse pad 1220 x 1000 |
 | `keychain` | Any shape, PNG with a transparent background, 1000 or more on the longer side |
 | `dvd` | 1000 x 1407 |
 | `game` | 1050 x 1500 |
@@ -201,6 +279,18 @@ Your editable text and uncropped pictures stay out unless you tick the box for t
 
 The game's own rules for ratings still apply: heat 3 needs the 2F 18+ floor, heat 4 and 5 the back room.
 A format also needs a shelf that takes it.
+
+## Clear files and mouse pads
+
+These hang in a clear bag with a printed card on top, so they have more than one picture:
+
+| Picture | File | Clear file | Mouse pad |
+|---|---|---|---|
+| Cover | `cover.png` | The front of the file | The pad |
+| Back | `back.png` | The back of the file | The back of the card. The underside of the pad is plain rubber |
+| Card on top | `spine.png` | The front of the card, 1000 x 225 | The front of the card, 1000 x 206 |
+
+Without a card picture, a card with the title in the colour of the cover is made for you.
 
 ## Keychains
 

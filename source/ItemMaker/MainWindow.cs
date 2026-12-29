@@ -119,6 +119,10 @@ namespace ItemMaker
             entries.Enlarge = x => new ZoomWindow(this, res, Item.Entries.Where(q => q.Art != null).OrderBy(q => q.No).Select(q => new ZoomWindow.Shot(q.Name.Length > 0 ? q.Name : "Number " + q.No, q.Art)).ToList(), Item.Entries.Where(q => q.Art != null).OrderBy(q => q.No).ToList().IndexOf(x)).ShowDialog();
             Get<Button>("CutPicture").Click += (s, e) => Draw(new List<PictureUse> { PictureUse.Cover(Item) }, Item.Cover, false, (f, at) => cover.Chosen(f[0]));
             Get<Button>("MakePages").Click += (s, e) => Draw(new List<PictureUse> { PictureUse.Pages(Item) }, null, true, (f, at) => { foreach (string x in f) Try("", () => { Item.Pages.Add(PictureUse.Pages(Item).Crop(Pic.Load(x))); Item.PagesChanged = true; }); Touch(); ShowPages(); });
+            Get<Button>("NewPage").Click += (s, e) => Edit(Pages.Fresh(false), PagesEdited); Get<Button>("NewSpread").Click += (s, e) => Edit(Pages.Fresh(true), PagesEdited);
+            Get<Button>("ReadBook").Click += (s, e) => ReadBook();
+            for (int i = 0; i < Tones.All.GetLength(0); i++) { string k = Tones.All[i, 0]; var b = new Button { Style = (Style)res["Small"], Content = Tones.All[i, 1], Margin = new Thickness(0, 0, 6, 6) }; b.Click += (s, e) => ToneBook(k); Get<Panel>("PagesLook").Children.Add(b); }
+            Get<Button>("PagesFix").Click += (s, e) => { if (Pages.Wrong >= 0) Pages.Blank(Pages.Wrong); PagesEdited(); };
             entries.Make = () => Draw(new List<PictureUse> { PictureUse.Entry(Item) }, null, true, (f, at) => AddEntries(f, PictureUse.Entry(Item)));
             entries.Cut = x => Draw(new List<PictureUse> { PictureUse.Entry(Item) }, x.Own, false, (f, at) => Try("", () => { x.Art = x.Own = Pic.Load(f[0]); Touch(); entries.Refresh(); ShowSeries(); }));
 
@@ -171,6 +175,9 @@ namespace ItemMaker
             // details
             Bind("TitleBox", v => Item.Title = v.Trim()); Bind("IdBox", v => { Item.Id = v; Error("IdError", null); }); Bind("TitleJaBox", v => Item.TitleJa = v.Trim()); Bind("CircleBox", v => Item.Circle = v.Trim()); Bind("SeriesBoxText", v => Item.Series = v.Trim());
             Bind("RetailBox", v => Item.Retail = Yen(v)); Bind("WholesaleBox", v => Item.Wholesale = Yen(v)); Bind("DayBox", v => Item.FromDay = Yen(v) > 1 ? Yen(v) : null);
+            Bind("RushDaysBox", v => { Item.Events.RushDays = Yen(v); ShowEvents(); }); Bind("SaleDayBox", v => { Item.Events.SaleDay = Yen(v); ShowEvents(); }); Bind("SaleDaysBox", v => { Item.Events.SaleDays = Yen(v); ShowEvents(); }); Bind("SaleOffBox", v => { Item.Events.SaleOff = Yen(v); ShowEvents(); }); Bind("SaleEveryBox", v => { Item.Events.SaleEvery = Yen(v); ShowEvents(); });
+            for (int i = 0; i < SaleEvents.Rushes.GetLength(0); i++) { string k = SaleEvents.Rushes[i, 0]; var r = new RadioButton { Content = SaleEvents.Rushes[i, 1], Style = (Style)res["Chip"], GroupName = "rush", Tag = k }; r.Checked += (s, e) => { if (filling) return; Item.Events.Rush = k; Touch(); ShowEvents(); }; Get<WrapPanel>("Rushes").Children.Add(r); }
+            Get<Button>("ShopMusic").Click += (s, e) => new MusicWindow(this, res).ShowDialog();
             foreach (string n in new[] { "RetailBox", "WholesaleBox", "DayBox" })
             {
                 Box(n).PreviewTextInput += (s, e) => e.Handled = !e.Text.All(char.IsDigit);
@@ -224,7 +231,7 @@ namespace ItemMaker
             list.SelectionChanged += (s, e) =>
             {
                 if (picking || !(list.SelectedItem is ListBoxItem li)) return;
-                string dir = (string)li.Tag;
+                if (!(li.Tag is string dir)) return;
                 if (dir != Item.Dir && !LeaveItem()) { SelectCurrent(); return; }
                 if (dir != Item.Dir) Open(ItemMaker.Item.Load(dir, true));
             };
@@ -247,6 +254,8 @@ namespace ItemMaker
                 RefreshList(); Open(w.Added.Count == 1 ? ItemMaker.Item.Load(w.Added[0], true) : Item.Dir != null && Directory.Exists(Item.Dir) ? ItemMaker.Item.Load(Item.Dir, true) : new Item());
                 Say((w.Added.Count == 1 ? "1 item was added." : w.Added.Count + " items were added.") + " Open Order stock on the shop PC and press Custom to see " + (w.Added.Count == 1 ? "it." : "them."), true);
             };
+            Get<Button>("NewFolder").Click += (s, e) => EditFolder(null);
+            DragItems(list);
             Get<Button>("OpenFolder").Click += (s, e) => Process.Start("explorer.exe", "\"" + ItemsDir + "\"");
             Get<Button>("Toggle").Click += (s, e) => Try("The item could not be switched. ", () =>
             {
@@ -270,18 +279,19 @@ namespace ItemMaker
 
         // ---- the item on screen
 
-        public void Open(Item it) { Item = it; Dirty = false; Fill(); Say("", true); Get<ScrollViewer>("Scroll").ScrollToTop(); SelectCurrent(); preview.TurnTo(-24, false); }
+        public void Open(Item it) { Item = it; if (it.Dir != null && Folds.Reveal(it.Dir)) Fold(); Dirty = false; Fill(); Say("", true); Get<ScrollViewer>("Scroll").ScrollToTop(); SelectCurrent(); preview.TurnTo(-24, false); }
 
         public void New() { if (LeaveItem()) { Open(new Item()); Box("TitleBox").Focus(); Get<ScrollViewer>("Scroll").ScrollToTop(); } }
 
         private void Fill()
         {
             filling = true;
-            foreach (RadioButton r in Get<UniformGrid>("Types").Children.Cast<RadioButton>().Concat(Get<UniformGrid>("Decor").Children.Cast<RadioButton>()).Concat(Get<UniformGrid>("SetTypes").Children.Cast<RadioButton>())) r.IsChecked = r.Tag == Item.Format;
+            foreach (RadioButton r in Get<UniformGrid>("Types").Children.Cast<RadioButton>().Concat(Get<UniformGrid>("Decor").Children.Cast<RadioButton>()).Concat(Get<UniformGrid>("SetTypes").Children.Cast<RadioButton>())) r.IsChecked = r.Tag is Format f && f.Id == Item.Format.Id;
             Box("SeriesBoxText").Text = Item.Series ?? ""; Box("SeriesBoxText").IsEnabled = Item.Series != null;
             look.Set(Item.Look); turn.Set(Item.Turn == 0 ? (double?)null : Item.Turn);
             Box("TitleBox").Text = Item.Title; Box("TitleJaBox").Text = Item.TitleJa; Box("CircleBox").Text = Item.Circle;
-            Box("RetailBox").Text = Item.Retail?.ToString() ?? ""; Box("WholesaleBox").Text = Item.Wholesale?.ToString() ?? ""; Box("DayBox").Text = Item.FromDay?.ToString() ?? ""; Box("TagBox").Text = "";
+            Box("RetailBox").Text = Item.Retail?.ToString() ?? ""; Box("WholesaleBox").Text = Item.Wholesale?.ToString() ?? ""; Box("DayBox").Text = Item.FromDay?.ToString() ?? ""; Box("RushDaysBox").Text = Item.Events.RushDays?.ToString() ?? ""; Box("SaleDayBox").Text = Item.Events.SaleDay?.ToString() ?? ""; Box("SaleDaysBox").Text = Item.Events.SaleDays?.ToString() ?? ""; Box("SaleOffBox").Text = Item.Events.SaleOff?.ToString() ?? ""; Box("SaleEveryBox").Text = Item.Events.SaleEvery?.ToString() ?? "";
+            foreach (RadioButton r in Get<WrapPanel>("Rushes").Children) r.IsChecked = (string)r.Tag == Item.Events.Rush; Box("TagBox").Text = "";
             ((RadioButton)Get<WrapPanel>("Ratings").Children[Item.Format.Id == Sets.Cards ? Math.Max(1, Item.Heat) : Item.Heat]).IsChecked = true;
             Box("CodeBox").Text = Item.Code; Box("IdBox").Text = Item.Id; IdHint();
             hype.Set(Item.Hype * 100); quality.Set(Item.Quality);
@@ -338,7 +348,7 @@ namespace ItemMaker
                 filling = was;
                 ShowModelHint();
             }
-            bool deco = f.Decor != null;
+            bool deco = f.Decor != null; ShowEvents();
             foreach (string n in new[] { "CircleCol", "TagsBox", "WholesaleCol" }) Get<StackPanel>(n).Visibility = deco || f.IsSet && (n != "CircleCol" || f.Id == Sets.Cards) ? Visibility.Collapsed : Visibility.Visible;
             Get<Button>("More").Visibility = deco || f.IsSet ? Visibility.Collapsed : Visibility.Visible;
             if (deco || f.IsSet) Get<StackPanel>("MoreBox").Visibility = Visibility.Collapsed; else ShowMore(Item.Hype != null || Item.Quality != null || Item.Appeal.Count > 0);
@@ -363,7 +373,7 @@ namespace ItemMaker
             back.Visibility = f.Back ? Visibility.Visible : Visibility.Collapsed;
             spine.Visibility = f.Spine ? Visibility.Visible : Visibility.Collapsed;
             Get<StackPanel>("PagesBox").Visibility = f.Pages != null ? Visibility.Visible : Visibility.Collapsed;
-            foreach (RadioButton r in Get<StackPanel>("Sides").Children) r.Visibility = SideOfSet((string)r.Tag) != (f.IsSet ? f.Id : null) || (string)r.Tag == "Spine" && !f.Spine || (string)r.Tag == "In its pack" && f.Id != Charm.Id || (string)r.Tag == "Back" && deco && f.Decor.Mount != "floor" && f.Decor.Mount != "ceiling" ? Visibility.Collapsed : Visibility.Visible;
+            foreach (RadioButton r in Get<StackPanel>("Sides").Children) r.Visibility = SideOfSet((string)r.Tag) != (f.IsSet ? f.Id : null) || (string)r.Tag == "Spine" && (!f.Spine || f.CardShape > 0) || (string)r.Tag == "In its pack" && f.Id != Charm.Id || (string)r.Tag == "Back" && deco && f.Decor.Mount != "floor" && f.Decor.Mount != "ceiling" ? Visibility.Collapsed : Visibility.Visible;
             NoSide();
             preview.Packed = false; preview.Side = First;
             ShowShape(); ShowPages(); ShowPictures(); ShowNumbers();
@@ -378,12 +388,19 @@ namespace ItemMaker
         public void AddEntries(IEnumerable<string> files, PictureUse use = null) => entries.Add(files, use);
         internal EntryEditor Entries => entries;
 
+        /// Release rush and sale of this item.
+        private void ShowEvents()
+        {
+            Get<FrameworkElement>("EventsBox").Visibility = SaleEvents.For(Item.Format) ? Visibility.Visible : Visibility.Collapsed;
+            Get<FrameworkElement>("RushLong").Visibility = Item.Events.Rush.Length > 0 ? Visibility.Visible : Visibility.Collapsed; Get<FrameworkElement>("SaleMore").Visibility = Item.Events.SaleDay != null ? Visibility.Visible : Visibility.Collapsed;
+            Txt("EventsHint").Text = Item.Events.Any ? Item.Events.Words : "Days on which more customers want it. A sale also makes it cheaper for you to order. Your own shelf prices stay as you set them.";
+        }
         private void ShowModelHint()
         {
             string t = Item.Format.Id == Sets.Gacha ? (Sets.Big(Item.Kind) ? "They come in large 65 mm capsules, 50 to a machine." : "They come in 50 mm capsules, 80 to a machine.") : Item.Format.Id == "figure_loose"
                 ? Item.OwnShape ? "Your model stands on the shelf. You can also order it and sell it like any other figure." : (Item.Model == "" ? "A flat card figure with your picture on it." : "The shop shows the game's own 3D figure. Your cover is used on the order site and in menus.")
                 : Item.Model == "" ? "A pack on a hook, with your picture on the front."
-                : "Your picture is printed on the game's own model. The preview shows it as a plain pack.";
+                : Item.Format.CardShape > 0 ? "It hangs in a clear bag with a printed card on top." : "Your picture is printed on the game's own model. The preview shows it as a plain pack.";
             Txt("ModelHint").Text = t;
         }
 
@@ -408,7 +425,7 @@ namespace ItemMaker
         }
         private void Edit(ArtSession s, Action after)
         {
-            var w = new EditorWindow(this, res, s); w.Make = (use, then) => Draw(new List<PictureUse> { use }, null, false, (f, at) => then(f[0]), 0, w);
+            var w = new EditorWindow(this, res, s); w.Make = (use, many, then) => Draw(new List<PictureUse> { use }, null, many, (f, at) => then(f), 0, w);
             if (w.ShowDialog() != true) return;
             Pic was = Item.Cover;
             Try("The picture could not be finished. ", () =>
@@ -426,7 +443,7 @@ namespace ItemMaker
         private void Enlarge(string side)
         {
             var all = new List<ZoomWindow.Shot>(); int at = 0;
-            foreach (var x in new[] { ("cover", cover.Label, Item.Cover), ("spine", "Spine", Item.Spine), ("back", "Back", Item.Back) }) if (x.Item3 != null) { if (x.Item1 == side) at = all.Count; all.Add(new ZoomWindow.Shot(x.Item2, x.Item3)); }
+            foreach (var x in new[] { ("cover", cover.Label, Item.Cover), ("spine", spine.Label, Item.Spine), ("back", back.Label, Item.Back) }) if (x.Item3 != null) { if (x.Item1 == side) at = all.Count; all.Add(new ZoomWindow.Shot(x.Item2, x.Item3)); }
             new ZoomWindow(this, res, all, at).ShowDialog();
         }
 
@@ -471,8 +488,11 @@ namespace ItemMaker
                 return;
             }
             cover.Show(Item.Cover, w, h);
-            back.Show(Item.Back, bh * f.W / f.H, bh);
-            spine.Show(Item.Spine, Item.Spine != null ? bh * f.D / f.H : Math.Max(26, bh * f.D / f.H), bh);
+            spine.Visibility = f.Spine ? Visibility.Visible : Visibility.Collapsed;
+            spine.Rename(f.SideName, f.CardShape > 0 ? "Made from the title" : ""); back.Rename(f.BackName, f.BackShape > 0 ? "Like the front" : "Made from the cover");
+            double cw = 190; if (f.BackShape > 0) { h *= cw / w; w = cw; cover.Show(Item.Cover, w, h); }
+            if (f.BackShape > 0) back.Show(Item.Back, cw, cw / f.BackShape); else back.Show(Item.Back, bh * f.W / f.H, bh);
+            if (f.CardShape > 0) spine.Show(Item.Spine, cw, cw / f.CardShape); else spine.Show(Item.Spine, Item.Spine != null ? bh * f.D / f.H : Math.Max(26, bh * f.D / f.H), bh);
             if (shape && Item.PictureReady) Error("CoverError", null);
             string hint = shape ? "The cover is what the order site and menus show." : "Best size: " + f.CoverHint + " or the same shape. PNG or JPG. You can drop files straight onto the boxes.";
             if (Item.Cover != null)
@@ -483,7 +503,7 @@ namespace ItemMaker
                 else if (a < .88) hint = "Your cover is taller than a " + f.Word + ", so its top and bottom are cut off as shown. Best size: " + f.CoverHint + ".";
                 Error("CoverError", null);
             }
-            if (f.Spine && Item.Spine == null) hint += " An empty spine is filled from the cover.";
+            if (f.CardShape > 0) hint += " The cover is printed on the product itself. The card at the top of the bag has its own picture."; else if (f.Spine && Item.Spine == null) hint += " An empty spine is filled from the cover.";
             Txt("CoverHint").Text = hint;
             preview.Show(Item);
             ShowSize();
@@ -565,30 +585,37 @@ namespace ItemMaker
             if (failed.Count > 0) Say("These could not be read and were left out: " + string.Join(", ", failed), false);
         }
 
+        private PageList Pages => new PageList(Item);
         private void ShowPages()
         {
+            PageList list = Pages;
             var wrap = Get<WrapPanel>("Pages");
             wrap.Children.Clear();
             string kind = Item.Format.Pages ?? "Pages";
             Txt("PagesTitle").Text = kind + (Item.Pages.Count > 0 ? " (" + Item.Pages.Count + ")" : "");
             Txt("PagesEmpty").Text = kind == "Pages" ? "Optional. Drop the pages here in one go, and they are put in order by file name." : "Optional. Drop screenshots here, and they are put in order by file name.";
             Txt("PagesEmpty").Visibility = Item.Pages.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            for (int i = 0; i < Item.Pages.Count; i++)
+            Get<FrameworkElement>("PagesTools").Visibility = list.Book ? Visibility.Visible : Visibility.Collapsed;
+            Get<FrameworkElement>("PagesLook").Visibility = list.Book && Item.Pages.Count > 0 ? Visibility.Visible : Visibility.Collapsed; Get<Button>("ReadBook").Visibility = Item.Pages.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            Txt("PagesApartText").Text = list.Book ? list.Warning : ""; Get<FrameworkElement>("PagesApart").Visibility = Txt("PagesApartText").Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            for (int i = 0; i < Item.Pages.Count; i += list.Long(i))
             {
-                int n = i;
+                int n = i; bool two = list.Two(n); string which = two ? "pages " + (n + 1) + " and " + (n + 2) : "page " + (n + 1);
                 Pic p = Item.Pages[i];
-                var sp = new StackPanel { Margin = new Thickness(0, 0, 9, 10), Width = 100 };
-                var pic = new Image { Source = p.Image, Stretch = Stretch.Uniform };
+                var sp = new StackPanel { Margin = new Thickness(0, 0, 9, 10), Width = two ? 164 : 116 };
+                FrameworkElement pic = new Image { Source = p.Image, Stretch = Stretch.Uniform };
+                if (two) { var pair = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center }; foreach (Pic h in new[] { Item.Pages[n + 1], p }) pair.Children.Add(new Image { Source = h.Image, Height = 112, Stretch = Stretch.Uniform }); pic = pair; }
                 RenderOptions.SetBitmapScalingMode(pic, BitmapScalingMode.HighQuality);
                 var see = new Button { Height = 112, Content = pic, Padding = new Thickness(0), BorderThickness = new Thickness(0), Background = Brushes.Transparent, ToolTip = "See it large" };
-                AutomationProperties.SetName(see, "See page " + (n + 1) + " large");
-                see.Click += (s, e) => new ZoomWindow(this, res, Item.Pages.Select((q, k) => new ZoomWindow.Shot("Page " + (k + 1), q)).ToList(), n).ShowDialog();
+                AutomationProperties.SetName(see, "See " + which + " large");
+                see.Click += (s, e) => { var all = list.Views(); new ZoomWindow(this, res, all.Select(v => new ZoomWindow.Shot(v.Name, v.Pic)).ToList(), all.FindIndex(v => v.At == n)).ShowDialog(); };
                 sp.Children.Add(see);
+                if (list.Book) sp.Children.Add(new TextBlock { Text = two ? (n + 1) + " and " + (n + 2) : (n + 1).ToString(), FontSize = 12, Foreground = Ui.Soft, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 3, 0, 0) });
                 var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 0) };
-                row.Children.Add(PageButton("M5,0 L0,5 L5,10", "Move page " + (n + 1) + " earlier", n > 0, () => Move(n, -1)));
-                row.Children.Add(PageButton("M0,10 L1,7 L8,0 L10,2 L3,9 Z", "Put text on page " + (n + 1), true, () => Edit(new ArtSession(Item, "Page " + (n + 1), p, q => { Item.Pages[n] = q; Item.PagesChanged = true; }), PagesEdited)));
-                row.Children.Add(PageButton("M0,0 L8,8 M8,0 L0,8", "Remove page " + (n + 1), true, () => { Item.Pages.RemoveAt(n); PagesEdited(); }));
-                row.Children.Add(PageButton("M0,0 L5,5 L0,10", "Move page " + (n + 1) + " later", n < Item.Pages.Count - 1, () => Move(n, 1)));
+                row.Children.Add(PageButton("M5,0 L0,5 L5,10", "Move " + which + " earlier", n > 0, () => Move(n, -1)));
+                row.Children.Add(PageButton("M0,10 L1,7 L8,0 L10,2 L3,9 Z", (list.Book ? "Panels, bubbles and text on " : "Put text on ") + which, true, () => Edit(Pages.Open(n), PagesEdited)));
+                row.Children.Add(PageButton("M0,0 L8,8 M8,0 L0,8", "Remove " + which, true, () => { Pages.Remove(n); PagesEdited(); }));
+                row.Children.Add(PageButton("M0,0 L5,5 L0,10", "Move " + which + " later", n + list.Long(n) < Item.Pages.Count, () => Move(n, 1)));
                 sp.Children.Add(row);
                 wrap.Children.Add(sp);
             }
@@ -600,7 +627,22 @@ namespace ItemMaker
             b.Click += (s, e) => act();
             return b;
         }
-        public void Move(int n, int by) { Pic p = Item.Pages[n]; Item.Pages.RemoveAt(n); Item.Pages.Insert(n + by, p); PagesEdited(); }
+        public void Move(int n, int by) { Pages.Move(n, by); PagesEdited(); }
+        /// All of the book as the game shows it, with what was not saved yet.
+        private void ReadBook() => new ZoomWindow(this, res, Reader.Views(Item).Select(v => new ZoomWindow.Shot(v.Name, v.Pic)).ToList(), 0, null, true).ShowDialog();
+        /// Gives the pictures on all pages one look.
+        internal async void ToneBook(string look)
+        {
+            if (toning) return; toning = true; IsEnabled = false; int all = Item.Pages.Count;
+            try
+            {
+                foreach (int n in Pages.Tone(look)) { Say("Page " + Math.Min(all, n) + " of " + all, true); await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background); }
+                Say(look.Length == 0 ? "All pages are in colour again." : "All pages are in black and white. The colours are kept, so you can go back at any time.", true);
+            }
+            catch (Exception e) { Say("The pages could not be changed. " + e.Message, false); }
+            finally { toning = false; IsEnabled = true; PagesEdited(); }
+        }
+        private bool toning;
         private void PagesEdited() { Item.PagesChanged = true; Touch(); ShowPages(); }
 
         private void ShowTags()
@@ -761,28 +803,93 @@ namespace ItemMaker
         {
             picking = true;
             var list = Get<ListBox>("List");
-            list.Items.Clear();
+            list.Items.Clear(); heads.Clear(); var faults = new Dictionary<string, int>();
             List<Item> all = ItemFolders.All().Select(d => ItemMaker.Item.Load(d, false)).ToList();
-            foreach (Item it in all)
+            foreach (var part in Folds.Of(all))
             {
-                string dir = it.Dir, under = ItemFolders.Under(dir); bool twin = it.On && all.Any(o => o != it && o.On && o.Id == it.Id);
+            string under = part.Key; int head = list.Items.Count;
+            foreach (Item it in part.Value)
+            {
+                string dir = it.Dir; bool twin = it.On && all.Any(o => o != it && o.On && o.Id == it.Id);
                 var row = new DockPanel { Opacity = it.On ? 1 : .6 };
                 var thumb = new Border { Width = 34, Height = 46, CornerRadius = new CornerRadius(3), Background = Ui.Panel, Margin = new Thickness(0, 0, 10, 0) };
                 BitmapSource img = Thumb(ItemMaker.Item.Find(dir, "cover") ?? ItemMaker.Item.Find(dir, "pack") ?? ItemMaker.Item.Find(dir, "header"));
                 bool broken = twin || it.Problem != null || it.Format.IsSet && it.Entries.Count == 0 || img == null && !it.Format.IsSet && !(it.Format.Id == "prop" && Shape3D.Find(dir) != null);
+                if (broken) faults[under] = (faults.TryGetValue(under, out int f0) ? f0 : 0) + 1;
                 if (img != null) thumb.Background = Ui.Crop(img, 34 / 46.0);
                 row.Children.Add(thumb);
                 var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
                 text.Children.Add(new TextBlock { Text = it.Name, FontWeight = FontWeights.SemiBold, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis });
-                text.Children.Add(new TextBlock { Text = twin ? "Same ID as another item" : broken ? "Needs fixing" : it.Format.Name + (it.On ? "" : ", off") + (under.Length > 0 ? ", in " + under : ""), TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12, Foreground = broken ? Ui.Bad : Ui.Soft });
+                text.Children.Add(new TextBlock { Text = twin ? "Same ID as another item" : broken ? "Needs fixing" : it.Format.Name + (it.On ? "" : ", off"), TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12, Foreground = broken ? Ui.Bad : Ui.Soft });
                 row.Children.Add(text);
-                var li = new ListBoxItem { Content = row, Tag = dir, ToolTip = under.Length > 0 ? it.Name + "\n" + under : it.Name };
+                var li = new ListBoxItem { Content = row, Tag = dir, DataContext = under, Margin = new Thickness(Folds.Depth(under) * 10, 0, 0, 0), ToolTip = under.Length > 0 ? it.Name + "\n" + under : it.Name };
                 AutomationProperties.SetName(li, it.Name);
                 list.Items.Add(li);
             }
+            if (under.Length == 0) continue;
+            string folder = under; int count = all.Count(i => Folds.In(i, folder));
+            var arrow = new System.Windows.Shapes.Path { Data = Geometry.Parse("M0,0 L5,5 L10,0"), Stroke = Ui.Berry, StrokeThickness = 2, Width = 12, Height = 8, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 10, 0), RenderTransformOrigin = new Point(.5, .5) };
+            var words = new StackPanel(); words.Children.Add(new TextBlock { Text = Folds.Name(folder), FontWeight = FontWeights.SemiBold, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis }); words.Children.Add(new TextBlock { Text = "", FontSize = 12, Foreground = Ui.Soft });
+            var line = new DockPanel { HorizontalAlignment = HorizontalAlignment.Stretch }; line.Children.Add(arrow); line.Children.Add(words);
+            var fold = new Button { Style = (Style)res["Link"], Content = line, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(6, 7, 6, 7), Foreground = Ui.Brush("#2A1830"), ToolTip = folder }; AutomationProperties.SetName(fold, Folds.Name(folder));
+            fold.Click += (s, e) => { Folds.Turn(folder); Fold(); };
+            var pen = new Button { Style = (Style)res["Tiny"], Content = Ui.Icon("M1,12 L1.7,9 L9.3,1.4 L11.6,3.7 L4,11.3 Z", Ui.Brush("#2A1830"), 1.6), Background = Brushes.Transparent, BorderBrush = Brushes.Transparent, ToolTip = "Rename, fill or remove this folder", Margin = new Thickness(2, 0, 2, 0), VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(pen, "Change " + Folds.Name(folder)); pen.Click += (s, e) => EditFolder(folder);
+            var bar = new DockPanel { Tag = folder, Background = Brushes.Transparent }; DockPanel.SetDock(pen, Dock.Right); bar.Children.Add(pen); bar.Children.Add(fold);
+            list.Items.Insert(head, new ListBoxItem { Content = bar, Focusable = false, DataContext = Folds.Outer(folder), Margin = new Thickness((Folds.Depth(folder) - 1) * 10, 4, 0, 0), Padding = new Thickness(0) });
+            heads[folder] = (arrow, (TextBlock)words.Children[1], count);
+            }
+            foreach (var h in heads) h.Value.Item2.Text = Folds.About(h.Key, h.Value.Item3, faults.Where(f => (f.Key + "/").StartsWith(h.Key + "/", StringComparison.OrdinalIgnoreCase)).Sum(f => f.Value));
+            Fold();
             Get<TextBlock>("ListEmpty").Visibility = list.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             picking = false;
             SelectCurrent();
+        }
+
+        private void EditFolder(string folder) { if (LeaveItem()) new FolderWindow(this, res, ItemFolders.All().Select(d => ItemMaker.Item.Load(d, false)).ToList(), folder, Arrange).ShowDialog(); }
+
+        /// Moves items and folders around. The open item goes along. Gives back what went wrong.
+        private string Arrange(Func<string> act)
+        {
+            string wrong = null, done = null, was = Item.Dir; Folders.Begin(); Folds.Still = true;
+            try { done = act(); } catch (Exception e) { wrong = e.Message; }
+            try { RefreshList(); if (was != null) Open(ItemMaker.Item.Load(Folders.Now(was), true)); else if (!Dirty) SelectCurrent(); } finally { Folds.Still = false; }
+            Say(wrong ?? done, wrong == null); return wrong;
+        }
+
+        /// An item can be dragged onto a folder, or onto an item in one.
+        private void DragItems(ListBox list)
+        {
+            const string kind = "CustomItems.Item"; Point from = default; string held = null; int went = 0;
+            ListBoxItem At(object o) { var d = o as DependencyObject; while (d != null && !(d is ListBoxItem)) d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d); return d as ListBoxItem; }
+            void Mark(string folder) { foreach (ListBoxItem i in list.Items) if (i.Content is DockPanel p && p.Tag is string f) p.Background = f == folder ? Brushes.White : Brushes.Transparent; }
+            string Target(DragEventArgs e) => !e.Data.GetDataPresent(kind) ? null : At(e.OriginalSource) is ListBoxItem i ? ((i.Content as DockPanel)?.Tag as string ?? i.DataContext as string ?? "") : "";
+            list.PreviewMouseLeftButtonDown += (s, e) => { held = At(e.OriginalSource)?.Tag as string; from = e.GetPosition(list); };
+            list.PreviewMouseMove += (s, e) =>
+            {
+                if (held == null || e.LeftButton != System.Windows.Input.MouseButtonState.Pressed) { held = null; return; }
+                Vector v = e.GetPosition(list) - from; if (Math.Abs(v.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(v.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+                string dir = held; held = null; DragDrop.DoDragDrop(list, new DataObject(kind, dir), DragDropEffects.Move); Mark(null);
+            };
+            list.DragOver += (s, e) => { string f = Target(e); if (f == null) return; Mark(f); e.Effects = DragDropEffects.Move; e.Handled = true;
+                // a long list goes on by itself at its top and bottom
+                double y = e.GetPosition(list).Y; if (Environment.TickCount - went < 90 || y > 30 && y < list.ActualHeight - 30) return; went = Environment.TickCount;
+                DependencyObject v = list; while (v != null && !(v is ScrollViewer)) v = VisualTreeHelper.GetChildrenCount(v) > 0 ? VisualTreeHelper.GetChild(v, 0) : null; if (v is ScrollViewer sv) { if (y <= 30) sv.LineUp(); else sv.LineDown(); } };
+            list.DragLeave += (s, e) => Mark(null);
+            list.Drop += (s, e) => { string f = Target(e); Mark(null); if (f == null) return; e.Handled = true; string dir = (string)e.Data.GetData(kind); Dispatcher.BeginInvoke((Action)(() => PutInto(dir, f))); };
+        }
+        internal void PutInto(string dir, string folder)
+        {
+            bool open = dir == Item.Dir;   // saving it first can give its folder another name
+            if (ItemFolders.Under(dir).Equals(folder, StringComparison.OrdinalIgnoreCase) || !LeaveItem()) return;
+            if (open) dir = Item.Dir; Arrange(() => { Folders.Put(dir, folder); return folder.Length == 0 ? "The item is not in a folder any more." : "The item is in \u201C" + Folds.Name(folder) + "\u201D now."; });
+        }
+
+        private readonly Dictionary<string, (System.Windows.Shapes.Path, TextBlock, int)> heads = new Dictionary<string, (System.Windows.Shapes.Path, TextBlock, int)>();
+        /// Shows and hides the items by which folders are open.
+        private void Fold()
+        {
+            foreach (ListBoxItem i in Get<ListBox>("List").Items) i.Visibility = Folds.Hidden(i.DataContext as string ?? "") ? Visibility.Collapsed : Visibility.Visible;
+            foreach (var h in heads) h.Value.Item1.RenderTransform = new RotateTransform(Folds.Closed(h.Key) ? -90 : 0);
         }
 
         private static BitmapSource Thumb(string path)

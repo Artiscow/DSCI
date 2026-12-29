@@ -40,9 +40,11 @@ namespace CustomItems
             try { new Harmony("doujinshop.customitems").Patch(AccessTools.Method(typeof(FurnitureCatalog), nameof(FurnitureCatalog.Parse)), new HarmonyMethod(typeof(Plugin), nameof(Prepare)), new HarmonyMethod(typeof(Plugin), nameof(AfterFurniture))); }
             catch (Exception ex) { Log.LogError("Decorations are off, this version of the game loads its furniture differently: " + ex.Message); }
             Extra("Floors and wallpapers", Surface.Patch);
+            Extra("Pictures across two pages", Book.Patch);
             Extra("Capsule toys", GachaSeries.Patch);
             Extra("Card sets", CardSet.Patch);
             Extra("Changes while a game is running", Live.Patch);
+            Extra("Release rushes and sales", Buzz.Patch);
             Extra("The Custom tab in the store", Store.Patch);
             Extra("The Item Maker on the shop PC", Maker.MakerApp.Patch);
         }
@@ -53,7 +55,9 @@ namespace CustomItems
             catch (Exception ex) { Log.LogError(what + ": off, this version of the game works differently: " + ex.Message); }
         }
 
-        private void Update() { CardSet.Tick(); Live.Tick(); Maker.Dialogs.Tick(); Tell(); }
+        private static bool quiet;
+        private static void Try(Action a) { if (!quiet) try { a(); } catch (Exception e) { quiet = true; Log.LogError("The shop music: " + e); } }
+        private void Update() { CardSet.Tick(); Live.Tick(); Buzz.Tick(); Try(Music.Tick); Maker.Dialogs.Tick(); Tell(); }
 
         private bool told;
         /// Once per start, when a save is open: there is a newer version.
@@ -276,7 +280,7 @@ namespace CustomItems
             {
                 Product prefab = data.prefab != null ? data.prefab.GetComponent<Product>() : null;
                 if (prefab == null) prefab = cfg.ProductPrefab(line.format);
-                if (prefab != null) data.skin = Art.BuildSkin(prefab, line, cover, FindImage(dir, "back"), FindImage(dir, "spine"));
+                if (prefab != null) data.skin = Art.BuildSkin(prefab, line, cover, FindImage(dir, "back"), FindImage(dir, "spine"), line.format == ProductFormat.Goods && !string.IsNullOrEmpty(like) ? ItemMaker.Pic.Load(coverPath) : null);
             }
             data.cover = Art.Finish(cover, line.id);
             var item = new Item { folder = folder, line = line, data = data };

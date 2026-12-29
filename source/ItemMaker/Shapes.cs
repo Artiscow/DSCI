@@ -366,6 +366,16 @@ namespace ItemMaker
             bool book = f.SpineOnRight, wrapped = f.Back;
             Brush front = it.Cover != null ? (Brush)Ui.Crop(Ui.OnPaper(it.Cover.Image, Colors.White), f.W / f.H) : new SolidColorBrush(plain);
             Brush back = !wrapped ? new SolidColorBrush(plain) : it.Back != null ? Ui.Crop(it.Back.Image, f.W / f.H) : BackOf(it, f, accent);
+            if (f.CardShape > 0)
+            {
+                // the product, and over it the card that closes the bag
+                double cw = w * 1.05, ch = cw / f.CardShape, by = 1.72 / 2 / (h + ch); Pic card = it.Spine ?? HeaderCard.Make(it.Title.Length > 0 ? it.Title : "Title", it.Circle, f.CardShape, it.Cover);
+                w *= by; h *= by; cw *= by; ch *= by; double low = -h - ch, mid = h - ch, top = h + ch; Brush rubber = new SolidColorBrush(Color.FromRgb(58, 56, 62));
+                void Side(Brush b, double x, double y0, double y1, double z) { if (z > 0) Face(g, b, new Point3D(-x, y1, z), new Point3D(-x, y0, z), new Point3D(x, y0, z), new Point3D(x, y1, z)); else Face(g, b, new Point3D(x, y1, z), new Point3D(x, y0, z), new Point3D(-x, y0, z), new Point3D(-x, y1, z)); }
+                Brush whole = it.Back != null ? Ui.Crop(it.Back.Image, f.W / f.H) : it.Cover != null ? front : new SolidColorBrush(plain), print = Ui.Crop(card.Image, f.CardShape);
+                Side(front, w, low, mid, .012); Side(f.BackShape > 0 ? rubber : whole, w, low, mid, -.012); Side(print, cw, mid, top, .016); Side(f.BackShape > 0 && it.Back != null ? Ui.Crop(it.Back.Image, f.BackShape) : print, cw, mid, top, -.016);
+                return g;
+            }
             double thick = f.D / f.H;
             Brush spine = !f.Spine ? (wrapped ? side : new SolidColorBrush(plain)) : it.Spine != null ? Ui.Crop(it.Spine.Image, thick) : it.Cover != null ? Ui.Crop(it.Cover.Image, thick) : new SolidColorBrush(Color.FromRgb(246, 221, 228));
             Brush edge = book ? paper : wrapped ? side : new SolidColorBrush(plain);

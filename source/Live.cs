@@ -23,7 +23,7 @@ namespace CustomItems
     /// A withdrawn item can no longer be bought, but what the shop still has of it stays until the save is loaded the next time.
     internal static class Live
     {
-        private class Known { public string dir; public object what; public int day; }
+        private class Known { public string dir; public object what; public int day; public ItemMaker.SaleEvents events; }
         private static readonly Dictionary<string, Known> known = new Dictionary<string, Known>();   // by the id in item.json
         private static readonly Dictionary<string, DateTime> seen = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);   // folder -> when its item.json was written
         private static readonly HashSet<string> gone = new HashSet<string>();   // furniture and capsule toys that were withdrawn
@@ -43,6 +43,8 @@ namespace CustomItems
         private static GameState lastState; private static int lastDay;
         internal static readonly List<CatalogueItem> Waiting = new List<CatalogueItem>();       // goods and cards that are not out yet
 
+        private static ItemMaker.SaleEvents EventsIn(string dir) { try { Dictionary<string, object> j = Item.ReadJson(dir); return ItemMaker.SaleEvents.Read(k => j.TryGetValue(k, out object v) ? v : null); } catch (Exception) { return new ItemMaker.SaleEvents(); } }
+        internal static IEnumerable<(string id, string en, string ja)> Toys() => known.Values.Select(k => k.what).OfType<GachaSeries>().Select(g => (g.def.id, g.def.en, g.def.ja));
         private static int DayIn(string dir) { try { return Item.ReadJson(dir).I("from_day"); } catch (Exception) { return 0; } }
 
         /// The day it is sold from, when that is still to come; else 0.
@@ -61,7 +63,13 @@ namespace CustomItems
         /// What is not out yet is not in the game's list of goods, so no customer asks for it. The Custom tab adds it as locked.
         private static void Days()
         {
-            days.Clear(); Waiting.Clear();
+            days.Clear(); Waiting.Clear(); Buzz.Plans.Clear(); Buzz.Version++;
+            foreach (Known k in known.Values.Where(k => k.events != null && k.events.Any))
+            {
+                CatalogueItem line = (k.what as Item)?.line; int from = k.day;
+                if (line != null) Buzz.Plans[line.id] = new Buzz.Plan { Id = line.id, Title = line.titleEn, From = from, Events = k.events };
+                else if (k.what is CardSet c) foreach (string id in new[] { TcgCatalogue.PackId(c.set), TcgCatalogue.BoxId(c.set) }) Buzz.Plans[id] = new Buzz.Plan { Id = id, Title = c.set.en, From = from, Events = k.events };
+            }
             foreach (Known k in known.Values.Where(k => k.day > 1))
                 foreach (string id in k.what is Item i ? new[] { i.line.id } : k.what is Decoration d ? new[] { d.def.id } : k.what is GachaSeries g ? new[] { g.def.id } : k.what is Surface s ? new[] { s.finish.id } : new[] { TcgCatalogue.PackId(((CardSet)k.what).set), TcgCatalogue.BoxId(((CardSet)k.what).set) })
                     days[id] = k.day;
@@ -108,7 +116,7 @@ namespace CustomItems
 
         internal static bool Gone(string id) => gone.Contains(id);
         internal static string FolderOf(string id) => known.TryGetValue(id, out Known k) ? k.dir : null;
-        internal static void Own(object it, string dir) => known[IdOf(it)] = new Known { dir = dir, what = it, day = DayIn(dir) };
+        internal static void Own(object it, string dir) => known[IdOf(it)] = new Known { dir = dir, what = it, day = DayIn(dir), events = EventsIn(dir) };
         internal static void Seen(string dir) => seen[dir] = Written(dir);
         private static DateTime Written(string dir) { string f = Path.Combine(dir, "item.json"); return File.Exists(f) ? File.GetLastWriteTimeUtc(f) : default; }
 
@@ -119,6 +127,8 @@ namespace CustomItems
         {
             if (Plugin.items == null) return 0;
             int changes = 0;
+            // An item that left a folder and comes back to it later has to be looked at again.
+            foreach (string gone in seen.Keys.Where(d => !Directory.Exists(d)).ToList()) seen.Remove(gone);
             foreach (string dir in ItemMaker.ItemFolders.All())
             {
                 if (Plugin.Off(dir) || seen.TryGetValue(dir, out DateTime t) && t == Written(dir)) continue;
@@ -151,7 +161,7 @@ namespace CustomItems
                 else if (now is GachaSeries g) Put(g, had?.what as GachaSeries);
                 else if (now is Surface s) Put(s, had?.what as Surface);
                 else Put((CardSet)now, had?.what as CardSet);
-                known[id] = new Known { dir = dir, what = now, day = DayIn(dir) };
+                known[id] = new Known { dir = dir, what = now, day = DayIn(dir), events = EventsIn(dir) };
                 Refresh();
                 return null;
             }
