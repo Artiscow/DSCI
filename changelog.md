@@ -4,6 +4,14 @@ All notable changes to **Custom Items for Doujin Shop Simulator** are documented
 
 Newest first. Every commit has its own entry with its title and date. Released versions of the original mod have their version number instead.
 
+## Fixed deleted items being erased instead of moved to the Trash under Proton - 2026-12-31
+- Under Proton, folders that the mod deletes are copied to the Trash of the Linux desktop, with a note of where they came from, and only then removed. This applies to **Delete**, to items that are replaced in an import, and to the old pages of an item that is saved. Before, Wine erased these folders for good without an error, because Steam's container keeps the game and the Trash on separate mounts.
+- When the Trash cannot be written to, the item stays where it is and the Item Maker says so. On Windows, the Recycle Bin is used as before.
+- Deleting was tried in the game under Proton-CachyOS. Outside the game, in the game's own Mono in Steam's container, names with special characters, two folders with the same name, saving changed pages, and a Trash that cannot be written to were tested. Deleting an item of 290 MB took 0.6 s. Not tried on Windows.
+- Updated [docs/shop-and-sharing.md](docs/shop-and-sharing.md): where deleted items go on Linux, and what to do when KDE does not let the Trash be emptied.
+- Added to [backlog.md](backlog.md): deleted card sets that stay in the binder, and measured times for NTFS and for the windows for files and folders under Proton. Evaluated there: the mod needs no file browser of its own under Proton, and there will be no desktop Item Maker for Linux.
+- Removed finished and dropped items from [backlog.md](backlog.md).
+
 ## Fixed animated screenshots becoming still when saved, imported, or exported - 2026-12-31
 - Animated GIF screenshots of DVDs and PC games are saved as they are, also after pages were moved and when an item is duplicated. Before, saving changed pages made a still PNG of them. For all other types, GIF pages are saved as PNG as before.
 - **Export** packs animated GIF and WebP screenshots as they are, also without **Keep WebP pictures**. Still WebP pictures become PNG as before. The export windows say that the original mod and older versions cannot show moving screenshots when such an item is picked.

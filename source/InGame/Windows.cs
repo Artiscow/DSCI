@@ -532,9 +532,75 @@ namespace Microsoft.VisualBasic.FileIO
         public static void DeleteFile(string path, UIOption u, RecycleOption r) => ToBin(path);
         private static void ToBin(string path)
         {
-            var op = new Op { func = 3, from = Path.GetFullPath(path) + "\0", flags = 0x40 | 0x10 | 0x4 | 0x400 };   // to the bin, without questions or windows
+            path = Path.GetFullPath(path);
+            if (Trash() is string trash) { ToTrash(path, trash); return; }
+            var op = new Op { func = 3, from = path + "\0", flags = 0x40 | 0x10 | 0x4 | 0x400 };   // to the bin, without questions or windows
             int e = SHFileOperationW(ref op);
             if (e != 0 || op.aborted) throw new IOException(Path.GetFileName(path) + " could not be moved to the Recycle Bin.");
+        }
+
+        // Wine erases a folder for good when the Trash is on another mount, which it always is in Steam's container. So there the files are
+        // copied into the Trash first, the way Linux desktops keep it: the file in "files", and where it came from in "info".
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, CallingConvention = CallingConvention.Cdecl)] private static extern IntPtr wine_get_unix_file_name(string path);
+        [DllImport("kernel32.dll")] private static extern IntPtr GetProcessHeap();
+        [DllImport("kernel32.dll")] private static extern bool HeapFree(IntPtr heap, uint flags, IntPtr memory);
+
+        /// The Trash of the Linux desktop, null on Windows.
+        private static string Trash()
+        {
+            string home = Environment.GetEnvironmentVariable("WINEHOMEDIR"), data = Environment.GetEnvironmentVariable("WINE_HOST_XDG_DATA_HOME");
+            if (string.IsNullOrEmpty(home)) return null;
+            if (data != null && data.StartsWith("/")) return Path.Combine("Z:" + data.Replace('/', '\\'), "Trash");
+            if (home.StartsWith(@"\??\")) home = home.Substring(4);
+            if (home.StartsWith(@"unix\")) home = "Z:" + home.Substring(4);
+            return Path.Combine(home, ".local", "share", "Trash");
+        }
+
+        private static void ToTrash(string path, string trash)
+        {
+            string name = Path.GetFileName(path), to = null, info = null;
+            try
+            {
+                string text = "[Trash Info]\nPath=" + Escaped(path) + "\nDeletionDate=" + DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture) + "\n";
+                string files = Path.Combine(trash, "files"), infos = Path.Combine(trash, "info"); Directory.CreateDirectory(files); Directory.CreateDirectory(infos);
+                string kept = name; while (System.Text.Encoding.UTF8.GetByteCount(kept) > 230) kept = kept.Substring(0, kept.Length - (char.IsLowSurrogate(kept[kept.Length - 1]) ? 2 : 1));   // Linux takes 255 bytes
+                for (int n = 1; info == null; n++)
+                {
+                    string free = n == 1 ? kept : kept + "." + n, note = Path.Combine(infos, free + ".trashinfo"), at = Path.Combine(files, free);
+                    if (File.Exists(note) || File.Exists(at) || Directory.Exists(at)) continue;
+                    using (var f = new FileStream(note, FileMode.CreateNew)) { info = note; to = at; byte[] b = System.Text.Encoding.ASCII.GetBytes(text); f.Write(b, 0, b.Length); }
+                }
+                Copy(path, to);
+            }
+            catch (Exception e)
+            {
+                try { if (to != null) Erase(to); if (info != null) File.Delete(info); } catch (Exception) { }
+                throw new IOException(name + " could not be moved to the Trash: " + e.Message, e);
+            }
+            try { Erase(path); } catch (Exception e) { throw new IOException(name + " was copied to the Trash, but could not be removed from its place: " + e.Message, e); }
+        }
+
+        /// The path as Linux knows it, with everything but plain letters written as %XX.
+        private static string Escaped(string path)
+        {
+            IntPtr p = wine_get_unix_file_name(path); if (p == IntPtr.Zero) throw new IOException("Its place is not known.");
+            var s = new System.Text.StringBuilder();
+            try { for (int i = 0; Marshal.ReadByte(p, i) is byte b && b != 0; i++) if (b < 128 && (char.IsLetterOrDigit((char)b) || "/-_.~".IndexOf((char)b) >= 0)) s.Append((char)b); else s.Append('%').Append(b.ToString("X2")); }
+            finally { HeapFree(GetProcessHeap(), 0, p); }
+            return s.ToString();
+        }
+
+        private static void Copy(string from, string to)
+        {
+            if (!Directory.Exists(from)) { File.Copy(from, to); return; }
+            Directory.CreateDirectory(to);
+            foreach (string f in Directory.GetFileSystemEntries(from)) Copy(f, Path.Combine(to, Path.GetFileName(f)));
+        }
+
+        private static void Erase(string path)
+        {
+            if (Directory.Exists(path)) { foreach (string f in Directory.GetFileSystemEntries(path)) Erase(f); Directory.Delete(path); }
+            else if (File.Exists(path)) { if ((File.GetAttributes(path) & FileAttributes.ReadOnly) != 0) File.SetAttributes(path, FileAttributes.Normal); File.Delete(path); }
         }
     }
 }

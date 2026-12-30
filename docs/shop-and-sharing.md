@@ -78,7 +78,7 @@ Click **Import** to add items from a `.zip` file, a comic file (`.cbz`), or from
 
 - **Nested folders:** organize items inside `Items` as deeply as you like (e.g. `Items/My series/Volumes/volume-1`). Any folder containing `item.json` is treated as an item. Folders appear as collapsible groups in the item list (their open/closed state is remembered).
 - **Managing folders:** use **New folder** to group items, the pencil icon to rename/edit/remove a folder (keeping its items), or drag an item onto a folder. Duplicates are saved beside the original.
-- **Several items at once:** in the game, press **Select** above the item list and check items or whole folders, then **Duplicate**, **Export**, or **Delete** them. Hold Shift to check everything between two items. Deleting all items of a folder removes the folder too, and empty folders can be checked and deleted as well. What you delete goes to the Recycle Bin.
+- **Several items at once:** in the game, press **Select** above the item list and check items or whole folders, then **Duplicate**, **Export**, or **Delete** them. Hold Shift to check everything between two items. Deleting all items of a folder removes the folder too, and empty folders can be checked and deleted as well. What you delete goes to the Recycle Bin. On Linux that is the Trash in your home folder, where you can restore it.
 - **Item IDs vs. folder names:** saves identify items by **ID**, not folder name. A new item generates an ID from its title and keeps it even if you later rename the title.
 - **Avoid changing IDs on active saves:** changing an item's ID makes saves treat it as a brand-new item, losing existing shop stock/history for the old one. Pick the ID before first selling it.
 - **Folder naming:** by default, a folder follows the item's title. A folder you named yourself keeps its name. Changing the ID renames the folder to the new ID.
@@ -90,6 +90,7 @@ Click **Import** to add items from a `.zip` file, a comic file (`.cbz`), or from
 
 - **Switching items off:** press **Switch off** in the editor, or start the item's (or parent folder's) name with `_`.
 - **Deleting regular items:** shelved copies disappear on the next save load, and shipping boxes remain as useless boxes — sell or bin them first. The rest of your save stays fine.
+- **Empty Trash is greyed out (Linux with KDE):** KDE may not notice that the mod put something into an empty Trash. Move any other file to the Trash in Dolphin, or run `ktrash6 --empty` in a terminal. Emptying the Trash deletes everything in it for good.
 - **Deleting capsule series:** machines holding it stop until you load another series, and leftover cartons stay as useless boxes.
 - **Deleting card sets:** their packs, boxes, and cards are removed.
 - **Deleting decorations:** placed copies vanish on the next load.
