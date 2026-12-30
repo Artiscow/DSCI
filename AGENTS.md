@@ -58,7 +58,12 @@ Report results honestly. Never claim a build or runtime check passed if it was n
 Committing and pushing are **always done manually by the user** (for example, via GitHub Desktop). The agent prepares and reviews; it never runs `git commit`, `git push`, `git tag`, or creates releases itself.
 
 - Keep backlog items unchecked while the work is still going on. The agent marks finished items `[x]` during the «commit» round, before proposing the commit message, so that the backlog is part of the same commit.
-- New backlog items end with a `Done when:` line that says what a person does and what they then see.
+- **Every new or rewritten backlog item ends with a `Done when:` line**, as its last sub-bullet:
+  - Each condition says what a person does and what they then see. «Works» is not a condition. Where nothing shows on screen, it names what can be measured or read, such as a time or a line in the log.
+  - An item that investigates or evaluates is done when its conclusion stands under it in the backlog: the items that follow from it, or the reason nothing does.
+  - An item is about one commit of work. If its `Done when:` grows past a handful of conditions, the item is split.
+  - An item is written for a reader who has never seen it: whole sentences in plain words, what the code does today, naming the files, and what must come first, if anything.
+  - Conditions that are seen in the game are also the steps to try there (see Verification), and the report says which of them were tried.
 
 - **«commit» closes a work round:**
   1. Add a new entry at the top of [changelog.md](changelog.md): `## <commit title> - <YYYY-MM-DD>`, with the title of the commit to be proposed and today's date, and beneath it bullets with what was done in this round.

@@ -4,6 +4,12 @@ All notable changes to **Custom Items for Doujin Shop Simulator** are documented
 
 Newest first. Every commit has its own entry with its title and date. Released versions of the original mod have their version number instead.
 
+## Add stricter "Done when" rules for backlog items - 2026-12-30
+- Extended the `Done when:` rule in [AGENTS.md](AGENTS.md): it now also covers rewritten items, and says what counts as a condition, also where nothing shows on screen.
+- An item that investigates something is done when its conclusion stands in the backlog.
+- Backlog items are about one commit of work each, and are written for a reader who has never seen them.
+- Conditions that are seen in the game are also the steps to try there, and the report says which were tried.
+
 ## Add 1.10.2 to the changelog, and give each commit its own entry - 2026-12-30
 - Added the missing entry for version 1.10.2 of the original mod.
 - Every commit now has its own entry in the changelog, with its title and date.
