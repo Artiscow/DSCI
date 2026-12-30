@@ -231,7 +231,7 @@ namespace ItemMaker
         /// The finished picture.
         public Pic Render()
         {
-            if (Plain) { if (Twin != null) { Base.Mosaic = Twin.Bytes; Base.MosaicExt = Twin.Ext; } return Base; }
+            if (Plain) { if (Twin != null) { Base.Mosaic = Twin.Kept; Base.MosaicExt = Twin.KeptExt; } return Base; }
             var pictures = new Dictionary<Pic, BitmapSource>();
             BitmapSource Full(Pic p) => pictures.TryGetValue(p, out BitmapSource b) ? b : pictures[p] = p.Full();
             // as large as the picture is, but large enough for sharp letters
@@ -262,7 +262,7 @@ namespace ItemMaker
                 string Give(string n, Pic p) { if (p == null) return null; Put(n + p.Ext, p.Bytes); return n + p.Ext; }
                 var layers = new List<object>(); int i = 0;
                 foreach (Layer l in a.Layers) { Dictionary<string, object> j = l.ToJson(); if (l.Image != null) j["image"] = Give(name + "-" + ++i, l.Image); layers.Add(j); }
-                var o = new Dictionary<string, object> { { "made", Mark(kv.Value.Bytes) }, { "base", Give(name, a.Base) }, { "twin", Give(name + "-0", a.Twin) }, { "paper", a.Paper }, { "aspect", Math.Round(a.Aspect, 5) }, { "zoom", Math.Round(a.Zoom, 4) }, { "x", Math.Round(a.X, 4) }, { "y", Math.Round(a.Y, 4) }, { "half", a.Half }, { "pair", a.Pair }, { "tone", a.Tone }, { "layers", layers } };
+                var o = new Dictionary<string, object> { { "made", Mark(name[0] == 'p' ? kv.Value.Page : kv.Value.Bytes) }, { "base", Give(name, a.Base) }, { "twin", Give(name + "-0", a.Twin) }, { "paper", a.Paper }, { "aspect", Math.Round(a.Aspect, 5) }, { "zoom", Math.Round(a.Zoom, 4) }, { "x", Math.Round(a.X, 4) }, { "y", Math.Round(a.Y, 4) }, { "half", a.Half }, { "pair", a.Pair }, { "tone", a.Tone }, { "layers", layers } };
                 Put(name + ".json", new System.Text.UTF8Encoding(false).GetBytes(JsonText.Write(o)));
                 yield return ++done;
             }
@@ -281,7 +281,7 @@ namespace ItemMaker
                 string f = Path.Combine(folder, name + ".json");
                 if (!File.Exists(f)) return null;
                 object o = Json.Read(File.ReadAllText(f));
-                if (Json.At(o, "made") as string != Mark(made.Bytes)) return null;
+                if (Json.At(o, "made") as string != Mark(made.Kept)) return null;
                 double V(string k, double d) => Json.Number(Json.At(o, k)) ? Convert.ToDouble(Json.At(o, k), CultureInfo.InvariantCulture) : d;
                 Pic Load(object n) => n is string s && s.Length > 0 && s.IndexOfAny(new[] { '/', '\\', ':' }) < 0 ? Pic.Load(Path.Combine(folder, s)) : null;
                 var a = new Artwork { Base = Load(Json.At(o, "base")), Twin = Load(Json.At(o, "twin")), Paper = Json.At(o, "paper") as string ?? "#FFFFFF", Aspect = V("aspect", .7), Zoom = V("zoom", 1), X = V("x", .5), Y = V("y", .5), Half = (int)V("half", 0), Pair = Json.At(o, "pair") as string ?? "", Tone = Tones.Known(Json.At(o, "tone") as string) };
@@ -401,7 +401,7 @@ namespace ItemMaker
 
         private void Add(string id, string name, Pic pic, double aspect, bool free, Action<Pic> set)
         {
-            Artwork a = pic?.Edit?.Copy() ?? new Artwork { Base = pic, Twin = pic?.Mosaic != null ? new Pic { Bytes = pic.Mosaic, Ext = pic.MosaicExt, Image = pic.Image } : null };
+            Artwork a = pic?.Edit?.Copy() ?? new Artwork { Base = pic, Twin = pic?.Twin() };
             if (pic?.Edit == null) a.Aspect = free && pic != null ? (double)pic.Image.PixelWidth / pic.Image.PixelHeight : aspect; else if (!free) a.Aspect = aspect;
             if (pic == null && id != "cover" && id != "one") a.Paper = Layouts.Paper(Item);
             Sides.Add(new ArtSide { Id = id, Name = name, Art = a, Free = free, Set = set });

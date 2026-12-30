@@ -52,11 +52,14 @@ namespace CustomItems
             catch (Exception e) { throw new Exception(Path.GetFileName(path) + " is not a picture that can be read (" + e.Message + ")"); }
         }
 
-        /// Another file, or the same one after a change, has another name here.
-        private static string Place(string path)
+        /// Another file, or the same one after a change, has another name here. The part before the "-" is for its place.
+        private static string Place(string path) { var i = new FileInfo(path); return Path.Combine(Folder, Hash(i.FullName) + "-" + Hash(i.Length + "|" + i.LastWriteTimeUtc.Ticks) + ".png"); }
+        private static string Hash(string s) { using (var h = MD5.Create()) return string.Concat(h.ComputeHash(Encoding.UTF8.GetBytes(s)).Select(b => b.ToString("x2"))); }
+        /// What was made of the file that was in the same place before, such as a page before the item was saved again.
+        private static void Replaced(string by)
         {
-            var i = new FileInfo(path);
-            using (var h = MD5.Create()) return Path.Combine(Folder, string.Concat(h.ComputeHash(Encoding.UTF8.GetBytes(i.FullName + "|" + i.Length + "|" + i.LastWriteTimeUtc.Ticks)).Select(b => b.ToString("x2"))) + ".png");
+            string name = Path.GetFileName(by);
+            try { foreach (string f in Directory.GetFiles(Folder, name.Substring(0, name.IndexOf('-') + 1) + "*.png")) if (!Path.GetFileName(f).Equals(name, StringComparison.OrdinalIgnoreCase)) System.IO.File.Delete(f); } catch (Exception) { }
         }
         private static bool Kept(string file)
         {
@@ -67,7 +70,7 @@ namespace CustomItems
         private static void Write(string to, byte[] b)
         {
             string tmp = to + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try { Directory.CreateDirectory(Folder); System.IO.File.WriteAllBytes(tmp, b); if (!System.IO.File.Exists(to)) System.IO.File.Move(tmp, to); else System.IO.File.Delete(tmp); }
+            try { Directory.CreateDirectory(Folder); System.IO.File.WriteAllBytes(tmp, b); if (!System.IO.File.Exists(to)) System.IO.File.Move(tmp, to); else System.IO.File.Delete(tmp); Replaced(to); }
             catch (Exception e)
             {
                 try { System.IO.File.Delete(tmp); } catch (Exception) { }

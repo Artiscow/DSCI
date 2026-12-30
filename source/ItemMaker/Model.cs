@@ -115,24 +115,45 @@ namespace ItemMaker
     /// A picture held in memory, ready to be written as a file the game can read.
     public class Pic
     {
-        public byte[] Bytes;
+        private byte[] bytes, webp;
+        /// A PNG or JPG. One that came as WebP is only turned into PNG when something asks for it.
+        public byte[] Bytes { get => bytes ?? (webp != null ? bytes = Plain(webp, out _, out _) : null); set { bytes = value; webp = null; } }
         public string Ext;
+        /// The file as it came.
+        internal byte[] Kept => webp ?? bytes;
+        internal string KeptExt => webp != null ? ".webp" : Ext;
+        /// What is written for a page: these can stay WebP. The game looks for the twin of a page in the same format, so with another one both become PNG.
+        internal byte[] Page => Stays ? webp : Bytes;
+        internal string PageExt => Stays ? ".webp" : Ext;
+        private bool Stays => webp != null && (Mosaic == null || MosaicExt == ".webp");
+        private static Pic From(byte[] b) => WebP.Is(b) ? new Pic { webp = b, Ext = ".png" } : new Pic { bytes = b, Ext = b[0] == 0x89 ? ".png" : ".jpg" };
+        /// The same picture without what it was put together from.
+        internal Pic Alone() => new Pic { bytes = bytes, webp = webp, Ext = Ext, Image = Image, Mosaic = Mosaic, MosaicExt = MosaicExt };
         public byte[] Mosaic;     // the "_mosaic" twin of a page, kept with it
         public string MosaicExt;
+        /// Takes the twin from its file. A WebP stays one beside a WebP.
+        internal void Pair(string file)
+        {
+            Mosaic = File.ReadAllBytes(file); MosaicExt = Path.GetExtension(file); if (Native(Mosaic)) return;
+            Measure(Mosaic, out int w, out int h); if (webp != null && w > 0 && Math.Max(w, h) <= MaxSide) { MosaicExt = ".webp"; return; }
+            try { Mosaic = Plain(Mosaic, out _, out _); MosaicExt = ".png"; } catch (Exception) { }
+        }
+        /// The twin as a picture of its own.
+        internal Pic Twin() { if (Mosaic == null) return null; Pic t = From(Mosaic); if (t.webp == null) t.Ext = MosaicExt; t.Image = Image; return t; }
         private BitmapSource image; private int width, height;   // the size is only kept for pictures that can be read again
         public BitmapSource Image
         {
             get
             {
                 if (image != null || width == 0) return image;
-                try { return image = Preview(Bytes, width, height); }
+                try { return image = Preview(Kept, width, height); }
                 catch (Exception) { return image = BitmapSource.Create(1, 1, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null, new byte[] { 255, 255, 255, 255 }, 4); }   // damaged: an empty picture
             }
             set { image = value; width = height = 0; }
         }
         internal bool Seen => image != null;
         /// Gives the memory of a picture back that was only looked at for a moment.
-        internal void Rest() { if (width > 0) { Free(image); image = null; } }
+        internal void Rest() { if (width > 0) { Free(image); image = null; if (webp != null) bytes = null; } }
         /// Pictures that were only needed for a moment. The game's garbage collector does not see how much memory they hold, Windows' own classes look after themselves.
         internal static void Free(params BitmapSource[] done)
         {
@@ -143,12 +164,13 @@ namespace ItemMaker
         /// How large the whole picture is.
         internal void Size(out int w, out int h)
         {
-            Measure(Bytes, out w, out h); if (w > 0 && h > 0) return;
+            Measure(Kept, out w, out h); if (w > 0 && h > 0) return;
             BitmapSource b = Full(); w = b.PixelWidth; h = b.PixelHeight; Free(b);
         }
         /// The whole picture; Image is a smaller one for the screen.
         public BitmapSource Full()
         {
+            if (webp != null) return Unpack(webp);
             var i = new BitmapImage();
             i.BeginInit(); i.CacheOption = BitmapCacheOption.OnLoad; i.CreateOptions = BitmapCreateOptions.IgnoreColorProfile; i.StreamSource = new MemoryStream(Bytes); i.EndInit(); i.Freeze();
             return i;
@@ -259,7 +281,7 @@ namespace ItemMaker
             {
                 Measure(bytes, out int w, out int h);
                 if (w < 1 || h < 1 || Math.Max(w, h) > MaxSide) bytes = Plain(bytes, out w, out h);   // else the usual case: it stays as it is
-                return new Pic { Bytes = bytes, Ext = bytes[0] == 0x89 ? ".png" : ".jpg", Image = Preview(bytes, w, h) };
+                Pic p = From(bytes); p.Image = Preview(bytes, w, h); return p;
             }
             catch (Exception) { throw new Exception(name + " is not a picture this app can read. Save it as PNG or JPG and try again."); }
         }
@@ -281,18 +303,20 @@ namespace ItemMaker
             }
             finally { Free(source, whole); }
         }
-        internal static BitmapSource Unpack(byte[] webp) { byte[] px = WebP.Read(webp, out int w, out int h); return BitmapSource.Create(w, h, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null, px, w * 4); }
+        internal static BitmapSource Unpack(byte[] webp) { byte[] px = WebP.Read(webp, out int w, out int h); BitmapSource b = BitmapSource.Create(w, h, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null, px, w * 4); b.Freeze(); return b; }
 
         /// The same for many pictures at once: each is only unpacked when something looks at it.
         public static Pic Later(string path)
         {
             byte[] bytes = File.ReadAllBytes(path); Measure(bytes, out int w, out int h);
-            return w < 1 || h < 1 || Math.Max(w, h) > MaxSide ? Load(path) : new Pic { Bytes = bytes, Ext = bytes[0] == 0x89 ? ".png" : ".jpg", width = w, height = h };
+            if (w < 1 || h < 1 || Math.Max(w, h) > MaxSide) return Load(path);
+            Pic p = From(bytes); p.width = w; p.height = h; return p;
         }
-        /// The size of a PNG or JPG from its first bytes, 0 for anything else.
+        /// The size of a PNG, JPG or WebP without unpacking it, 0 for anything else.
         private static void Measure(byte[] b, out int w, out int h)
         {
             w = h = 0;
+            if (WebP.Is(b)) { try { WebP.Size(b, out w, out h); } catch (InvalidDataException) { w = h = 0; } return; }
             if (b.Length > 24 && b[0] == 0x89 && b[1] == 0x50) { w = b[16] << 24 | b[17] << 16 | b[18] << 8 | b[19]; h = b[20] << 24 | b[21] << 16 | b[22] << 8 | b[23]; return; }
             if (b.Length < 4 || b[0] != 0xFF || b[1] != 0xD8) return;
             for (int i = 2; i + 8 < b.Length && b[i] == 0xFF;)
@@ -306,6 +330,14 @@ namespace ItemMaker
 
         private static BitmapSource Preview(byte[] bytes, int w, int h)
         {
+#if !GAME
+            if (WebP.Is(bytes))   // Windows' own classes cannot read it
+            {
+                double k = Math.Min(1, 1000.0 / Math.Max(w, h)); var s = new FormatConvertedBitmap(new TransformedBitmap(Unpack(bytes), new System.Windows.Media.ScaleTransform(k, k)), System.Windows.Media.PixelFormats.Bgra32, null, 0);
+                var px = new byte[s.PixelWidth * s.PixelHeight * 4]; s.CopyPixels(px, s.PixelWidth * 4, 0);
+                BitmapSource small = BitmapSource.Create(s.PixelWidth, s.PixelHeight, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null, px, s.PixelWidth * 4); small.Freeze(); return small;
+            }
+#endif
             var b = new BitmapImage();
             b.BeginInit();
             b.CacheOption = BitmapCacheOption.OnLoad;
@@ -689,7 +721,7 @@ namespace ItemMaker
                         Pic p = TryLoad(it, f, true);
                         if (p == null) continue;
                         string twin = Find(pages, stem + "_mosaic");
-                        if (twin != null) { p.Mosaic = File.ReadAllBytes(twin); p.MosaicExt = Path.GetExtension(twin); if (!Pic.Native(p.Mosaic)) try { p.Mosaic = Pic.Plain(p.Mosaic, out _, out _); p.MosaicExt = ".png"; } catch (Exception) { } }
+                        if (twin != null) p.Pair(twin);
                         it.Pages.Add(p);
                     }
                 foreach (var one in it.Pictures()) one.Value.Edit = Artwork.Read(Path.Combine(dir, "edit"), one.Key, one.Value);
@@ -861,16 +893,17 @@ namespace ItemMaker
             bool cards = Format.Id == Sets.Cards;
             string folder = Path.Combine(Dir, cards ? "cards" : "prizes");
             var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase); int done = 0;
+            byte[] Picture(Entry e) { try { return e.Art.Bytes; } catch (Exception x) { throw new Exception((cards ? "Card " : "Prize ") + e.No + (e.Name.Length > 0 ? ", \u201C" + e.Name + "\u201D" : "") + ": " + x.Message + ". Choose another picture for it."); } }
             foreach (Entry e in Entries)
             {
                 bool seen = e.Art == null || e.Art.Seen;
                 if (cards)
                 {
-                    if (e.Art != null) { files["art\\" + e.No + e.Art.Ext] = e.Art.Bytes; files[e.No + ".jpg"] = Shot(Prints.Card(this, e)).Bytes; }
+                    if (e.Art != null) { files["art\\" + e.No + e.Art.Ext] = Picture(e); files[e.No + ".jpg"] = Shot(Prints.Card(this, e)).Bytes; }
                 }
                 else
                 {
-                    if (e.Art != null) files[e.No + e.Art.Ext] = e.Art.Bytes;
+                    if (e.Art != null) files[e.No + e.Art.Ext] = Picture(e);
                     if (Kind == "minifig" && e.Shape != null) files[e.No + e.Shape.Ext] = e.Shape.Bytes;
                 }
                 if (!seen) e.Art.Rest();
@@ -1023,7 +1056,7 @@ namespace ItemMaker
                     Directory.CreateDirectory(fresh);
                     for (int i = 0; i < Pages.Count; i++)
                     {
-                        File.WriteAllBytes(Path.Combine(fresh, (i + 1) + Pages[i].Ext), Pages[i].Bytes);
+                        File.WriteAllBytes(Path.Combine(fresh, (i + 1) + Pages[i].PageExt), Pages[i].Page);
                         if (Pages[i].Mosaic != null) File.WriteAllBytes(Path.Combine(fresh, (i + 1) + "_mosaic" + Pages[i].MosaicExt), Pages[i].Mosaic);
                         yield return i + 1;
                     }

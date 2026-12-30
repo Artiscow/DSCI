@@ -25,14 +25,14 @@ namespace CustomItems.Maker
             for (int n = 0; n < smallWork.Count && Time.realtimeSinceStartup - began < .008f; )
             {
                 var (p, work) = smallWork[n]; if (!work.IsCompleted) { n++; continue; }
-                smallWork.RemoveAt(n); small[p] = null; BitmapImage b = work.Result ?? Faces.Unpack(p.Bytes, 244); if (b == null) { damaged.Add(p); continue; }   // what did not work beside the game gets a second try here
+                smallWork.RemoveAt(n); small[p] = null; BitmapImage b = work.Result ?? Faces.Unpack(p.Kept, 244); if (b == null) { damaged.Add(p); continue; }   // what did not work beside the game gets a second try here
                 try { small[p] = Faces.Picture(b); } catch (Exception) { }
             }
             smallWaits.RemoveAll(w =>
             {
                 if (w.On.panel == null) return true;
                 if (small.TryGetValue(w.Of, out Texture2D t)) { w.On.Picture(t, w.Whole); return true; }
-                if (smallWork.Count < Faces.AtOnce && smallWork.All(x => x.Of != w.Of)) { byte[] from = w.Of.Bytes; smallWork.Add((w.Of, Task.Run(() => Faces.Unpack(from, 244)))); }
+                if (smallWork.Count < Faces.AtOnce && smallWork.All(x => x.Of != w.Of)) { byte[] from = w.Of.Kept; smallWork.Add((w.Of, Task.Run(() => Faces.Unpack(from, 244)))); }
                 return false;
             });
             if (damaged.Count > 0 && hosted == null) Damaged(damaged);

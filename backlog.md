@@ -31,8 +31,8 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
     - DVDs and PC games with still screenshots look the same as before.
 - [ ] **Keep animated screenshots when an item is saved, imported, or exported**
   - First comes **Play animated screenshots of DVDs and PC games**.
-  - Both editors turn every GIF and WebP into a still PNG when it is opened (`Pic.Load` in [source/ItemMaker/Model.cs](source/ItemMaker/Model.cs)). Saving changed pages then replaces the animated file in the item's folder, and the old one goes to the Recycle Bin. Importing loose pictures ([source/ItemMaker/Share.cs](source/ItemMaker/Share.cs)) makes still pictures of them too.
-  - For DVDs and PC games, the original file has to stay with its page and be written back as it was. A page that is changed in the picture editor becomes a still picture, and the editor says so before that. For all other types, pages are saved as PNG as they are now.
+  - Both editors turn every GIF into a still PNG when it is opened (`Pic.Load` in [source/ItemMaker/Model.cs](source/ItemMaker/Model.cs)). Saving changed pages then replaces the animated file in the item's folder, and the old one goes to the Recycle Bin. A WebP page keeps its original file (`Pic.Kept`) and is written back as it was, so GIF needs the same. Importing loose pictures ([source/ItemMaker/Share.cs](source/ItemMaker/Share.cs)) makes still pictures of GIF files too.
+  - For DVDs and PC games, the original file has to stay with its page and be written back as it was. A page that is changed in the picture editor becomes a still picture, and the editor says so before that. For all other types, GIF pages are saved as PNG as they are now.
   - **Export** has to keep the animation too. Today `Export.Write` in [source/ItemMaker/Share.cs](source/ItemMaker/Share.cs) turns every WebP into a still PNG, unless **Keep WebP pictures** is checked. Animated WebP and GIF screenshots of DVDs and PC games have to go into the zip as they are, also without that option. Still WebP pictures become PNG as they do now.
   - The original mod and older versions of this fork cannot show such a screenshot. A PNG with the same name beside it does not help, because this version would then show the PNG. The export windows should say so when an item has animated screenshots.
   - Done when:
@@ -53,14 +53,14 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
   - `AsPng` in the same file gives the WebP files their new names. The other formats need the same, in the order in which the mod chooses between files with the same name (`Pic.Types` in [source/ItemMaker/Model.cs](source/ItemMaker/Model.cs)).
   - An animated GIF loses its movement this way. Once **Play animated screenshots of DVDs and PC games** is done, animated GIF screenshots have to stay as they are in the zip, as described in **Keep animated screenshots when an item is saved, imported, or exported**.
   - Done when: exporting an item with a BMP, a GIF, and a TIFF file in `pages/` gives a zip with only PNG and JPG pictures, and its item shows all pages in version 1.11.0 of the original mod. The item's own folder still has its files.
-- [ ] **Keep WebP pages as WebP when an item is saved**
+- [x] **Keep WebP pages as WebP when an item is saved**
   - First come **Turn WebP pictures into PNG when an item is exported**, so that no zip gets pages the original mod cannot read, and the times before the change for **Read the pictures faster after choosing One item**, because this item changes them.
   - Both editors turn every WebP into a PNG when it is opened (`Pic.Load` and `Pic.Later` in [source/ItemMaker/Model.cs](source/ItemMaker/Model.cs)), and saving changed pages writes these PNG files into the item's folder. They are often several times larger than the WebP files were.
   - The original file has to stay with its page and be written back as it was. The mod can already show it: [source/Plain.cs](source/Plain.cs) keeps a PNG of it for the game in `BepInEx/cache/CustomItems/pictures`. That copy takes disk space too, so the gain is in smaller item folders and zips, not in less space overall.
   - `Pic.Later` should then only read the size of a WebP and unpack it when it is looked at, as it does with PNG and JPG. This takes a large part of the work out of **Read the pictures faster after choosing One item**.
   - `Pic.Bytes` is always a PNG or JPG today, and saving, the picture editor, and ComfyUI rely on that. Every place that uses it has to be checked.
   - This is about pages that are not changed. A page that is cropped or gets text becomes a new picture as it does now, because the mod cannot write WebP. Covers, cards, and prizes are saved as PNG as they are now, also when a cover is the same picture as a page, and so are pages over 4096 px.
-  - **Keep animated screenshots when an item is saved, imported, or exported** needs the original file to stay with its page too. Whichever of the two is done first builds that part.
+  - **Keep animated screenshots when an item is saved, imported, or exported** needs the original file to stay with its page too, and can build on `Pic.Kept`.
   - Done when:
     - Importing a folder of WebP pictures as **One item** and saving it as a manga leaves `.webp` files in `pages/` that are identical to the originals, and the pages can be read in the shop. Adding WebP pages in the desktop program and saving gives the same.
     - Moving a page to another place and saving again keeps all pages as `.webp`, in the new order.
@@ -89,15 +89,21 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
 ## Performance (Importing & In-Game Editor)
 
 - [ ] **Read the pictures faster after choosing One item**
-  - First comes **Keep WebP pages as WebP when an item is saved**. Only the times before the change are measured ahead of it, and written down here.
-  - After **One item** is clicked in an import, `Preparing()` in [source/InGame/MakerImport.cs](source/InGame/MakerImport.cs) reads all pictures one after another on the game's main thread, and gives the game a frame whenever 12 ms have passed. With many pictures this is very slow.
-  - PNG and JPG files are read whole, but only unpacked when they are looked at (`Pic.Later` in [source/ItemMaker/Model.cs](source/ItemMaker/Model.cs)). A WebP, BMP, GIF, or TIFF, and any picture over 4096 px, is unpacked, packed as PNG, and unpacked again for the preview, all before the next one begins. This is probably most of the time, but it has not been measured.
-  - Once WebP pages are kept as they are, they no longer have to be unpacked and packed as PNG here. What is left are covers, cards, and prizes, BMP, GIF, and TIFF files, and pictures over 4096 px. The small previews in the game are already unpacked beside it (`NextSmall()` in [source/InGame/MakerParts.cs](source/InGame/MakerParts.cs)), but a large one (`Pic.Image`) is unpacked on the main thread.
-  - Measure one folder of 100 PNG or JPG and one of 100 WebP pictures of about 1200 x 1700 px, with the time for reading, unpacking, and packing apart, before the WebP item and again after it. Then try what is still needed: several pictures at once beside the game, making the PNG only when the item is saved, and showing the page of the item before all pictures are there. Watch the memory, since unpacked pictures take about 8 MB each at this size.
+  - **Keep WebP pages as WebP when an item is saved** came first and changed the times. Both were measured outside the game, with the game's own Mono under Proton's Wine, by reading 100 pictures of 1200 x 1700 px with `Pic.Later`:
+    - Before: 100 WebP took 68.9 s, about 0.7 s for each, and 100 JPG took 0.1 s. Of one WebP, unpacking took about 0.2 s and packing as PNG about 0.4 s. The rest was copying it and unpacking the PNG for the preview.
+    - After: 100 WebP took 0.08 s and 100 JPG took 0.07 s. A large preview is only made when a page is looked at, on the main thread: about 0.3 s for a WebP and 0.1 s for a JPG.
+  - After **One item** is clicked in an import, `Preparing()` in [source/InGame/MakerImport.cs](source/InGame/MakerImport.cs) reads all pictures one after another on the game's main thread, and gives the game a frame whenever 12 ms have passed. With many BMP, GIF, or TIFF pictures this is very slow.
+  - PNG and JPG files are read whole, but only unpacked when they are looked at (`Pic.Later` in [source/ItemMaker/Model.cs](source/ItemMaker/Model.cs)). Of a WebP only the size is read. A BMP, GIF, or TIFF, and any picture over 4096 px, is unpacked, packed as PNG, and unpacked again for the preview, all before the next one begins.
+  - WebP covers, cards, and prizes are now turned into PNG when the item is added or saved, one a frame on the main thread. The small previews in the game are already unpacked beside it (`NextSmall()` in [source/InGame/MakerParts.cs](source/InGame/MakerParts.cs)), but a large one (`Pic.Image`) is unpacked on the main thread.
+  - Measure what is left: the item's page after 100 pictures were read, adding a card set of 100 WebP pictures, and a folder of 100 BMP or TIFF pictures. Then try what is still needed: several pictures at once beside the game, making the PNG only when the item is saved, and showing the page of the item before all pictures are there. Watch the memory, since unpacked pictures take about 8 MB each at this size.
   - Done when:
     - The times before and after stand under this item, and 100 WebP pictures of that size are ready in a quarter of the time or less.
     - The game keeps running while they are read, and the loading icon turns without stopping.
     - The pages have the same order as before, and pictures that cannot be read are still named and left out.
+- [ ] **Do not make the PNG of a WebP page again when only its place changed**
+  - The game cannot read WebP, so [source/Plain.cs](source/Plain.cs) keeps a PNG of every WebP page in `BepInEx/cache/CustomItems/pictures`. A page's PNG is found by the place, the size, and the time of its file. Saving an item with changed pages writes all of its pages new, so all PNG files are made again, also for pages that did not change. This takes about 0.6 s for each page, beside the game. Renaming an item's folder does the same.
+  - The PNG could be found by what is in the WebP file instead. Two things have to be kept in mind: reading every WebP at each start would take too long with many items, and [source/Book.cs](source/Book.cs) finds a page's number through `Plain.Origin`, so two pages with the same picture must not share one PNG there.
+  - Done when: after a WebP book with 100 pages was opened in the shop, moving its first page to the end and saving makes no new files in `BepInEx/cache/CustomItems/pictures`, or at most one. A picture across two pages still meets at the fold, also in a book that has the same picture twice.
 
 ## Linux / Proton Experience
 

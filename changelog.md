@@ -4,6 +4,15 @@ All notable changes to **Custom Items for Doujin Shop Simulator** are documented
 
 Newest first. Every commit has its own entry with its title and date. Released versions of the original mod have their version number instead.
 
+## Keep WebP pages as WebP when an item is saved - 2026-12-30
+- Pages that came as WebP and were not changed are saved as the same `.webp` files, also after pages were moved and when an item is duplicated. A page that is changed in the picture editor becomes a PNG. Covers, cards, prizes, and pages over 4096 px are saved as PNG as before.
+- **One item** only reads the size of WebP pictures and unpacks them when they are looked at. Reading 100 of them took 0.08 s instead of 68.9 s in a test outside the game. For card sets and capsule toys, they are turned into PNG when the item is added.
+- A WebP page and its `_mosaic` file always have the same format after saving, because the game only finds them then.
+- When a page's file changes, the PNG that was kept of the old one in `BepInEx/cache/CustomItems/pictures` is deleted.
+- A card or prize whose WebP is damaged is named in the message when the item cannot be saved.
+- Updated the picture formats in [docs/item-maker.md](docs/item-maker.md) and [docs/item-reference.md](docs/item-reference.md#picture-formats).
+- Added to [backlog.md](backlog.md): the times for **Read the pictures faster after choosing One item**, and not making the PNG of a WebP page again when only its place changed.
+
 ## Turn WebP pictures into PNG when an item is exported - 2026-12-30
 - **Export** puts a PNG into the zip for each WebP, so that the original mod and older versions can show the pictures. The files in the item's own folder stay as they are. Where a PNG or JPG with the same name is there, that one counts and the WebP is left out.
 - Cards and prizes that name a WebP in `item.json` have the name of the PNG in the zip.

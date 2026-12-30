@@ -52,7 +52,7 @@ Wherever this page names a `.png` file, these formats work too: **PNG, JPG, WebP
 
 - **PNG and JPG are used as they are.** The mod makes a PNG of every other picture and keeps it in `BepInEx/cache/CustomItems`. Your own file stays as it is. A picture larger than 4096 pixels is made smaller for this.
 - **One file for each picture:** when the same name is there in several formats (`cover.png` and `cover.webp`), PNG and JPG come first, then WebP, BMP, GIF, and TIFF.
-- **Saving in an editor** turns the other formats into PNG.
+- **Saving in an editor** keeps WebP pages as they are, unless you change them in the picture editor. WebP covers, cards, and prizes, pages over 4096 pixels, and all BMP, GIF, and TIFF pictures become PNG.
 - **For people with the original mod or an older version,** [Export](shop-and-sharing.md#export) puts a PNG into the zip for each WebP. Save items with BMP, GIF, or TIFF pictures in an editor before you export them. These versions only read PNG and JPG inside an item.
 
 ## Fields in `item.json`

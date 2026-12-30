@@ -38,6 +38,25 @@ namespace ItemMaker
             throw new InvalidDataException("there is no picture in it");
         }
 
+        /// How large the picture is, without unpacking it. Fails when a part of the file is missing.
+        public static void Size(byte[] b, out int w, out int h)
+        {
+            try
+            {
+                Need(Is(b)); w = h = 0; int end = (int)Math.Min(b.Length, 8 + (long)(uint)Int(b, 4));
+                for (int at = 12; at + 8 <= end; at = Next(b, at, end))
+                {
+                    string tag = Tag(b, at); int data = at + 8; Next(b, at, end);
+                    if (tag == "VP8X") { w = 1 + Three(b, data + 4); h = 1 + Three(b, data + 7); }
+                    else if (tag == "ANMF") { Need(w > 0); return; }
+                    else if (tag == "VP8L") { Need(b[data] == 0x2F); int v = Int(b, data + 1); w = (v & 0x3FFF) + 1; h = (v >> 14 & 0x3FFF) + 1; return; }
+                    else if (tag == "VP8 ") { Need(b[data + 3] == 0x9D && b[data + 4] == 1 && b[data + 5] == 0x2A); w = (b[data + 6] | b[data + 7] << 8) & 0x3FFF; h = (b[data + 8] | b[data + 9] << 8) & 0x3FFF; Need(w > 0 && h > 0); return; }
+                }
+            }
+            catch (IndexOutOfRangeException) { }
+            throw new InvalidDataException("the WebP picture is damaged");
+        }
+
         /// One picture: its see-through parts, when they are apart, and its colours.
         private static byte[] Frame(byte[] b, int at, int end, out int w, out int h)
         {

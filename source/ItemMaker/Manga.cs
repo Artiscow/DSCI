@@ -360,7 +360,7 @@ namespace ItemMaker
         {
             n = First(n); Pic p = P[n];
             if (Two(n)) return new ArtSession(it, p.Edit, "Pages " + (n + 1) + " and " + (n + 2), true, a => Put(n, 2, a));
-            if (p.Edit != null && p.Edit.Half != 0) p = new Pic { Bytes = p.Bytes, Ext = p.Ext, Image = p.Image, Mosaic = p.Mosaic, MosaicExt = p.MosaicExt };   // a half without its other half is a picture like any other
+            if (p.Edit != null && p.Edit.Half != 0) p = p.Alone();   // a half without its other half is a picture like any other
             return new ArtSession(it, "Page " + (n + 1), p, q => { P[n] = q; it.PagesChanged = true; }) { Page = true };
         }
         /// Gives the pictures on all pages one look, a page at a time.
