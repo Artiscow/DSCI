@@ -59,7 +59,7 @@ namespace CustomItems
                 folder = folder, size = new Vector2((float)w, (float)h), material = material, upstairs = upstairs,
                 finish = new InteriorFinish
                 {
-                    id = id, surface = kind.Surface, material = "custom_" + id, level = 1, nameEn = title, nameJa = json.S("title_ja") ?? title, price = json.Has("retail") && json.I("retail") > 0 ? json.I("retail") : kind.Price,
+                    id = id, surface = kind.Surface, material = "custom_" + id, level = 1, nameEn = title, nameJa = Titles.Know(title, json.S("title_ja") ?? title), price = json.Has("retail") && json.I("retail") > 0 ? json.I("retail") : kind.Price,
                     descEn = about ?? (floor ? "Custom floor." : "Custom wallpaper."), descJa = json.S("description_ja") ?? about ?? (floor ? "カスタム床材。" : "カスタム壁紙。")
                 }
             };

@@ -132,7 +132,7 @@ namespace CustomItems
             int wave = had?.set.wave ?? all.Select(s => s.set.wave).DefaultIfEmpty(2).Max() + 1;   // the game has two card sets of its own
             var set = new TcgSet
             {
-                id = id, en = title, ja = json.S("title_ja") ?? title, wave = wave, code = (json.S("code") ?? "CS" + wave.ToString("00")).ToUpperInvariant(),
+                id = id, en = title, ja = Titles.Know(title, json.S("title_ja") ?? title), wave = wave, code = (json.S("code") ?? "CS" + wave.ToString("00")).ToUpperInvariant(),
                 brandEn = like.brandEn, brandJa = like.brandJa, publisherEn = like.publisherEn, publisherJa = like.publisherJa,
                 parallelMult = like.parallelMult, cardsPerPack = like.cardsPerPack, packsPerBox = like.packsPerBox, packWholesale = like.packWholesale, packRetail = like.packRetail
             };
@@ -157,7 +157,7 @@ namespace CustomItems
                 string name = c.S("name") ?? "Card " + no;
                 try
                 {
-                    var card = new TcgCardDef { id = id + "_" + no.ToString("000"), no = no, en = name, ja = c.S("name_ja") ?? name, charId = "", kind = "maiden", flavorEn = c.S("flavor") ?? "", value = Math.Max(0, c.I("value")), foilValue = Math.Max(0, c.I("foil_value")) };
+                    var card = new TcgCardDef { id = id + "_" + no.ToString("000"), no = no, en = name, ja = Titles.Know(name, c.S("name_ja") ?? name), charId = "", kind = "maiden", flavorEn = c.S("flavor") ?? "", value = Math.Max(0, c.I("value")), foilValue = Math.Max(0, c.I("foil_value")) };
                     card.flavorJa = c.S("flavor_ja") ?? card.flavorEn;
                     if (no < 1 || no > 999) throw new Exception("its number has to be from 1 to 999");
                     if (byId.ContainsKey(card.id)) throw new Exception("another card already has number " + no);

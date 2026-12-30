@@ -84,7 +84,7 @@ namespace CustomItems
             string id = json.S("id"), title = json.S("title") ?? json.S("title_en") ?? Path.GetFileName(dir), folder = Path.GetFileName(dir);
             var d = new GachaSeriesDef
             {
-                id = id, en = title, ja = json.S("title_ja") ?? title, kind = Kind(json.S("kind")), heat = Mathf.Clamp(json.I("heat"), 0, 5),
+                id = id, en = title, ja = Titles.Know(title, json.S("title_ja") ?? title), kind = Kind(json.S("kind")), heat = Mathf.Clamp(json.I("heat"), 0, 5),
                 maker = json.S("circle") ?? json.S("maker") ?? "Akiba Charm", items = new List<GachaItemDef>()
             };
             d.makerJa = json.S("maker_ja") ?? (d.maker == "Akiba Charm" ? "アキバチャーム" : d.maker);
@@ -106,7 +106,7 @@ namespace CustomItems
                 try
                 {
                     if (!numbers.Add(no)) throw new Exception("another prize already has number " + no);
-                    var item = new GachaItemDef { id = id + "_" + no, en = name, ja = p.S("name_ja") ?? name, secret = p.B("secret") };
+                    var item = new GachaItemDef { id = id + "_" + no, en = name, ja = Titles.Know(name, p.S("name_ja") ?? name), secret = p.B("secret") };
                     item.weight = p.Has("weight") ? Mathf.Max(0f, p.F("weight")) : item.secret ? .25f : 1f;
                     string picture = Files.Picture(dir, p.S("picture"), "prizes", no), model = Files.Model(dir, p.S("model"), "prizes", no);
                     if (d.kind != "minifig") model = null;

@@ -55,7 +55,7 @@ namespace CustomItems
             var deco = new Decoration { folder = folder, id = id, prefab = go, picture = picture };
             deco.def = new FurnitureDef
             {
-                id = id, unit = go.name, nameEn = title, nameJa = ja, price = price, level = 1, w = Mathf.Max(.03f, w), d = Mathf.Max(.01f, d), h = Mathf.Max(.01f, h),
+                id = id, unit = go.name, nameEn = title, nameJa = Titles.Know(title, ja), price = price, level = 1, w = Mathf.Max(.03f, w), d = Mathf.Max(.01f, d), h = Mathf.Max(.01f, h),
                 category = "decor", mount = kind.Mount, access = "none", pivot = kind.Mount == "wall" ? "back" : "centre", appeal = appeal, heat = heat, adult = heat >= 2, family = id,
                 mountZ = kind.Mount == "wall" ? 1.55f : kind.Mount == "ceiling" ? 2.7f : kind.Mount == "flat" ? .002f : 0f, surfaceOffset = kind.Mount == "wall" ? .004f : 0f,
                 descriptionEn = json.S("description") ?? "Custom decoration." + (heat >= 2 ? " 18+ zones only." : ""), descriptionJa = json.S("description_ja") ?? json.S("description") ?? "カスタム装飾。" + (heat >= 2 ? "18禁エリアのみ。" : "")
