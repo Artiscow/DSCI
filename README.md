@@ -1,436 +1,86 @@
-﻿# Custom Items for Doujin Shop Simulator
+# Custom Items for Doujin Shop Simulator
 
-Every folder in `Items` becomes a product you can order, shelve and sell, a decoration, a floor or a wallpaper for your shop, a series of capsule toys,
-or a set for the game's YOIBANA card game with its own booster packs and boxes.
+> [!NOTE]
+> This repository is a fork of [Rantark/doujin-shop-custom-items](https://github.com/Rantark/doujin-shop-custom-items). All credit for the mod goes to the creator, Rantark.
+> I really like Doujin Shop Simulator, as it tickles the part of me that likes to sort stuff. Rantarks mod is an excellent addition to the game, so I created this fork to see if I could help in developing this mod.
+> This fork is for me to test if stuff work and stuff. When I can confirm it, I will open up a new branch and onclude one change per PR.
 
-The mod adds an app to the shop PC, **Item Maker**, where you make items while you play. You buy them in **Order stock**, under the **Custom** tab.
+Add your own products, decorations, floors, wallpapers, capsule toys, and **YOIBANA** card sets to *Doujin Shop Simulator* — created right inside the game with **Item Maker**, or with the optional desktop app.
 
-## Install
+Every folder inside `Items` becomes something you can order, shelve, and sell under **Order stock → Custom**.
 
-1. Install [BepInEx 5](https://github.com/BepInEx/BepInEx/releases) (the `win_x64` version 5.4) into the game folder, next to `DoujinShopSimulator.exe`, and start the game once.
-2. Choose a download from the [latest release](https://github.com/Rantark/doujin-shop-custom-items/releases/latest) and unzip it into the same folder:
-   - `CustomItems-….zip`: everything, the mod and the Windows program `Custom Item Maker.exe`. The program then lies next to `DoujinShopSimulator.exe`.
-   - `CustomItems-ModOnly-….zip`: only the mod. You make items in the game, nothing else is needed.
-   - `Desktop-Item-Maker-….zip`: only the Windows program, to add it later. It needs the mod.
+## Highlights
+
+- **In-game & desktop editor:** build and edit items live with **Item Maker** on the shop PC (or `Custom Item Maker.exe`).
+- **Design tools:** ready-made cover templates, stickers, cropping, custom fonts, and a built-in manga page editor with speech bubbles, spreads, sound effects, and black & white tones.
+- **Generate AI art (ComfyUI):** generate covers, pages, transparent assets, poses, painted text, and consistent characters/scenes locally.
+- **Shop features:** dedicated **Custom** store tab, sales analytics, release rushes, scheduled sales, and custom shop music.
+- **Shareable packs:** export and import items as `.zip` archives or folders.
+- **Full item support:** manga, doujinshi, magazines, goods (incl. clear files & mouse pads), acrylic keychains, DVDs, games, tapestries, dakimakura, figures, 3D models, decorations, floors/wallpapers, capsule toys (`gacha`), and card sets (`card_set`).
+
+## Install (Windows)
+
+1. Install [BepInEx 5](https://github.com/BepInEx/BepInEx/releases) (`win_x64`, version 5.4) into your game folder next to `DoujinShopSimulator.exe`, then launch the game once.
+2. Download one package from the [latest release](https://github.com/Rantark/doujin-shop-custom-items/releases/latest) and unzip it into the same game folder:
+   - `CustomItems-….zip` — mod **plus** the Windows app `Custom Item Maker.exe` (placed next to `DoujinShopSimulator.exe`).
+   - `CustomItems-ModOnly-….zip` — mod only (everything can be made in-game).
+   - `Desktop-Item-Maker-….zip` — Windows app only, to add it later (requires the mod).
 3. Start the game.
 
-If your antivirus blocks the download with the Windows program, take the one with only the mod. The program is not signed, and some antivirus programs distrust that.
+> [!TIP]
+> If your antivirus flags the download containing `Custom Item Maker.exe` (it is unsigned), use `CustomItems-ModOnly-….zip` instead.
 
-## Make an item in the game
+## Install (Linux)
 
-Open **Item Maker** on the shop PC. Choose a type, add a picture or 3D model and a title, and press Save. The item is in the store at once, under **Custom**, without a restart.
-For a **keychain**, all it needs is a PNG with a transparent background: it cuts the 3D charm out of it.
-For **capsule toys** and **card sets**, add all the pictures in one go. The machine card, the card frames, the pack and the box are drawn for you.
+1. Open the game folder (in Steam: right-click the game → **Manage → Browse local files**).
+2. Download [BepInEx 5](https://github.com/BepInEx/BepInEx/releases) (`win_x64`, version 5.4) and extract it into that folder, next to `DoujinShopSimulator.exe`.
+3. In Steam, right-click the game → **Properties → General → Launch Options** and set:
+   ```text
+   WINEDLLOVERRIDES="winhttp=n,b" %command%
+   ```
+4. Launch the game once so BepInEx generates its folders, then close it.
+5. Download `CustomItems-ModOnly-….zip` from the [latest release](https://github.com/Rantark/doujin-shop-custom-items/releases/latest) and extract it into the same game folder. *(The in-game **Item Maker** works inside the game, so you don't need `Custom Item Maker.exe`.)*
+6. Start the game.
 
-- It opens and changes the items you already have, too. You can switch them off and on, duplicate and delete them.
-- Changes show on what you buy from then on. Copies already in your shop may keep their old look until you load the save again.
-- **Available from day** makes an item wait: until that day of your save, the store shows it as locked with the day it comes, and customers do not ask for it. Left empty, it is sold from the first day. It works for every type of item.
-- On the shelf, an item's price tag starts at its list price and follows when you change the list price. A price you set yourself with the price gun stays until then. The labels on storage racks show the new name and picture as soon as you save.
-- If you leave the app without saving, your changes wait there until you quit the game.
-- Ctrl+S saves, Ctrl+N starts a new item.
+## Quick Start: Making an item ingame
 
-`Custom Item Maker.exe` in the game folder is the same editor as a Windows program, if you took a download that has it. Use whichever you like, both work on the same `Items` folder.
-There you can also drop files onto the window. What you save there while the game runs is loaded when you next press the **Custom** tab.
+1. Open **Item Maker** on the shop PC.
+2. Choose an item type, add an image (or 3D model) and a title, and press **Save**.
+3. Open **Order stock → Custom** to order your new item immediately — no restart required.
 
-A few rare things are only possible by hand, and the editors leave them as they are:
-`pages_en`, `skin.png` and `print_run`, and the exact odds and card values of a series.
+For **keychains**, just provide a transparent PNG and the 3D charm is cut out automatically. For **capsule toys** and **card sets**, add your pictures in one batch and the machine card, frames, pack, and box are generated for you.
 
-## Text, layout and cropping
+For more information see;
+- **Editing, covers & manga pages:** see the [Item Maker Guide](docs/item-maker.md).
+- **Adding items by hand or checking format sizes:** see [Add an item by hand](docs/item-reference.md#add-an-item-by-hand) and the [Item Format Reference](docs/item-reference.md).
+- **Importing packs from others:** see [Exporting & importing items](docs/shop-and-sharing.md#exporting--importing-items).
+- **Generating pictures with AI:** see the [ComfyUI Guide](docs/comfyui.md).
 
-Press **Text and layout** under the pictures to put words on a cover, spine or back, or on a capsule toy or card.
+## Documentation
 
-- **Ready-made** gives you a finished look in one click: Action manga, Romance, Comedy, Dark tale, Magazine, Retro game or Simple. It uses the title, number and circle you filled in and also makes the spine and the back. You can change every part afterwards.
-- **Stickers from this item** puts the item's own pictures on the one you are making: prizes or cards on the machine or pack picture, or the cover on a back. They are cut out with a white edge, which you can switch off. **All in a row** places up to 8 prizes at once, without the secret ones. A sticker is a copy, so put it on again after changing a prize's picture.
-- Add text, pictures, boxes, circles, bursts, speech bubbles and a barcode. Drag them to move them. The corners change the size, the round handle turns them.
-- Text can have an outline, run down the spine, or stand in Japanese columns.
-- Your text stays editable when you open the item again. If you replace the finished picture file by hand, the mod uses your file and forgets the text.
-- **Crop** under a picture lets you choose which part shows: drag the frame, and scroll to make it smaller or larger. The whole picture is kept, so you can choose again later.
-- **Enlarge** shows a picture large. Scroll to zoom in and drag to look around. The magnifier on a generated picture does the same.
-
-There are 11 fonts. Dela Gothic One, Rounded M+ and Yusei Magic look like the game's own lettering, the others suit action, romance, comedy, horror and retro covers.
-**Add a font** adds your own (TTF, OTF or TTC). It is copied to `Fonts` in the mod's folder.
-
-## Manga pages
-
-For manga, doujinshi and magazines there are two buttons above the pages:
-
-- **New manga page** starts a page with panels. Choose how the page is divided, then **Choose pictures** or **Make pictures**: they go into the panels in reading order, from right to left. Click a panel to change its picture, move or zoom what shows of it, or cut the panel in two, straight or slanted.
-- **Picture across two pages** makes one large picture that covers both pages of the open book. It can have panels too. Keep faces and words away from the dashed line, that is the fold.
-
-On both you can add **speech bubbles, thought bubbles, shouts, whispers and caption boxes**, **sound effects** in English or Japanese, and **focus and speed lines**. Click a bubble to write in it; the red dot moves the end of its tail. Everything can be changed later with the pencil under the page, and pages you already have can get bubbles and sounds the same way.
-
-**Your own layouts and sound effects.** Add, move, size and cut panels until the page is divided the way you like, then press **Save this layout**. For a sound, press **Make your own**, or write any text, choose its font, colours and slant, and press **Save as a sound effect**. Both are then in the list for every page. They are small files in `Manga/Layouts` and `Manga/Sounds` in the mod's folder. To share one, send that file; the other person puts it into the same folder.
-
-The first page of a book stands beside the title page. After that, pages 2 and 3 face each other, then 4 and 5, and so on. When a picture across two pages lands in the wrong place, the maker says so, and one click adds an empty page before it.
-
-## Let ComfyUI draw the pictures
-
-Both editors have a **Make a picture** button. You describe the picture, [ComfyUI](https://www.comfy.org/download) on your own computer draws a few, and you pick one.
-It works for every picture: covers, spines, backs, pages, decorations, capsule toys and cards. It can also fill a background or add a picture in **Text and layout**. This is optional, everything else works without it.
-
-### Set up ComfyUI
-
-You need a computer that can run it. A graphics card with 6 GB of memory or more is best. Skip step 1 if you already have ComfyUI.
-
-1. **Install it.** Get ComfyUI from [comfy.org/download](https://www.comfy.org/download) and follow its installer. If you prefer the portable version for Windows, get it from [ComfyUI's GitHub page](https://github.com/comfyanonymous/ComfyUI), unzip it, and start it with `run_nvidia_gpu.bat`.
-2. **Start it** and wait until its own window or web page opens. Leave it running while you make pictures.
-3. **Open the editor**, choose a type, and press **Make a picture**. It finds ComfyUI by itself at `http://127.0.0.1:8188` (the usual address) and `http://127.0.0.1:8000` (the desktop app).
-4. **Choose a model.** If you have none, press **Download Anima** in the editor. It fetches Anima Turbo, a small anime model, and its two helper files (5.6 GB) and puts them in the right folders.
-5. **For transparent backgrounds**, press **Download BiRefNet** (0.44 GB) when the editor offers it. Keychains, cutouts, floor stickers and capsule toys use it.
-6. **Describe the picture**, for example `1girl, witch, red cloak, holding a lantern, night forest, smile`, and press the button.
-
-### Choose a pose
-
-Under **Pose** you decide how the figure stands or sits. It works with Anima and with SDXL models such as Illustrious, NoobAI and Pony.
-
-1. The first time, press **Download it** if the editor offers it: 8 MB for Anima, 2.5 GB for SDXL models. Anima needs an up-to-date ComfyUI for this.
-2. Press **Find poses online**. A [gallery of poses](https://ai-pose-depth-gallery.pages.dev/) by ギア (@giaaibusi) opens in your browser. It is in Japanese and **also has 18+ poses**. Open a pose and press the download button below it.
-3. Press **Use my own pose** and choose that file. In the Windows program you can also drop it onto the window.
-4. **Name the pose in your description too**, for example `sitting` or `waving`. That helps a lot, above all with Anima.
-
-- If the picture does not follow the pose, choose **Closely**. If faces or colours suffer, choose **Loosely**.
-- On tall, narrow pictures such as a dakimakura or a spine, a pose with wide arms or legs loses something at the sides. Standing poses fit best there.
-- A pose has to be a depth picture: grey, with a light figure in front of something dark. [PoseMy.Art](https://posemy.art/) can make them too.
-- The poses you add stay in `Poses` in the mod's folder, only on your computer. They are never part of an item or an export.
-- The gallery's author allows using the poses one at a time for your pictures, but not passing them on or downloading them in bulk. That is why none come with this mod.
-
-### Paint your text
-
-Titles and sound effects can be made of fire, ice, candy, gold, neon and more. In **Text and layout** or on a manga page, add a text, choose its font, and press **Paint this text**. Pick one of the looks or describe your own, for example `autumn leaves, orange and red`, make a few and use the one you like.
-
-- The letters keep the shape of the font, so the words are always spelled right, in Japanese too. Thick fonts and a few words work best.
-- The background is transparent, and the painted text can be moved, sized and turned like a picture.
-- **Paint it again** makes another one. **Back to plain text** brings back the words, so you can change them.
-- It uses the same extra file as the poses: 8 MB for Anima, 2.5 GB for SDXL models. The editor offers the download when it is missing. Your own workflows cannot paint text.
-
-### Keep characters and scenes the same
-
-For a manga, somebody should look the same on every page. Save them once under **Characters**, with a name, what they look like and a picture. Then click them for every picture they are in, and only describe what happens. You can choose up to three at a time.
-
-- **What they look like does the work.** Name everything that must never change: hair, eyes, clothes, colours. The picture is for you, to recognise them; the model does not see it. Small details can still differ from picture to picture, so make a few and pick the best.
-- With two or three people in one picture, models sometimes mix up their looks. Drawing them in separate panels is safer.
-
-A place is saved under **Scene** in the same way. Here the picture counts: new pictures start from it, so the room stays the same. **Closely** keeps the place exactly and makes people small in it, which suits a first panel. **Loosely** gives people more room. **Choose the part** picks the piece of the scene that shows, so that not every panel has the same view. A picture without people works best.
-
-Characters and scenes stay in `Characters` and `Scenes` in the mod's folder, only on your computer. They are never part of an item or an export.
-
-### Use your own models
-
-The list shows the Stable Diffusion 1.5, SDXL (also Illustrious, NoobAI and Pony) and Anima models that ComfyUI has. Put files into these folders inside ComfyUI's `models` folder, then open **Make a picture** again:
-
-| File | Folder |
+| Guide | What's inside |
 |---|---|
-| Stable Diffusion 1.5 and SDXL models | `checkpoints` |
-| LoRAs | `loras` |
-| `anima-turbo-v1.2.safetensors` or another Anima model | `diffusion_models` |
-| `qwen_3_06b_base.safetensors` (for Anima) | `text_encoders` |
-| `qwen_image_vae.safetensors` (for Anima) | `vae` |
-| `birefnet.safetensors` (removes backgrounds) | `background_removal` |
-| `anima-lllite-depth-1.safetensors` (poses with Anima) | `model_patches` |
-| `diffusers_xl_depth_full.safetensors`, or another depth ControlNet for SDXL (poses) | `controlnet` |
+| [Item Maker Guide](docs/item-maker.md) | In-game & desktop editors, text/layout tools, fonts, manga pages, spreads, B&W tones, and book reader |
+| [ComfyUI Guide](docs/comfyui.md) | Local AI picture generation, poses, painted text, characters & scenes, custom models, and troubleshooting |
+| [Shop Features & Sharing](docs/shop-and-sharing.md) | Custom tab, sales tracking, release rushes & sales, shop music, export/import, folders & IDs, deletion notes |
+| [Item Format Reference](docs/item-reference.md) | Adding items by hand, folder layout, `item.json` fields, formats, keychains, gacha, card sets, decorations, floors/walls, and 3D models |
 
-### If it does not work
+## Updates
 
-- **"ComfyUI is not running"**: start ComfyUI, wait until it has opened, and press "Try again".
-- **It runs, but is not found**: look at the address of ComfyUI's web page, or in its settings, and type it in under "Address of ComfyUI", for example `http://127.0.0.1:8188`. Then press "Connect".
-- **ComfyUI is on another computer**: start it there with `--listen`, and type in that computer's address, for example `http://192.168.1.20:8188`. Only do this in a network you trust. The editor cannot download models to another computer, so put them there yourself.
-- **Your model is not in the list**: check its folder in the table above, and restart ComfyUI. Other kinds, such as Flux, only work with your own workflow, see below.
-- **"This needs a newer ComfyUI"**: update ComfyUI. Removing backgrounds needs its RemoveBackground node.
-- **It runs out of memory or is very slow**: the game and ComfyUI share the graphics card. Close the game and use `Custom Item Maker.exe`.
+On startup, the mod checks GitHub for a newer release and notifies you once (with an **Update now** button in both editors). Nothing downloads automatically — your items, fonts, and settings are kept intact, and `Custom Item Maker.exe` is only updated if you already have it.
 
-### Good to know about pictures
+Uncheck **Tell me about new versions** in either editor to disable update checks completely.
 
-- For keychains, cutouts, floor stickers and capsule toys the background is made transparent. **Remove background** does the same with a picture you already have.
-- Each picture is made for the item you are working on and finished in exactly its shape. The window tells you the size. A spine is so narrow that a wider picture is drawn, and you choose which part of it shows.
-- You only see the pictures made for the kind of item and side you are filling. They are kept in `Generated` in the mod's folder.
-- The bin on a picture, or **Delete all**, deletes them from your computer for good, after asking. Items that already use a picture keep their own copy. ComfyUI may keep a temporary copy until it is restarted.
-- A **style** gives all your pictures the same look. Choose a ready-made one, or press "New style" and describe your own. It can include a LoRA from ComfyUI, made for the kind of model you use. The chosen style is used for every picture, in both editors, until you change it.
-- "More settings" has the words that are always added or kept out, the steps and the guidance. Left empty, they suit the model.
-- To use any other kind of model, build a workflow for it in ComfyUI, save it with **Export (API)** and choose it under "Your own workflow". Write `%prompt%` where the description goes. `%negative%`, `%width%`, `%height%` and `%seed%` work too.
-- The downloads come from Hugging Face ([Anima](https://huggingface.co/circlestone-labs/Anima), [BiRefNet](https://huggingface.co/Comfy-Org/BiRefNet)) and are checked before use. Anima's licence allows non-commercial use of the model, read it on its page. BiRefNet is under the MIT licence.
-- Your settings are kept in `BepInEx/config/CustomItems.ComfyUI.json`.
+## Building from Source
 
-## Black and white
+Requires the **.NET SDK** and a copy of the game with BepInEx installed. Place the repository inside `BepInEx/plugins/CustomItems` (it builds against the game's assemblies, which are not included here), then run:
 
-Panels, pages and covers can look like printed manga: **Manga dots**, **Light dots**, **Soft grey** or **Only ink**. Choose it for one panel or sticker, for all pictures on a page, or above the page list for the whole book. Speech bubbles and text keep their colours.
-Your colour pictures are kept, so **In colour** brings them back at any time.
+- `source/build.bat` for the mod
+- `source/ItemMaker/build.bat` for `Custom Item Maker`
 
-## Read your book
+## Credits & Disclaimer
 
-**Read the book** above the pages shows your book open, the way the game shows it: the cover, the title page, then two pages at a time from right to left, and the back. Use the buttons or the arrow keys, and scroll to zoom in.
+- Bundled fonts in `Fonts/` are licensed under the SIL Open Font License — see [Fonts/LICENSES.txt](Fonts/LICENSES.txt).
+- If an item does not load, search `BepInEx/LogOutput.log` for `Custom Items`. To run the game without mods, rename `winhttp.dll` in the game folder.
 
-## New versions
-
-When the game or `Custom Item Maker.exe` starts, it asks GitHub for the number of the latest version. If yours is older, the game tells you once, and both editors show an **Update now** button.
-Press it to download the new version from this mod's GitHub page and put it in place. It is used the next time you start the game. Your items, your own fonts and your settings stay as they are.
-`Custom Item Maker.exe` is updated too if you have it. If you do not, it is not added.
-Nothing is downloaded or changed by itself. To switch this off, untick "Tell me about new versions" in either editor. Then it does not contact GitHub at all.
-
-## The Custom tab
-
-Everything custom is sold in **Order stock** on the shop PC, under the **Custom** tab next to the suppliers. It has five pages: goods and cards, decorations, floors and walls, capsule toys, and sales.
-**Sales** lists how many of each custom item you sold, what they took in and what you kept after costs: today, in the last 7 or 28 days, or since the start.
-The game's own tabs and apps only sell the game's own things. Nothing under Custom needs a shop level. Items with an "Available from day" are locked until that day.
-
-## Release rushes and sales
-
-Under "Price" in both editors:
-
-- **Release rush**: customers want the item more in its first days in the store. Choose how much and for how many days.
-- **Sale**: from the day you choose, the item costs you less to order for some days and more customers want it. It can come back every so many days.
-
-The game tells you on the day a rush or sale begins, and the Sales page shows which ones are on.
-
-## Shop music
-
-Press **Shop music** under the item list and add your own songs as MP3, OGG or WAV. They play in the shop in a mixed order, with the game's own songs or without them, and you can set how loud they are. In the game, **Next song** skips to another one.
-The songs are in the `Music` folder of the mod. They stay on your PC and are never put into an exported pack.
-
-## Add an item by hand
-
-1. Copy `Items/example-starlight-courier` and rename the copy. If its `item.json` has an `id`, change that too.
-2. Replace `cover.png` with your picture (PNG or JPG).
-3. Edit `item.json`.
-4. Open **Order stock** on the shop PC and press **Custom**, or restart the game. The item is there, in new and existing saves.
-
-```json
-{
-  "title": "Starlight Courier",
-  "circle": "Example Circle",
-  "format": "manga",
-  "heat": 0,
-  "tags": ["scifi", "romance"],
-  "retail": 700
-}
-```
-
-## Share items, and add items from others
-
-**Export**, in both editors, packs one or more items into a zip file that you can upload or send. Tick what should go in and choose where to save it.
-Your editable text and uncropped pictures stay out unless you tick the box for them. Only share pictures and models you are allowed to share.
-
-**Import** adds items from a zip file or from a folder. A folder is searched with everything in it. You see what was found and choose what to add. The new items are under **Custom** at once.
-
-- Several items stay together in a folder with the name of the pack.
-- If you already have an item with the same ID, you choose: leave yours, replace it (the old one goes to the Recycle Bin), or keep both.
-- **Items made with another program** are read as well as possible: a JSON file per item, or one with a list of items, that gives a title and names a picture. If something is missing, such as the type or the rating, the list says what was assumed. Check those items after adding them.
-- Folders with only pictures are found too. They become manga, and are only added when you tick them.
-- Capsule toys and card sets can only be imported when they were made for this mod.
-- Only pictures, 3D models and item details are read. Programs and other files in a pack are ignored.
-- Without the editor: unzip a pack made with Export into the `Items` folder.
-
-## Folders and IDs
-
-- Keep your items in as many folders inside `Items` as you like, as deep as you like, for example `Items/My series/Volumes/volume-1`. Every folder with an `item.json` is an item. The item list shows each folder under its own name. Click the name to fold it closed or open; the editors remember it. Press **New folder** to make one: give it a name and tick the items that belong in it. The pencil beside a folder renames it, changes what is in it, or removes it and keeps its items. You can also drag an item onto a folder. A duplicate is saved next to the first one.
-- Saves know an item by its **ID**, not by its folder. You can see and change it in the editor under "Item ID". A new item gets one made from its title, and it stays the same when you change the title.
-- **If you change the ID, saves see a new item**, and your shop loses what it has of the old one. Best choose it before you first sell the item.
-- The folder is named after the title and follows it when you change the title. A folder you named yourself keeps its name. When you change the ID, the folder gets the new ID as its name.
-- Items made before version 1.7.0 have no ID of their own yet, and use their folder name. **Save them once in the editor before you rename their folder.** Moving it to another folder is always fine.
-- An ID can have small letters, digits, `-` and `_`. Capitals become small letters, and spaces and other signs become `-`.
-- Two items cannot have the same ID, and `my-item` and `my_item` count as the same. If you copied a folder by hand, the editor marks both items. Give one of them another ID.
-- To switch off everything in a folder, start its name with `_`.
-
-## Files in an item folder
-
-| File | Needed | What it is |
-|---|---|---|
-| `item.json` | yes | The item's details, see below |
-| `cover.png` | yes | The front. It is cropped to the shape of the format. For decorations and keychains it is the picture itself, not cropped |
-| `model.glb` | see text | Your own 3D model, for `figure_loose` and `prop`. Also `.vrm`, `.gltf`, `.obj`, `.stl` |
-| `back.png`, `spine.png` | no | Back and spine art. Without them they are made from the cover. For a clear file or mouse pad see "Clear files and mouse pads" |
-| `pages/1.png, 2.png, ...` | no | Sample pages (manga, doujin, magazine) or screenshots (dvd, game) |
-| `pages_en/` | no | English pages, if they differ from the Japanese ones in `pages` |
-| `edit/` | no | Made by the editors: your text and the uncropped pictures. Without it the item works, but its text can no longer be changed |
-| `skin.png` | no | A full square packaging sheet in the game's own layout. Replaces all the automatic art |
-
-## Fields in item.json
-
-| Field | Needed | What it does |
-|---|---|---|
-| `format` | yes | See the table of formats |
-| `title`, `title_ja` | no | Names. Without a title the folder name is used |
-| `circle` | no | The circle, author or maker |
-| `heat` | no | Rating: 0 all ages, 1 mild, 2 ecchi, 3 18+, 4 hardcore, 5 extreme. Default 0 |
-| `retail`, `wholesale` | no | List price and your cost in yen. Defaults come from format and heat |
-| `from_day` | no | The day of the save it is sold from, for example `12`. Without it, it is there from the first day |
-| `rush`, `rush_days` | no | A release rush: `"small"`, `"big"` or `"huge"`, and for how many days. Default 7 days |
-| `sale_day`, `sale_days` | no | A sale: the day it starts and how many days it lasts. Default 7 days |
-| `sale_off`, `sale_every` | no | How many percent less you pay in the sale, and after how many days it comes again |
-| `spreads` | no | Where a picture goes across two pages: the first page of each pair, for example `[2, 4]`. The game then joins the two pages at the fold. The first page is the right half, the second one the left half |
-| `tags` | no | What customers look for. Tags the game already uses (romance, comedy, fantasy, scifi, idol, maid, ...) take part in its trends |
-| `hype` | no | 0 to 1, how popular it starts out |
-| `quality` | no | 0 to 100, default 50 |
-| `appeal` | no | Per customer type, 0 to 1, e.g. `{"collector": 0.9, "tourist": 0.2}` |
-| `series` | no | Give a product and a cutout the same series, and the cutout helps sell it nearby |
-| `height` | no | Height in metres, for decorations and own 3D models. For a floor or wallpaper, the height of one picture before it repeats |
-| `model_turn`, `model_tilt` | no | Turns or tips a 3D model, in degrees. Prizes with a model can have them too |
-| `look` | no | Decorations: how much they add to the shop's look, 0 to 10. Not for floors and wallpapers |
-| `model_from` | no | Use the model of one of the game's products of the same format, e.g. `"goods_file_yukemuri"` or `"fig3d_kimono"` |
-| `id` | no | What saves know the item by, letters a to z, digits and dashes. Default is the folder name. **Changing it makes it a different item to your saves** |
-
-## Formats
-
-| `format` | Good cover size |
-|---|---|
-| `manga` | 1000 x 1422 |
-| `doujin`, `magazine` | 1000 x 1412 |
-| `goods` | 800 x 1200, clear file 1000 x 1427, mouse pad 1220 x 1000 |
-| `keychain` | Any shape, PNG with a transparent background, 1000 or more on the longer side |
-| `dvd` | 1000 x 1407 |
-| `game` | 1050 x 1500 |
-| `tapestry` | 1030 x 1456 |
-| `dakimakura` | 1000 x 2400, keep the subject central |
-| `figure` (boxed) | 1000 x 1455 |
-| `figure_loose` | 900 x 1500 |
-
-The game's own rules for ratings still apply: heat 3 needs the 2F 18+ floor, heat 4 and 5 the back room.
-A format also needs a shelf that takes it.
-
-## Clear files and mouse pads
-
-These hang in a clear bag with a printed card on top, so they have more than one picture:
-
-| Picture | File | Clear file | Mouse pad |
-|---|---|---|---|
-| Cover | `cover.png` | The front of the file | The pad |
-| Back | `back.png` | The back of the file | The back of the card. The underside of the pad is plain rubber |
-| Card on top | `spine.png` | The front of the card, 1000 x 225 | The front of the card, 1000 x 206 |
-
-Without a card picture, a card with the title in the colour of the cover is made for you.
-
-## Keychains
-
-A `keychain` is an acrylic charm made from `cover.png`, in the same kind of pack as the game's own keychains.
-
-- The charm is cut along the edge of the picture, with a thin white border and a margin of clear acrylic. Empty space around the picture does not matter.
-- The hole for the ring is placed by itself, near the middle at the top.
-- See-through gaps inside the picture stay clear. Loose parts, like a floating heart, are held by the acrylic. Parts very far from the rest are left out.
-- The card shows `title_ja`, or `title` if there is none, in the picture's main colour.
-- A picture without a transparent background becomes a rectangle.
-
-## Capsule toys
-
-A `gacha` item is a series of prizes for the capsule machines. Order it under **Custom**, **Capsule toys**, open the carton and load a machine.
-
-```json
-{
-  "title": "Lucky Cats",
-  "circle": "Cat Works",
-  "format": "gacha",
-  "kind": "keychain",
-  "price": 300,
-  "prizes": [
-    { "no": 1, "name": "Red cat" },
-    { "no": 2, "name": "Blue cat" },
-    { "no": 3, "name": "Gold cat", "secret": true }
-  ]
-}
-```
-
-| `kind` | What is in the capsules | Pictures |
-|---|---|---|
-| `keychain` | Acrylic keychains | PNG with a transparent background |
-| `strap` | Phone straps | PNG with a transparent background |
-| `acst` | Acrylic stands | PNG with a transparent background |
-| `badge` | Can badges | Any, the middle is used |
-| `minifig` | Small figures | A 3D model for each. A prize with only a picture becomes an acrylic stand |
-
-- The pictures are `prizes/1.png`, `prizes/2.png` and so on, the models `prizes/1.glb` and so on.
-- `price` is one turn: 200, 300, 400 or 500. You pay half of it per capsule.
-- `header.png` (1024 x 1024) is the card in the machine's window. Without it the first prize is shown. The editor draws one.
-- A `secret` prize is rarer and not shown. `weight` sets the odds of a prize by hand, compared with the others.
-- Straps, keychains and stands are cut in one piece, so parts that do not touch the rest are left out.
-- Keep a prize's `no` once you have used it: your save knows it by that number.
-
-## Card sets
-
-A `card_set` item is a set for YOIBANA, the card game. Its booster packs and boxes are under **Custom** from the first day, or from the day you choose.
-You can sell them or open them. The cards go in the binder, sell as singles and work in decks and duels.
-
-```json
-{
-  "title": "Moonlit Cats",
-  "format": "card_set",
-  "code": "MC01",
-  "retail": 660,
-  "cards": [
-    { "no": 1, "name": "Alley Cat", "rarity": "C", "element": "moon" },
-    { "no": 2, "name": "Roof Queen", "rarity": "UR", "element": "ember", "cost": 5, "attack": 8, "health": 9, "flavor": "It only naps on roofs." }
-  ]
-}
-```
-
-| Field of a card | What it does |
-|---|---|
-| `no` | 1 to 999. Its picture is `cards/<no>.png` or `.jpg`, 756 x 1056. Keep it once you have used it |
-| `name`, `name_ja` | Names |
-| `rarity` | `C`, `UC`, `R`, `SR`, `UR` or `SEC` |
-| `element` | `moon`, `ember`, `tide`, `thorn` or `shade` |
-| `cost`, `attack`, `health` | For duels. Without them they come from the rarity |
-| `flavor`, `flavor_ja` | Text for the card |
-| `value`, `foil_value` | What a single is worth in yen. Without them they come from the rarity |
-
-- A set needs at least 5 cards, because a pack holds 5. A deck is 20 cards, with at most two of each, and one of each `UR` and `SEC`.
-- `retail` is one pack. A box holds 20 packs.
-- By hand, the mod shows your pictures as they are. The editor draws the frame, name and numbers onto them. Tick "My pictures are finished cards" if they already have that.
-- `pack.png` (832 x 1324) and `box.png` (1580 x 960) are the fronts of the pack and the box. Without them a card is used. The editor draws them.
-- If a set has no cards of a rarity, the next lower one takes its place in the packs.
-- Every rarity but `SEC` also comes as a foil.
-- The game counts all card packs as at least mild (heat 1).
-
-## Decorations
-
-These are sold under **Custom**, **Decorations**. `retail` is their price.
-
-| `format` | What it is | Usual height | Price |
-|---|---|---|---|
-| `poster_framed` | Framed poster on a wall | 0.77 m | 2400 |
-| `poster` | Poster taped to a wall | 0.77 m | 800 |
-| `poster_hanging` | Two-sided poster from the ceiling | 0.65 m | 1800 |
-| `cutout` | Cardboard cutout on a base | 1.70 m | 12000 |
-| `floor_sticker` | Sticker on the floor | 0.60 m | 600 |
-| `prop` | Your own 3D model on the floor | 0.80 m | 9000 |
-| `floor` | The floor of a whole room | 1.00 m | 20000 |
-| `wallpaper` | All walls of a room | 1.00 m | 15000 |
-
-Cutouts and floor stickers are cut along the edge of a PNG with a see-through background. Separate small
-pieces are dropped. Heat 2 and up only goes in 18+ areas. For a `prop`, `cover.png` is just its picture in the store.
-
-## Floors and wallpapers
-
-- `cover.png` repeats over the whole floor or all walls. A seamless texture works best, because then no edges show.
-- `height` is how tall one picture is in the shop, up to 4 metres. The width follows from the picture's shape. Walls are about 2.75 m high, so a wallpaper with a height of 2.75 goes from the floor to the ceiling. On the 1F, posters cover the top 50 cm.
-- Buy them in **Order stock > Custom > Floors and walls**. Choose the room, then floor or walls. You pay once, use it in every room you have, and can switch back for free.
-- The ones you bought are also in the game's own **Interior** app.
-
-## 3D models
-
-- **GLB** is best. VRM, glTF, OBJ (with its .mtl and textures next to it) and STL work too.
-- FBX, BLEND, PMX and others: open them in Blender and export as GLB, without compression.
-- **Choose the front:** turn the model in the preview until you see its front, then press "This side is the front". That side faces the customer. The Turn slider is for fine changes, and "Tip it over" is for models that lie down.
-- Models are shown in the pose they were saved in. There is no animation.
-- The colour texture is used, and the normal map unless the material is see-through. Glass and glow are not. Textures must be PNG or JPG.
-- Figures can be up to 0.4 m high and 0.3 m wide, props 2.3 m high. Larger models are made smaller.
-
-## Good to know
-
-- To switch an item off, press "Switch off" in the editor, or start its folder name with `_`.
-- If you delete an item, its shelved copies are gone the next time you load, and any boxes of it stay behind as useless boxes. Sell or bin them first. The rest of the save is fine.
-- `figure_loose` without `model_from` or a model file is a flat stand-up of your cover.
-- If you delete a capsule series, machines that hold it stand still until you load another series, and its cartons stay behind as useless boxes. If you delete a card set, its packs, boxes and cards are gone.
-- If you delete a decoration, the ones in your shop are gone the next time you load.
-- If you delete a floor or wallpaper, the rooms that had it get the shop's own look back the next time you load. If you add it again later, you have to buy it again.
-- With the mosaic setting on, the game shows pages of heat 2+ items only if there is a `1_mosaic.png` next to `1.png`.
-- If an item does not appear, `BepInEx/LogOutput.log` says why (search for "Custom Items").
-- The source is in `source`. `build.bat` rebuilds it with the .NET SDK.
-- To run the game without mods, rename `winhttp.dll` in the game folder.
-
-## Build it yourself
-
-You need the .NET SDK and the game with BepInEx installed. The code has to be in `BepInEx/plugins/CustomItems` in the game folder,
-because it is built against the game's own files, which are not included here. Then run `source/build.bat` for the mod
-and `source/ItemMaker/build.bat` for Custom Item Maker.
-
-The fonts in `Fonts` are under the SIL Open Font License, see `Fonts/LICENSES.txt`.
-
-This is an unofficial fan-made mod, not connected to the makers of the game.
+This is an unofficial fan-made mod, not affiliated with the developers of *Doujin Shop Simulator*.
