@@ -42,6 +42,10 @@ Tracks are stored in the mod's `Music` folder. They stay on your PC and are neve
 
 Click **Export** in either editor to bundle one or more items into a shareable `.zip`. Check the items you want and pick a save location. Editable text layers and uncropped originals are excluded unless you tick the option to include them. Only share pictures and models you have permission to share.
 
+- **WebP pictures** go into the zip as PNG, because the original mod and older versions cannot read WebP inside an item. The files in your own item's folder stay as they are.
+- **Keep WebP pictures** makes the zip smaller. Tick it only when the people you share with have a version of the mod that reads WebP.
+- **BMP, GIF, and TIFF files** that you put into an item's folder by hand are packed as they are. Save the item in an editor first to turn them into PNG.
+
 ### Import
 
 Click **Import** to add items from a `.zip` file, a comic file (`.cbz`), or from a folder (searched recursively). You'll preview everything found and choose what to import. Items are added one by one with a counter, and appear under **Custom** when it is done.

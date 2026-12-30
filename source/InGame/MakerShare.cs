@@ -3,6 +3,8 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -163,7 +165,7 @@ namespace CustomItems.Maker
 
         internal class ExportPanel : SharePanel
         {
-            private readonly List<Item> items; private bool editable;
+            private readonly List<Item> items; private bool editable, webp;
             public ExportPanel(MakerScreen screen, List<string> picked = null) : base(screen, "Export items", "Packs items into one zip file that you can upload or send. Others press Import and choose the file.")
             {
                 items = ItemFolders.All().Select(d => Item.Load(d, false)).ToList();
@@ -174,6 +176,7 @@ namespace CustomItems.Maker
                 }
                 if (items.Count == 0) list.Add(Hint("There are no items yet. Make one first."));
                 options.Add(Check("Include text that can still be edited, and uncropped pictures", v => editable = v, out _));
+                options.Add(Check(Export.KeepWebP, v => webp = v, out _).Gap(6));
                 Count();
             }
             private List<Item> Picked => items.Where((x, n) => lines[n].On).ToList();
@@ -185,7 +188,17 @@ namespace CustomItems.Maker
             private void Write(List<Item> some, string to)
             {
                 if (!to.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) to += ".zip";
-                Work("Packing\u2026", () => { try { Export.Write(some, to, editable); Say("Saved as " + Path.GetFileName(to) + " (" + Math.Max(.1, new FileInfo(to).Length / 1e6).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MB).", true); } catch (Exception e) { Say("The items could not be exported. " + e.Message, false); } });
+                Work("Packing\u2026", Packing(some, to));
+            }
+            private IEnumerator Packing(List<Item> some, string to)
+            {
+                // pictures are turned into PNG beside the game
+                var locked = new VisualElement[] { scroll, options, all }; foreach (VisualElement e in locked) e.SetEnabled(false);
+                bool edit = editable, keep = webp; string now = null, shown = null; Task work = Task.Run(() => Export.Write(some, to, edit, keep, s => Volatile.Write(ref now, s)));
+                while (!work.IsCompleted) { string s = Volatile.Read(ref now); if (s != shown) Say(shown = s, true); yield return null; }
+                foreach (VisualElement e in locked) e.SetEnabled(true);
+                try { work.GetAwaiter().GetResult(); Say("Saved as " + Path.GetFileName(to) + " (" + Math.Max(.1, new FileInfo(to).Length / 1e6).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MB).", true); }
+                catch (Exception e) { Say("The items could not be exported. " + e.Message, false); }
             }
         }
     }

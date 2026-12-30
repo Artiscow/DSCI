@@ -32,7 +32,11 @@ namespace ItemMaker
             return string.Join("/", a.Take(n));
         }
 
-        public static void Write(List<Item> items, string to, bool editable)
+        public const string KeepWebP = "Keep WebP pictures: smaller, but the original mod cannot show them";
+
+        /// WebP pictures go into the zip as PNG, for versions of the mod that cannot read them, unless they are to stay. The items' own folders are only read.
+        /// Tell: hears what is going on, for people. All of it can run beside the window's own thread.
+        public static void Write(List<Item> items, string to, bool editable, bool webp, Action<string> tell = null)
         {
             string tmp = to + ".tmp";
             try
@@ -43,18 +47,29 @@ namespace ItemMaker
                     Put("How to add these items.txt", new UTF8Encoding(true).GetBytes("These are items for Doujin Shop Simulator with the Custom Items mod.\r\nGet the mod here: https://github.com/Rantark/doujin-shop-custom-items\r\n\r\nOpen the Item Maker, in the game or on the desktop, press Import and choose this zip file.\r\n\r\nItems: " + string.Join(", ", items.Select(i => i.Name)) + "\r\n"), true);
                     int skip = Common(items).Length;
                     var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    foreach (Item i in items)
+                    List<List<string>> files = items.Select(i => Files(i.Dir).Where(rel => editable || !rel.StartsWith("edit/", StringComparison.OrdinalIgnoreCase)).ToList()).ToList(); int all = files.Sum(l => l.Count), count = 0;
+                    for (int at = 0; at < items.Count; at++)
                     {
+                        Item i = items[at];
                         string under = ItemFolders.Under(i.Dir).Substring(skip).Trim('/');
                         string home = string.Join("/", (under + "/" + Path.GetFileName(i.Dir)).Split('/').Where(p => p.Length > 0).Select(p => p.TrimStart('_'))), free = home;
                         for (int n = 2; !used.Add(free); n++) free = home + "-" + n;
-                        foreach (string rel in Files(i.Dir))
+                        Dictionary<string, object> json = files[at].Contains("item.json") ? Json.Read(File.ReadAllText(Path.Combine(i.Dir, "item.json")).TrimStart('\uFEFF')) as Dictionary<string, object> ?? throw new Exception(i.Name + " has no readable item.json.") : null;
+                        Dictionary<string, string> names = webp ? new Dictionary<string, string>() : AsPng(files[at], json);
+                        foreach (string rel in files[at])
                         {
-                            if (!editable && rel.StartsWith("edit/", StringComparison.OrdinalIgnoreCase)) continue;
-                            byte[] b = File.ReadAllBytes(Path.Combine(i.Dir, rel));
+                            tell?.Invoke("Packing file " + ++count + " of " + all + "\u2026");
+                            if (!names.TryGetValue(rel, out string name)) name = rel; else if (name == null) continue;
+                            byte[] b;
                             // With its id written down it stays the same item, whatever its folder is called later.
-                            if (rel == "item.json") b = Import.WithId(Json.Read(Encoding.UTF8.GetString(b).TrimStart('\uFEFF')) as Dictionary<string, object> ?? throw new Exception(i.Name + " has no readable item.json."), ItemFolders.IdOf(i.Dir));
-                            Put(free + "/" + rel, b, !Regex.IsMatch(rel, "\\.(png|jpe?g|webp|gif)$", RegexOptions.IgnoreCase));
+                            if (rel == "item.json") b = Import.WithId(json, ItemFolders.IdOf(i.Dir));
+                            else
+                            {
+                                b = File.ReadAllBytes(Path.Combine(i.Dir, rel));
+                                if (!webp && Pic.IsPicture(rel) && (name != rel || WebP.Is(b)))
+                                    try { b = Pic.Plain(b, out _, out _); } catch (Exception e) { throw new Exception(i.Name + ": " + rel + " is not a picture that can be read (" + e.Message + "). Replace it or remove it, and try again."); }
+                            }
+                            Put(free + "/" + name, b, !Regex.IsMatch(name, "\\.(png|jpe?g|webp|gif)$", RegexOptions.IgnoreCase));
                         }
                     }
                 }
@@ -62,6 +77,31 @@ namespace ItemMaker
                 File.Move(tmp, to);
             }
             finally { try { if (File.Exists(tmp)) File.Delete(tmp); } catch (Exception) { } }
+        }
+
+        /// What the .webp files of an item are called as PNG, null for one that does not count because a PNG or JPG with its name is there.
+        /// Cards and prizes that name such a file in item.json get the new name.
+        private static Dictionary<string, string> AsPng(List<string> files, Dictionary<string, object> json)
+        {
+            bool Is(string f) => f.EndsWith(".webp", StringComparison.OrdinalIgnoreCase);
+            string Rel(Dictionary<string, object> d)
+            {
+                var parts = new List<string>();
+                if (d.TryGetValue("picture", out object p) && p is string s) foreach (string x in s.Replace('\\', '/').Split('/')) if (x == ".." && parts.Count > 0) parts.RemoveAt(parts.Count - 1); else if (x.Length > 0 && x != ".") parts.Add(x);
+                return string.Join("/", parts);
+            }
+            var naming = new[] { "cards", "prizes" }.SelectMany(k => json != null && json.TryGetValue(k, out object l) && l is object[] a ? a.OfType<Dictionary<string, object>>() : new Dictionary<string, object>[0]).Where(d => Is(Rel(d))).ToList();
+            var taken = new HashSet<string>(files.Where(f => !Is(f)), StringComparer.OrdinalIgnoreCase); var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            bool Taken(string stem) => new[] { ".png", ".jpg", ".jpeg" }.Any(t => taken.Contains(stem + t));
+            foreach (string f in files.Where(Is))
+            {
+                string stem = f.Substring(0, f.Length - 5), free = stem;
+                if (!naming.Any(d => Rel(d).Equals(f, StringComparison.OrdinalIgnoreCase)) && Taken(stem)) { names[f] = null; continue; }
+                for (int n = 2; Taken(free); n++) free = stem + "-" + n;
+                taken.Add(names[f] = free + ".png");
+            }
+            foreach (var d in naming) if (names.TryGetValue(Rel(d), out string now) && now != null) d["picture"] = now;
+            return names;
         }
     }
 

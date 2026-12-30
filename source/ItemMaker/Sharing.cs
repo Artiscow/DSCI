@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -90,7 +91,7 @@ namespace ItemMaker
 
     internal class ExportWindow : ShareWindow
     {
-        private readonly List<Item> items; private bool editable;
+        private readonly List<Item> items; private bool editable, webp, working;
         internal Func<string, string> Where;      // tests replace it
 
         public ExportWindow(Window owner, ResourceDictionary res, List<Item> items, string now) : base(owner, res, "Export items", "Packs items into one zip file that you can upload or send. Others press Import and choose the file.")
@@ -103,16 +104,20 @@ namespace ItemMaker
                 Row(Item.Find(i.Dir, "cover") ?? Item.Find(i.Dir, "pack") ?? Item.Find(i.Dir, "header"), i.Name, i.Problem != null ? "" : i.Format.Name + (under.Length > 0 ? ", in " + under : ""), i.Problem != null ? "Needs fixing first" : null, true, i.Dir == now, i.Problem == null);
             }
             if (items.Count == 0) list.Children.Add(new TextBlock { Text = "There are no items yet. Make one first.", Style = (Style)res["Hint"] });
-            var edit = new CheckBox { Content = "Include text that can still be edited, and uncropped pictures", Margin = new Thickness(0, 0, 0, 14) }; edit.Click += (s, e) => editable = edit.IsChecked == true; options.Children.Add(edit);
+            var edit = new CheckBox { Content = "Include text that can still be edited, and uncropped pictures", Margin = new Thickness(0, 0, 0, 6) }; edit.Click += (s, e) => editable = edit.IsChecked == true; options.Children.Add(edit);
+            var keep = new CheckBox { Content = Export.KeepWebP, Margin = new Thickness(0, 0, 0, 14) }; keep.Click += (s, e) => webp = keep.IsChecked == true; options.Children.Add(keep);
+            Closing += (s, e) => e.Cancel = working;
             Count();
         }
         private List<Item> Picked => items.Where((x, n) => boxes[n].IsChecked == true).ToList();
         protected override void Count() { int n = Picked.Count; go.Content = n == 1 ? "Export 1 item" : "Export " + n + " items"; go.IsEnabled = n > 0; all.Content = boxes.Any(b => b.IsEnabled && b.IsChecked != true) ? "Select all" : "Select none"; all.IsEnabled = boxes.Any(b => b.IsEnabled); Say(null, true); }
-        protected override void Go()
+        protected override async void Go()
         {
             List<Item> some = Picked; string to = Where(Export.FileName(some)); if (to == null) return;
-            try { Export.Write(some, to, editable); Say("Saved as " + Path.GetFileName(to) + " (" + Math.Max(.1, new FileInfo(to).Length / 1e6).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MB).", true); }
+            working = true; IsEnabled = false; bool edit = editable, keep = webp;
+            try { await Task.Run(() => Export.Write(some, to, edit, keep, t => Dispatcher.BeginInvoke(new Action(() => { if (working) Say(t, true); })))); Say("Saved as " + Path.GetFileName(to) + " (" + Math.Max(.1, new FileInfo(to).Length / 1e6).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MB).", true); }
             catch (Exception e) { Say("The items could not be exported. " + e.Message, false); }
+            finally { working = false; IsEnabled = true; }
         }
     }
 

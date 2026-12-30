@@ -29,16 +29,18 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
     - Going to another screenshot stops the one before, and closing the samples gives its memory back.
     - A screenshot of 1280 x 720 with 100 frames plays without the game visibly stuttering, on Linux under Proton too.
     - DVDs and PC games with still screenshots look the same as before.
-- [ ] **Keep animated screenshots when an item is saved or imported**
+- [ ] **Keep animated screenshots when an item is saved, imported, or exported**
   - First comes **Play animated screenshots of DVDs and PC games**.
   - Both editors turn every GIF and WebP into a still PNG when it is opened (`Pic.Load` in [source/ItemMaker/Model.cs](source/ItemMaker/Model.cs)). Saving changed pages then replaces the animated file in the item's folder, and the old one goes to the Recycle Bin. Importing loose pictures ([source/ItemMaker/Share.cs](source/ItemMaker/Share.cs)) makes still pictures of them too.
   - For DVDs and PC games, the original file has to stay with its page and be written back as it was. A page that is changed in the picture editor becomes a still picture, and the editor says so before that. For all other types, pages are saved as PNG as they are now.
+  - **Export** has to keep the animation too. Today `Export.Write` in [source/ItemMaker/Share.cs](source/ItemMaker/Share.cs) turns every WebP into a still PNG, unless **Keep WebP pictures** is checked. Animated WebP and GIF screenshots of DVDs and PC games have to go into the zip as they are, also without that option. Still WebP pictures become PNG as they do now.
+  - The original mod and older versions of this fork cannot show such a screenshot. A PNG with the same name beside it does not help, because this version would then show the PNG. The export windows should say so when an item has animated screenshots.
   - Done when:
     - Adding an animated GIF as a screenshot of a DVD in the in-game Item Maker and saving shows it moving in the shop. The same works with the desktop program.
     - Moving that screenshot to another place among the pages and saving again keeps it moving.
-    - Exporting the item and importing the zip gives an item whose screenshot moves.
+    - Exporting an item with an animated GIF and an animated WebP, without checking **Keep WebP pictures**, gives a zip with both files unchanged. After importing it, both screenshots move. A still WebP in the same item is a PNG in the zip.
     - Changing that screenshot in the picture editor shows a note that it becomes a still picture.
-- [ ] **Turn WebP pictures into PNG when an item is exported**
+- [x] **Turn WebP pictures into PNG when an item is exported**
   - This is the first of three items that build on each other. After it come **Keep WebP pages as WebP when an item is saved** and then **Read the pictures faster after choosing One item**.
   - The original mod and older versions of this fork cannot read WebP inside an item. **Export** (`Export.Write` in [source/ItemMaker/Share.cs](source/ItemMaker/Share.cs)) copies the files of an item as they are, so WebP files that were put into the folder by hand already end up in the zip today. Once pages are saved as WebP, this would happen to many more items.
   - Export has to put a PNG into the zip in place of each WebP, and leave the item's own folder as it is. Where a folder has a PNG or JPG with the same name beside the WebP, that one counts and the WebP is left out. A new option in the export windows of both editors keeps the WebP files, for smaller zips between players who have this version.
@@ -46,6 +48,11 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
     - Exporting an item with WebP files in `pages/` gives a zip without `.webp` files, and its item shows all pages in version 1.11.0 of the original mod. The item's own folder still has its WebP files.
     - Exporting it with the new option checked gives a zip with the `.webp` files in it, and importing that zip into this version shows all pages.
     - Both work the same in the in-game Item Maker and in the desktop program.
+- [ ] **Turn BMP, GIF, and TIFF pictures into PNG when an item is exported (low priority)**
+  - **Export** (`Export.Write` in [source/ItemMaker/Share.cs](source/ItemMaker/Share.cs)) turns WebP pictures into PNG, but copies BMP, GIF, and TIFF files that were put into an item's folder by hand as they are. The original mod and older versions of this fork cannot read those inside an item either.
+  - `AsPng` in the same file gives the WebP files their new names. The other formats need the same, in the order in which the mod chooses between files with the same name (`Pic.Types` in [source/ItemMaker/Model.cs](source/ItemMaker/Model.cs)).
+  - An animated GIF loses its movement this way. Once **Play animated screenshots of DVDs and PC games** is done, animated GIF screenshots have to stay as they are in the zip, as described in **Keep animated screenshots when an item is saved, imported, or exported**.
+  - Done when: exporting an item with a BMP, a GIF, and a TIFF file in `pages/` gives a zip with only PNG and JPG pictures, and its item shows all pages in version 1.11.0 of the original mod. The item's own folder still has its files.
 - [ ] **Keep WebP pages as WebP when an item is saved**
   - First come **Turn WebP pictures into PNG when an item is exported**, so that no zip gets pages the original mod cannot read, and the times before the change for **Read the pictures faster after choosing One item**, because this item changes them.
   - Both editors turn every WebP into a PNG when it is opened (`Pic.Load` and `Pic.Later` in [source/ItemMaker/Model.cs](source/ItemMaker/Model.cs)), and saving changed pages writes these PNG files into the item's folder. They are often several times larger than the WebP files were.
@@ -53,7 +60,7 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
   - `Pic.Later` should then only read the size of a WebP and unpack it when it is looked at, as it does with PNG and JPG. This takes a large part of the work out of **Read the pictures faster after choosing One item**.
   - `Pic.Bytes` is always a PNG or JPG today, and saving, the picture editor, and ComfyUI rely on that. Every place that uses it has to be checked.
   - This is about pages that are not changed. A page that is cropped or gets text becomes a new picture as it does now, because the mod cannot write WebP. Covers, cards, and prizes are saved as PNG as they are now, also when a cover is the same picture as a page, and so are pages over 4096 px.
-  - **Keep animated screenshots when an item is saved or imported** needs the original file to stay with its page too. Whichever of the two is done first builds that part.
+  - **Keep animated screenshots when an item is saved, imported, or exported** needs the original file to stay with its page too. Whichever of the two is done first builds that part.
   - Done when:
     - Importing a folder of WebP pictures as **One item** and saving it as a manga leaves `.webp` files in `pages/` that are identical to the originals, and the pages can be read in the shop. Adding WebP pages in the desktop program and saving gives the same.
     - Moving a page to another place and saving again keeps all pages as `.webp`, in the new order.

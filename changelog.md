@@ -4,6 +4,22 @@ All notable changes to **Custom Items for Doujin Shop Simulator** are documented
 
 Newest first. Every commit has its own entry with its title and date. Released versions of the original mod have their version number instead.
 
+## Turn WebP pictures into PNG when an item is exported - 2026-12-30
+- **Export** puts a PNG into the zip for each WebP, so that the original mod and older versions can show the pictures. The files in the item's own folder stay as they are. Where a PNG or JPG with the same name is there, that one counts and the WebP is left out.
+- Cards and prizes that name a WebP in `item.json` have the name of the PNG in the zip.
+- Added the option **Keep WebP pictures** to the export windows of both editors, for smaller zips.
+- Packing happens in the background and shows a counter, so the game and the desktop program keep running.
+- A WebP that cannot be read stops the export with a message that names the item and the file.
+- Updated [Export](docs/shop-and-sharing.md#export) and [Picture formats](docs/item-reference.md#picture-formats).
+- Added to [backlog.md](backlog.md): BMP, GIF, and TIFF pictures in exports, and that animated screenshots have to stay animated in them.
+
+## Update backlog.md - 2026-12-30
+- Moved WebP pictures in exports from **Keep WebP pages as WebP when an item is saved** into an item of its own in [backlog.md](backlog.md).
+- Set the order of the three items about WebP pages, and what **Read the pictures faster after choosing One item** measures before and after them.
+
+## Update backlog.md - 2026-12-30
+- Added to [backlog.md](backlog.md): JPEG XL pictures, and keeping WebP pages as WebP when an item is saved.
+
 ## Read WebP, BMP, GIF, and TIFF pictures everywhere, and import comic files - 2026-12-30
 - WebP, BMP, GIF, and TIFF pictures work wherever PNG and JPG do: in the file windows of both editors, in the importer, and in item folders that are filled by hand. Of a moving picture, the first frame is used.
 - WebP is read by a decoder of the mod's own, [source/ItemMaker/WebP.cs](source/ItemMaker/WebP.cs), because neither the game nor Proton knows the format.
