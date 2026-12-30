@@ -354,9 +354,13 @@ namespace System.Windows.Media.Imaging
         private long size;
         internal static BitmapSource Create(int w, int h, double dpiX, double dpiY, PixelFormat f, object palette, byte[] px, int stride)
         {
+            var s = new BitmapSource(); s.Hold(Fresh(px, w, h, stride)); return s;
+        }
+        internal static D.Bitmap Fresh(byte[] px, int w, int h, int stride)
+        {
             var b = new D.Bitmap(w, h, DI.PixelFormat.Format32bppArgb); DI.BitmapData d = b.LockBits(new D.Rectangle(0, 0, w, h), DI.ImageLockMode.WriteOnly, DI.PixelFormat.Format32bppArgb);
             try { for (int y = 0; y < h; y++) Marshal.Copy(px, y * stride, d.Scan0 + y * d.Stride, w * 4); } finally { b.UnlockBits(d); }
-            var s = new BitmapSource(); s.Hold(b); return s;
+            return b;
         }
         /// Gives the pixels back at once, for pictures that are only needed for a moment. A texture made from it stays.
         internal virtual void Free() { if (size == 0) return; Less(size); size = 0; Bitmap.Dispose(); GC.SuppressFinalize(this); }
@@ -435,7 +439,7 @@ namespace System.Windows.Media.Imaging
         public static BitmapDecoder Create(Stream s, BitmapCreateOptions o, BitmapCacheOption c)
         {
             var d = new BitmapDecoder(); var f = new BitmapFrame();
-            using (D.Image i = D.Image.FromStream(s)) f.Hold(BitmapSource.Scaled(i, i.Width, i.Height));
+            using (D.Image i = BitmapImage.Open(s)) f.Hold(BitmapSource.Scaled(i, i.Width, i.Height));
             d.Frames.Add(f);
             return d;
         }
@@ -446,12 +450,18 @@ namespace System.Windows.Media.Imaging
         public void BeginInit() { }
         public void EndInit()
         {
-            using (D.Image i = D.Image.FromStream(StreamSource))
+            using (D.Image i = Open(StreamSource))
             {
                 double k = DecodePixelHeight > 0 ? (double)DecodePixelHeight / i.Height : DecodePixelWidth > 0 ? (double)DecodePixelWidth / i.Width : 1;
                 Hold(Scaled(i, Math.Max(1, (int)Math.Round(i.Width * k)), Math.Max(1, (int)Math.Round(i.Height * k))));
             }
             StreamSource = null;
+        }
+        internal static D.Image Open(Stream s)
+        {
+            var head = new byte[21]; int n = s.Read(head, 0, head.Length); s.Position = 0; if (n < head.Length || !ItemMaker.WebP.Is(head)) return D.Image.FromStream(s);
+            var all = new byte[s.Length]; for (int at = 0; at < all.Length && (n = s.Read(all, at, all.Length - at)) > 0;) at += n;
+            byte[] px = ItemMaker.WebP.Read(all, out int w, out int h); return Fresh(px, w, h, w * 4);
         }
     }
 

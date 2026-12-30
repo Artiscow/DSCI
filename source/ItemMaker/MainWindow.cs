@@ -19,7 +19,7 @@ namespace ItemMaker
 {
     public class MainWindow : Window
     {
-        public const string PictureFilter = "Pictures|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.webp";
+        public static readonly string PictureFilter = Pic.Filter;
         public readonly string ItemsDir;
         public Item Item = new Item();
         public bool Dirty { get; private set; }
@@ -899,9 +899,10 @@ namespace ItemMaker
             if (path == null) return null;
             try
             {
+                byte[] file = File.ReadAllBytes(path); if (WebP.Is(file)) { BitmapSource p = Pic.Unpack(file); p = new TransformedBitmap(p, new ScaleTransform(92.0 / p.PixelHeight, 92.0 / p.PixelHeight)); p.Freeze(); return p; }
                 var b = new BitmapImage();
                 b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.CreateOptions = BitmapCreateOptions.IgnoreColorProfile; b.DecodePixelHeight = 92;
-                b.StreamSource = new MemoryStream(File.ReadAllBytes(path)); b.EndInit(); b.Freeze();
+                b.StreamSource = new MemoryStream(file); b.EndInit(); b.Freeze();
                 return b;
             }
             catch (Exception) { return null; }

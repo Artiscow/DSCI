@@ -74,7 +74,7 @@ namespace CustomItems.Maker
 
             public ImportPanel(MakerScreen screen) : base(screen, "Import items", "Choose a zip file with items, or a folder. A folder is searched with everything in it. Items made with other programs are read as well as possible.")
             {
-                head.Add(Row().Gap(12).Put(Small("Choose a zip file", () => { if (!Busy) Dialogs.Choose("Choose a zip file with items", "Zip file|*.zip", false, f => Read(f[0])); }), Small("Choose a folder", () => { if (!Busy) Dialogs.Folder("Choose a folder with items", Read); }).Gap(0, 0, 0, 8)));
+                head.Add(Row().Gap(12).Put(Small("Choose a zip file", () => { if (!Busy) Dialogs.Choose("Choose a zip file with items", Import.Filter, false, f => Read(f[0])); }), Small("Choose a folder", () => { if (!Busy) Dialogs.Folder("Choose a folder with items", Read); }).Gap(0, 0, 0, 8)));
                 modes = Row(); foreach (var m in new[] { (false, "Separate items"), (true, "One item") }) { bool all = m.Item1; modes.Add(new Choice(m.Item2, () => Mode(all)) { Tag = all, On = all == one }); }
                 head.Add(modeRow = Row().Gap(14).Put(Caption("These pictures become").Gap(0, 12, 8), modes)); modeRow.Show(false);
 

@@ -416,7 +416,7 @@ namespace CustomItems.Maker
                     form.Add(way);
                     Tell("Name the pose in your description too, for example \u201Csitting\u201D or \u201Cwaving\u201D. That helps a lot.");
                 }
-                form.Add(Row().Gap(10).Put(Small("Use my own pose", () => Dialogs.Choose("Choose a depth picture", "Pictures|*.png;*.jpg;*.jpeg", false, f => { if (!closed) AddPose(f[0]); })).Gap(0, 6),
+                form.Add(Row().Gap(10).Put(Small("Use my own pose", () => Dialogs.Choose("Choose a depth picture", Dialogs.Pictures, false, f => { if (!closed) AddPose(f[0]); })).Gap(0, 6),
                     Small("Find poses online", () => Application.OpenURL(Poses.Site)).Gap(0, 6)));
                 if (poseError != null) { Label wrong = Error(); form.Add(wrong); Fail(wrong, poseError); }
                 Tell("The website opens in your browser, outside the game. It is in Japanese and also has 18+ poses. Open a pose, press the download button below it, then choose the file here.", 8);

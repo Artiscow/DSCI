@@ -246,44 +246,42 @@ namespace ItemMaker
         }
         public const int MaxSide = 4096;
 
-        public static readonly string[] Types = { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp" };
+        /// The game reads the first three by itself. Of two files with the same name the first in this order counts.
+        public static readonly string[] Types = { ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff" };
+        public static readonly string Filter = "Pictures|" + string.Join(";", Types.Select(t => "*" + t));
         public static bool IsPicture(string path) => Types.Contains(Path.GetExtension(path).ToLowerInvariant());
 
         public static Pic Load(string path)
         {
             string name = Path.GetFileName(path);
             byte[] bytes = File.ReadAllBytes(path);
-            BitmapFrame frame;
             try
             {
                 Measure(bytes, out int w, out int h);
-                if (w > 0 && h > 0 && Math.Max(w, h) <= MaxSide) return new Pic { Bytes = bytes, Ext = bytes[0] == 0x89 ? ".png" : ".jpg", Image = Preview(bytes, w, h) };   // the usual case: it stays as it is
-                frame = BitmapDecoder.Create(new MemoryStream(bytes), BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad).Frames[0];
+                if (w < 1 || h < 1 || Math.Max(w, h) > MaxSide) bytes = Plain(bytes, out w, out h);   // else the usual case: it stays as it is
+                return new Pic { Bytes = bytes, Ext = bytes[0] == 0x89 ? ".png" : ".jpg", Image = Preview(bytes, w, h) };
             }
             catch (Exception) { throw new Exception(name + " is not a picture this app can read. Save it as PNG or JPG and try again."); }
-
-            // The game reads PNG and JPG only. The kind is taken from the file's content, since names can be wrong.
-            bool png = bytes.Length > 8 && bytes[0] == 0x89 && bytes[1] == 0x50, jpg = bytes.Length > 3 && bytes[0] == 0xFF && bytes[1] == 0xD8;
-            var pic = new Pic { Bytes = bytes, Ext = png ? ".png" : ".jpg" };
-            int side = Math.Max(frame.PixelWidth, frame.PixelHeight);
-            BitmapSource source = frame;
-            if (!png && !jpg || side > MaxSide)
-            {
-                if (side > MaxSide)
-                {
-                    double k = (double)MaxSide / side;
-                    source = new TransformedBitmap(frame, new System.Windows.Media.ScaleTransform(k, k));
-                }
-                var enc = new PngBitmapEncoder();
-                enc.Frames.Add(BitmapFrame.Create(source));
-                var ms = new MemoryStream();
-                enc.Save(ms);
-                pic.Bytes = ms.ToArray();
-                pic.Ext = ".png";
-            }
-            pic.Image = Preview(pic.Bytes, source.PixelWidth, source.PixelHeight); Free(source, frame);
-            return pic;
         }
+
+        /// A file the game can read. This goes by its content, since names can be wrong.
+        public static bool Native(byte[] b) => b.Length > 8 && b[0] == 0x89 && b[1] == 0x50 || b.Length > 3 && b[0] == 0xFF && b[1] == 0xD8;
+
+        /// The same picture as a file the game can read, and not larger than it can use. Works on any thread.
+        internal static byte[] Plain(byte[] bytes, out int w, out int h)
+        {
+            BitmapSource whole = WebP.Is(bytes) ? Unpack(bytes) : BitmapDecoder.Create(new MemoryStream(bytes), BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad).Frames[0], source = whole;
+            try
+            {
+                int side = Math.Max(whole.PixelWidth, whole.PixelHeight);
+                if (side > MaxSide) source = new TransformedBitmap(whole, new System.Windows.Media.ScaleTransform((double)MaxSide / side, (double)MaxSide / side));
+                w = source.PixelWidth; h = source.PixelHeight; if (side <= MaxSide && Native(bytes)) return bytes;
+                var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(source));
+                var ms = new MemoryStream(); enc.Save(ms); return ms.ToArray();
+            }
+            finally { Free(source, whole); }
+        }
+        internal static BitmapSource Unpack(byte[] webp) { byte[] px = WebP.Read(webp, out int w, out int h); return BitmapSource.Create(w, h, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null, px, w * 4); }
 
         /// The same for many pictures at once: each is only unpacked when something looks at it.
         public static Pic Later(string path)
@@ -684,14 +682,14 @@ namespace ItemMaker
                 it.Spine = TryLoad(it, Find(dir, "spine"));
                 string pages = Path.Combine(dir, "pages");
                 if (Directory.Exists(pages))
-                    foreach (string f in Sorted(Directory.GetFiles(pages).Where(Readable)))
+                    foreach (string f in PagesIn(pages))
                     {
                         string stem = Path.GetFileNameWithoutExtension(f);
                         if (stem.EndsWith("_mosaic", StringComparison.OrdinalIgnoreCase)) continue;
                         Pic p = TryLoad(it, f, true);
                         if (p == null) continue;
                         string twin = Find(pages, stem + "_mosaic");
-                        if (twin != null) { p.Mosaic = File.ReadAllBytes(twin); p.MosaicExt = Path.GetExtension(twin); }
+                        if (twin != null) { p.Mosaic = File.ReadAllBytes(twin); p.MosaicExt = Path.GetExtension(twin); if (!Pic.Native(p.Mosaic)) try { p.Mosaic = Pic.Plain(p.Mosaic, out _, out _); p.MosaicExt = ".png"; } catch (Exception) { } }
                         it.Pages.Add(p);
                     }
                 foreach (var one in it.Pictures()) one.Value.Edit = Artwork.Read(Path.Combine(dir, "edit"), one.Key, one.Value);
@@ -719,8 +717,15 @@ namespace ItemMaker
             catch (Exception ex) { it.Problem = it.Problem ?? ex.Message; return null; }
         }
 
-        private static bool Readable(string f) => new[] { ".png", ".jpg", ".jpeg" }.Contains(Path.GetExtension(f).ToLowerInvariant());
-        public static string Find(string dir, string name) => new[] { ".png", ".jpg", ".jpeg" }.Select(e => Path.Combine(dir, name + e)).FirstOrDefault(File.Exists);
+        /// The pictures in a folder of pages, in their order. A page that is there in several formats counts once.
+        public static IEnumerable<string> PagesIn(string dir) => Sorted(Directory.GetFiles(dir).Where(Pic.IsPicture).GroupBy(f => Path.GetFileNameWithoutExtension(f), StringComparer.OrdinalIgnoreCase).SelectMany(Once));
+        // PNG and JPG files all count, as they always have
+        private static IEnumerable<string> Once(IEnumerable<string> same)
+        {
+            List<string> own = same.Where(f => Rank(f) < 3).ToList(); return own.Count > 0 ? own : same.OrderBy(Rank).Take(1).ToList();
+        }
+        private static int Rank(string f) => Array.IndexOf(Pic.Types, Path.GetExtension(f).ToLowerInvariant());
+        public static string Find(string dir, string name) => Pic.Types.Select(e => Path.Combine(dir, name + e)).FirstOrDefault(File.Exists);
         public static IEnumerable<string> Sorted(IEnumerable<string> files) =>
             files.OrderBy(f => Regex.Replace(Path.GetFileName(f), "[0-9]+", m => m.Value.PadLeft(8, '0')), StringComparer.OrdinalIgnoreCase);
 
@@ -1070,7 +1075,7 @@ namespace ItemMaker
         {
             string target = pic != null ? Path.Combine(Dir, name + pic.Ext) : null;
             if (pic != null && !Bytes.Same(target, pic.Bytes)) Replace(target, pic.Bytes);
-            foreach (string e in new[] { ".png", ".jpg", ".jpeg" })
+            foreach (string e in Pic.Types)
             {
                 string f = Path.Combine(Dir, name + e);
                 if (File.Exists(f) && !string.Equals(f, target, StringComparison.OrdinalIgnoreCase)) Recycle(f, false);

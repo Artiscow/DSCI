@@ -19,6 +19,7 @@ Open **Item Maker** on the shop PC, pick a type, add a picture or 3D model and a
 - **When changes apply:** edits show on newly ordered stock right away. Copies already on shelves may keep their old look until you reload your save. Storage rack labels update immediately on save.
 - **Pricing & shelf tags:** an item's shelf price tag starts at its list price and follows list price changes. Prices set with the price gun stay until you change the list price again.
 - **Available from day:** hides an item as locked in the store (with the unlock day shown) until that day of your save. Customers will not ask for it before then. Leave it empty to sell from day 1. Works for every item type.
+- **Picture formats:** PNG, JPG, WebP, BMP, GIF, and TIFF. Everything except PNG and JPG is saved as PNG. AVIF cannot be read.
 - **Drafts & shortcuts:** leaving the in-game app without saving keeps your edits until you quit the game. Press `Ctrl+S` to save and `Ctrl+N` to start a new item.
 
 ### Desktop editor (`Custom Item Maker.exe`)

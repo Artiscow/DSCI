@@ -13,7 +13,7 @@ namespace ItemMaker
     /// Items packed into one zip for other people.
     public static class Export
     {
-        private static readonly string[] Types = { ".json", ".png", ".jpg", ".jpeg", ".glb", ".gltf", ".vrm", ".obj", ".mtl", ".stl", ".bin" };
+        private static readonly string[] Types = new[] { ".json", ".glb", ".gltf", ".vrm", ".obj", ".mtl", ".stl", ".bin" }.Concat(Pic.Types).ToArray();
         /// Only what an item is made of: never a program, whatever lies in the folder.
         internal static bool Belongs(string file) => Types.Contains(Path.GetExtension(file).ToLowerInvariant()) && !Path.GetFileName(file).StartsWith(".");
 
@@ -54,7 +54,7 @@ namespace ItemMaker
                             byte[] b = File.ReadAllBytes(Path.Combine(i.Dir, rel));
                             // With its id written down it stays the same item, whatever its folder is called later.
                             if (rel == "item.json") b = Import.WithId(Json.Read(Encoding.UTF8.GetString(b).TrimStart('\uFEFF')) as Dictionary<string, object> ?? throw new Exception(i.Name + " has no readable item.json."), ItemFolders.IdOf(i.Dir));
-                            Put(free + "/" + rel, b, !Regex.IsMatch(rel, "\\.(png|jpe?g)$", RegexOptions.IgnoreCase));
+                            Put(free + "/" + rel, b, !Regex.IsMatch(rel, "\\.(png|jpe?g|webp|gif)$", RegexOptions.IgnoreCase));
                         }
                     }
                 }
@@ -78,7 +78,7 @@ namespace ItemMaker
             public string Under = "", Folder;     // where it lies in what was chosen
             internal Dictionary<string, object> Data;
             internal readonly Dictionary<string, string> Files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);   // name in the item -> file
-            public string Picture => new[] { "cover.png", "cover.jpg", "cover.jpeg", "pack.jpg", "pack.png", "header.jpg", "header.png" }.Select(n => Files.TryGetValue(n, out string f) ? f : null).FirstOrDefault(f => f != null);
+            public string Picture => new[] { "cover", "pack", "header" }.SelectMany(n => Pic.Types.Select(t => n + t)).Select(n => Files.TryGetValue(n, out string f) ? f : null).FirstOrDefault(f => f != null);
             public bool Can => Problem == null;
             internal string[] Loose;              // only pictures: these can also go into one item together
         }
@@ -88,7 +88,7 @@ namespace ItemMaker
         public bool Cut { get; private set; }     // there was more than it looks through
         private string temp, root, made; private int dirs;
         private const int MostDirs = 20000, MostItems = 2000; private const long MostBytes = 4000000000;
-        private static readonly string[] Pics = { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp" };
+        public const string Filter = "Zip or comic file|*.zip;*.cbz";
 
         private Action<string> tell;
 
@@ -111,7 +111,7 @@ namespace ItemMaker
             else
             {
                 string ext = Path.GetExtension(path).ToLowerInvariant();
-                if (ext == ".rar" || ext == ".7z") throw new Exception("Only zip files can be read. Unpack it first, then choose the folder.");
+                if (ext == ".rar" || ext == ".7z" || ext == ".cbr" || ext == ".cb7") throw new Exception("Only zip files can be read. Unpack it first, then choose the folder.");
                 Name = Path.GetFileNameWithoutExtension(path);
                 root = temp = Path.Combine(Path.GetTempPath(), "CustomItems-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(temp);
                 try { Unpack(path); } catch (InvalidDataException) { throw new Exception(Path.GetFileName(path) + " is not a zip file, or it is damaged."); }
@@ -133,7 +133,7 @@ namespace ItemMaker
                 {
                     tell?.Invoke("Unpacking " + ++count + " of " + z.Entries.Count + "\u2026");
                     string name = e.FullName.Replace('\\', '/');
-                    if (name.EndsWith("/") || !Export.Belongs(name) && !Pics.Contains(Path.GetExtension(name).ToLowerInvariant())) continue;
+                    if (name.EndsWith("/") || !Export.Belongs(name)) continue;
                     if (name.Contains(":") || name.Split('/').Any(p => p == ".." || p.Trim().Length == 0)) continue;   // never outside its folder
                     string to; try { to = Path.GetFullPath(Path.Combine(temp, name)); } catch (Exception) { continue; }
                     if (!to.StartsWith(home, StringComparison.OrdinalIgnoreCase)) continue;
@@ -161,7 +161,7 @@ namespace ItemMaker
             foreach (string f in files.Where(f => f.EndsWith(".json", StringComparison.OrdinalIgnoreCase)).OrderBy(f => f, StringComparer.OrdinalIgnoreCase)) any |= Foreign(dir, f, files);
             if (!any)
             {
-                string[] pics = files.Where(IsPic).ToArray();
+                string[] pics = files.Where(Pic.IsPicture).ToArray();
                 string front = Named(pics, "cover", "front");
                 // A folder with a cover, or with nothing but one picture, is one item. Several loose pictures are one each.
                 if (pics.Length > 0 && dir != root && (front != null || pics.Length == 1)) { Bare(dir, front ?? pics[0], pics, Path.GetFileName(dir)); any = true; if (inside.All(d => Path.GetFileName(d).ToLowerInvariant() == "pages")) return; }
@@ -220,7 +220,7 @@ namespace ItemMaker
             string title = Titles.Select(k => Text(p, k)).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t));
             if (title == null) return;
             string id = Text(p, "id") ?? Text(p, "key") ?? Text(p, "sku"), stem = Path.GetFileNameWithoutExtension(json);
-            string[] pics = files.Where(IsPic).ToArray();
+            string[] pics = files.Where(Pic.IsPicture).ToArray();
             string cover = Linked(dir, p, "cover", "coverImage", "cover_image", "coverPath", "front", "image", "imagePath", "image_path", "picture", "texture", "thumbnail", "art", "icon")
                 ?? pics.FirstOrDefault(f => Same(f, id) || Same(f, title)) ?? (alone ? Named(pics, "cover", "front") ?? pics.FirstOrDefault(f => Same(f, stem)) ?? (pics.Length == 1 ? pics[0] : null) : null);
             string model = Linked(dir, p, "model", "modelPath", "model_path", "mesh") ?? (alone ? files.FirstOrDefault(Shape3D.IsModel) : null);
@@ -263,27 +263,26 @@ namespace ItemMaker
             f.Id = ItemFolders.CleanId(title); if (f.Id.Length == 0) f.Id = "item";
             f.Data = new Dictionary<string, object> { ["title"] = title, ["format"] = "manga", ["heat"] = 0 };
             string sub = Path.Combine(dir, "pages");
-            f.Loose = beside.Length == 0 ? new[] { cover } : Item.Sorted(beside).Concat(Directory.Exists(sub) ? Item.Sorted(Directory.GetFiles(sub).Where(IsPic)) : new string[0]).ToArray();
+            f.Loose = beside.Length == 0 ? new[] { cover } : Item.Sorted(beside).Concat(Directory.Exists(sub) ? Item.PagesIn(sub) : new string[0]).ToArray();
             Items.Add(f);
         }
 
         private static void Fill(Found f, string cover, string model, string back, string spine)
         {
-            void Pic(string name, string file) { if (file != null) f.Files[name + Ext(file)] = file; }
-            Pic("cover", cover); Pic("back", back); Pic("spine", spine);
+            void Put(string name, string file) { if (file != null) f.Files[name + Ext(file)] = file; }
+            Put("cover", cover); Put("back", back); Put("spine", spine);
             if (model != null) f.Files["model" + Path.GetExtension(model).ToLowerInvariant()] = model;
         }
         private static string Ext(string file) { string e = Path.GetExtension(file).ToLowerInvariant(); return e == ".png" || e == ".jpg" || e == ".jpeg" ? e : ".png"; }   // the others are turned into PNG
 
         private void Pages(Found f, string dir, object[] named, bool alone)
         {
-            IEnumerable<string> pages = named != null ? named.OfType<string>().Select(n => At(dir, n)).Where(x => x != null && IsPic(x)) : null;
+            IEnumerable<string> pages = named != null ? named.OfType<string>().Select(n => At(dir, n)).Where(x => x != null && Pic.IsPicture(x)) : null;
             string sub = Path.Combine(dir, "pages");
-            if (pages == null && alone && Directory.Exists(sub)) pages = Item.Sorted(Directory.GetFiles(sub).Where(IsPic));
+            if (pages == null && alone && Directory.Exists(sub)) pages = Item.PagesIn(sub);
             int n2 = 0; if (pages != null) foreach (string x in pages) f.Files["pages/" + ++n2 + Ext(x)] = x;
         }
 
-        private static bool IsPic(string f) => Pics.Contains(Path.GetExtension(f).ToLowerInvariant());
         private static string Named(IEnumerable<string> pics, params string[] words) => words.SelectMany(w => pics.Where(p => Path.GetFileNameWithoutExtension(p).ToLowerInvariant() == w).Concat(pics.Where(p => Regex.IsMatch(Path.GetFileNameWithoutExtension(p), "(^|[^a-z])" + w + "([^a-z]|$)", RegexOptions.IgnoreCase)))).FirstOrDefault();
         private static bool Same(string file, string name) => !string.IsNullOrEmpty(name) && (string.Equals(Path.GetFileNameWithoutExtension(file), name, StringComparison.OrdinalIgnoreCase) || ItemFolders.CleanId(name).Length > 0 && ItemFolders.CleanId(Path.GetFileNameWithoutExtension(file)) == ItemFolders.CleanId(name));
         private static object Get(Dictionary<string, object> d, string key) { foreach (var kv in d) if (string.Equals(kv.Key, key, StringComparison.OrdinalIgnoreCase)) return kv.Value; return null; }
@@ -298,9 +297,9 @@ namespace ItemMaker
             foreach (string k in keys)
             {
                 string s = Text(p, k) ?? (images is Dictionary<string, object> m ? Text(m, k) : null);
-                if (s != null && At(dir, s) is string f && (IsPic(f) || Shape3D.IsModel(f))) return f;
+                if (s != null && At(dir, s) is string f && (Pic.IsPicture(f) || Shape3D.IsModel(f))) return f;
             }
-            return keys[0] == "cover" && images is object[] a && a.OfType<string>().Select(x => At(dir, x)).FirstOrDefault(x => x != null && IsPic(x)) is string first ? first : null;
+            return keys[0] == "cover" && images is object[] a && a.OfType<string>().Select(x => At(dir, x)).FirstOrDefault(x => x != null && Pic.IsPicture(x)) is string first ? first : null;
         }
         /// A file that a product names, only when it lies inside what was chosen.
         private string At(string dir, string name)
@@ -424,8 +423,8 @@ namespace ItemMaker
                     foreach (var x in f.Files)
                     {
                         string to = Path.Combine(build, x.Key.Replace('/', Path.DirectorySeparatorChar)); Directory.CreateDirectory(Path.GetDirectoryName(to));
-                        string e = Path.GetExtension(x.Value).ToLowerInvariant();
-                        if (IsPic(x.Value) && Ext(x.Value) != e) File.WriteAllBytes(to, Pic.Load(x.Value).Bytes); else File.WriteAllBytes(to, File.ReadAllBytes(x.Value));
+                        byte[] b = File.ReadAllBytes(x.Value);   // a file that keeps its name stays as it is
+                        File.WriteAllBytes(to, Pic.IsPicture(x.Value) && !Path.GetExtension(x.Key).Equals(Path.GetExtension(x.Value), StringComparison.OrdinalIgnoreCase) && !Pic.Native(b) ? Converted(x.Value, b) : b);
                     }
                     string id = f.Id, target;
                     if (f.Have != null && known == Known.Replace && Directory.Exists(f.Have)) { id = ItemFolders.IdOf(f.Have); target = f.Have; }
@@ -448,6 +447,8 @@ namespace ItemMaker
                 yield return ++count;
             }
         }
+
+        private static byte[] Converted(string file, byte[] b) { try { return Pic.Plain(b, out _, out _); } catch (Exception) { throw new Exception(Path.GetFileName(file) + " is not a picture this app can read. Save it as PNG or JPG and try again."); } }
 
         public void Dispose() { foreach (string d in new[] { temp, made }) try { if (d != null && Directory.Exists(d)) Directory.Delete(d, true); } catch (Exception) { } }
     }

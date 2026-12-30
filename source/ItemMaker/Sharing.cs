@@ -48,7 +48,7 @@ namespace ItemMaker
         {
             var row = new DockPanel { Opacity = can ? 1 : .7 };
             var thumb = new Border { Width = 34, Height = 46, CornerRadius = new CornerRadius(3), Background = Ui.Panel, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Top };
-            if (picture != null) try { var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.CreateOptions = BitmapCreateOptions.IgnoreColorProfile; b.DecodePixelHeight = 92; b.StreamSource = new MemoryStream(File.ReadAllBytes(picture)); b.EndInit(); b.Freeze(); thumb.Background = Ui.Crop(b, 34 / 46.0); } catch (Exception) { }
+            if (MainWindow.Thumb(picture) is BitmapSource b) thumb.Background = Ui.Crop(b, 34 / 46.0);
             row.Children.Add(thumb);
             var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             text.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
@@ -124,7 +124,7 @@ namespace ItemMaker
         public ImportWindow(Window owner, ResourceDictionary res) : base(owner, res, "Import items", "Choose a zip file with items, or a folder. A folder is searched with everything in it. Items made with other programs are read as well as possible.")
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
-            var file = new Button { Content = "Choose a zip file" }; file.Click += (s, e) => { var d = new Microsoft.Win32.OpenFileDialog { Title = "Choose a zip file with items", Filter = "Zip file|*.zip" }; if (d.ShowDialog(this) == true) Read(d.FileName); };
+            var file = new Button { Content = "Choose a zip file" }; file.Click += (s, e) => { var d = new Microsoft.Win32.OpenFileDialog { Title = "Choose a zip file with items", Filter = Import.Filter }; if (d.ShowDialog(this) == true) Read(d.FileName); };
             var folder = new Button { Content = "Choose a folder", Margin = new Thickness(8, 0, 0, 0) }; folder.Click += (s, e) => { string d = FolderDialog.Show(new WindowInteropHelper(this).Handle, "Choose a folder with items"); if (d != null) Read(d); };
             row.Children.Add(file); row.Children.Add(folder); head.Children.Add(row);
             same.Children.Add(new TextBlock { Text = "Items you already have", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6) });

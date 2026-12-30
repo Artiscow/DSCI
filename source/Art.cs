@@ -19,10 +19,10 @@ namespace CustomItems
         public static Texture2D Load(string path)
         {
             var t = new Texture2D(2, 2, TextureFormat.RGBA32, true);
-            if (!t.LoadImage(File.ReadAllBytes(path)))
+            if (!t.LoadImage(Plain.Bytes(path)))
             {
                 Object.Destroy(t);
-                throw new Exception(Path.GetFileName(path) + " is not a readable PNG or JPG");
+                throw new Exception(Path.GetFileName(path) + " is not a picture that can be read");
             }
             return t;
         }

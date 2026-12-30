@@ -4,6 +4,15 @@ All notable changes to **Custom Items for Doujin Shop Simulator** are documented
 
 Newest first. Every commit has its own entry with its title and date. Released versions of the original mod have their version number instead.
 
+## Read WebP, BMP, GIF, and TIFF pictures everywhere, and import comic files - 2026-12-30
+- WebP, BMP, GIF, and TIFF pictures work wherever PNG and JPG do: in the file windows of both editors, in the importer, and in item folders that are filled by hand. Of a moving picture, the first frame is used.
+- WebP is read by a decoder of the mod's own, [source/ItemMaker/WebP.cs](source/ItemMaker/WebP.cs), because neither the game nor Proton knows the format.
+- Pictures the game cannot read are kept as PNG in `BepInEx/cache/CustomItems/pictures`, and the files in the item's folder stay as they are. A picture with the wrong ending, such as a WebP called `cover.png`, is read too.
+- When a picture is there in several formats, PNG and JPG come first, so existing items look the same as before.
+- **Import** reads comic files (`.cbz`).
+- Added [Picture formats](docs/item-reference.md#picture-formats) to the item reference.
+- Added to [backlog.md](backlog.md): AVIF pictures, animated screenshots, cancelling an import, faster reading for **One item**, and the window of **Choose a folder**. Removed the finished items there.
+
 ## Show the Item Maker inside the shop PC, and fix the decorations cart and import preview - 2026-12-30
 - The Item Maker opens on top of the shop PC's desktop, like the game's own apps, with the wallpaper and the taskbar behind it. The taskbar can switch to it and away from it.
 - Many different decorations in the cart no longer push **Buy all** out of the window. The chosen pieces are in a list that scrolls, and that keeps its place when a piece is removed. The game's own furniture page has it too.

@@ -4,16 +4,35 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
 
 **Completion status:** Keep backlog items unchecked while the work is still going on. Finished items are marked `[x]` during the commit round, before the commit message is proposed.
 
-## Features (Importing & Formats)
+## Features
 
-- [x] **Import a zip/folder of images as a single item**
-  - Currently, `Import.Look()` ([source/ItemMaker/Share.cs](source/ItemMaker/Share.cs#L155-L160)) creates a separate 0-page `manga` item for each loose image when a folder/zip has no `item.json` or `cover`/`front` image.
-  - Add an option during import to bundle all images in a zip or folder into **one** `manga`, `doujin`, `magazine`, or `card_set` (sorted in filename order; e.g., first image as cover and the rest as pages, or each image as a card).
-- [ ] **Expand image format support beyond PNG/JPG**
-  - At runtime, `Plugin.cs` ([source/Plugin.cs](source/Plugin.cs#L221)) only loads `.png`, `.jpg`, and `.jpeg` (and the in-game picker in [source/InGame/Kit.cs](source/InGame/Kit.cs#L204) omits `.webp`), whereas the desktop editor and importer ([source/ItemMaker/Model.cs](source/ItemMaker/Model.cs#L223), [source/ItemMaker/Share.cs](source/ItemMaker/Share.cs#L90)) already list `.bmp`, `.gif`, `.tif`, `.tiff`, and `.webp` (converting on import).
-  - Support additional formats consistently across the in-game picker, importer, and direct item loading (including `.webp`, `.avif`, `.bmp`, `.gif`, `.tif`/`.tiff`, and potentially `.cbz`/archive pages where helpful).
-- [x] **Select several items to delete, duplicate or export**
-  - Keep selection responsive without rebuilding thumbnails after each click; support Shift-click ranges, explicit **Select all** and **Deselect all** controls, and selecting or clearing all items inside a folder. Empty folders must also be selectable and deletable. Deleting all items in a folder removes the folder too.
+- [x] **Expand image format support beyond PNG/JPG**
+  - The game itself only reads PNG and JPG. WebP, BMP, GIF, and TIFF pictures work in both editors, in the importer, and in item folders that are filled by hand, and the importer reads `.cbz` files.
+  - AVIF is an item of its own below.
+- [ ] **Find out whether AVIF pictures can be read (low priority)**
+  - AVIF pictures cannot be chosen or imported, and are ignored in item folders. Neither the game nor Proton has a decoder for them, and a decoder of our own would have to cover the whole AV1 video format, which is many times the work of [source/ItemMaker/WebP.cs](source/ItemMaker/WebP.cs).
+  - Look for a decoder in plain C# with a licence that fits this project, and check that it runs in the game's Mono and in .NET Framework 4.
+  - Done when: under this item stands either the decoder to use and an item for building it in, or the reason why AVIF stays out.
+- [ ] **Play animated screenshots of DVDs and PC games**
+  - A DVD or PC game shows the pictures in its `pages/` folder as screenshots when its samples are opened in the shop. An animated GIF or WebP there shows only its first frame: [source/Plain.cs](source/Plain.cs) makes a still PNG of it, and [source/ItemMaker/WebP.cs](source/ItemMaker/WebP.cs) reads only the first frame.
+  - The game loads each screenshot once with `MockProducts.LoadTextureOwned`, which [source/Book.cs](source/Book.cs) already patches. The large picture and its small preview below use the same texture, so changing that texture should move both.
+  - `WebP.cs` has to read all frames, with their durations and the way each one is laid over the last. For GIF, find out whether `System.Drawing` gives all frames and durations under Proton too. Frames are unpacked beside the game, and only a few are kept in memory at a time.
+  - Only the open screenshot plays. Covers, the pages of books, cards, and prizes stay still pictures.
+  - This item is about files that are put into the folder by hand. The editors come in the next item.
+  - Done when:
+    - Opening the samples of a DVD with an animated GIF and an animated WebP in `pages/` shows both moving at the speed they have in a web browser, and starting again after the last frame.
+    - Going to another screenshot stops the one before, and closing the samples gives its memory back.
+    - A screenshot of 1280 x 720 with 100 frames plays without the game visibly stuttering, on Linux under Proton too.
+    - DVDs and PC games with still screenshots look the same as before.
+- [ ] **Keep animated screenshots when an item is saved or imported**
+  - First comes **Play animated screenshots of DVDs and PC games**.
+  - Both editors turn every GIF and WebP into a still PNG when it is opened (`Pic.Load` in [source/ItemMaker/Model.cs](source/ItemMaker/Model.cs)). Saving changed pages then replaces the animated file in the item's folder, and the old one goes to the Recycle Bin. Importing loose pictures ([source/ItemMaker/Share.cs](source/ItemMaker/Share.cs)) makes still pictures of them too.
+  - For DVDs and PC games, the original file has to stay with its page and be written back as it was. A page that is changed in the picture editor becomes a still picture, and the editor says so before that. For all other types, pages are saved as PNG as they are now.
+  - Done when:
+    - Adding an animated GIF as a screenshot of a DVD in the in-game Item Maker and saving shows it moving in the shop. The same works with the desktop program.
+    - Moving that screenshot to another place among the pages and saving again keeps it moving.
+    - Exporting the item and importing the zip gives an item whose screenshot moves.
+    - Changing that screenshot in the picture editor shows a note that it becomes a still picture.
 - [ ] **Bring One item import to the desktop program**
   - `Custom Item Maker.exe` can only import loose pictures as separate items, and its picture button is still called **Text and layout**.
 - [ ] **Automatic Spline creator**
@@ -25,55 +44,33 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
   - **Pages:** the mod does not compress them. The game's `BookPrinter` draws every page 1700 px high, with about 1530 px of that for the picture, and shrinks larger pictures without in-between sizes (mipmaps). Find out whether a patch beside the ones in [source/Book.cs](source/Book.cs) can raise the page height and shrink more cleanly, and what that costs in memory.
   - The setting has to count in the stamp of the kept pictures ([source/Kept.cs](source/Kept.cs)), so that switching it makes them anew.
   - Done when: with **High**, a book with a cover and pages over 2000 px high looks visibly sharper in the hand and while reading than with **Normal**, and switching back brings the old look and memory use back.
+- [ ] **Add a cancel button while an import is reading pictures or adding items**
+  - There is no cancel button when importing, or while the pictures are read after **One item** is chosen. **Close** does nothing during that time either, because `Close()` in [source/InGame/MakerImport.cs](source/InGame/MakerImport.cs) returns at once while work is going on. With a wrong folder of many pictures the only way is to wait.
+  - Cancelling while files are searched or read leaves nothing behind. Cancelling while items are added finishes the item that is being written, so that no half item is left, and keeps those that are done.
+  - Done when:
+    - Pressing **Cancel** while a large zip is searched stops it, and another file can be chosen right away.
+    - Pressing **Cancel** while the pictures for **One item** are read goes back to **Separate items** with the same list.
+    - Pressing **Cancel** while 20 items are added stops after the current one, and the status says how many were added. Those are in the store, and no `.import-` folder is left in `Items/`.
 
 ## Performance (Startup & Loading)
 
-- [x] **Measure overall startup cost**
-  - Observed in `BepInEx/LogOutput.log` (v1.9.0, Linux/Proton): **108 items read in `76,362 ms` (~707 ms/item)** — 105 of them are 0-page `manga` items (`001 1`–`105 05`), plus 1 example manga and 2 framed posters.
-  - Still to profile: break down per-item time inside `Item.Load` / `Art.BuildSkin()` (image decode vs. 2048×2048 pixel fill vs. mipmaps & CPU `Texture2D.Compress(false)`).
-- [x] **Disk-cache generated packaging skins**
-  - Currently, `Plugin.Ready()` ([source/Plugin.cs](source/Plugin.cs#L101-L116)) loads every enabled item synchronously on the main thread and `Art.BuildSkin()` ([source/Art.cs](source/Art.cs#L83-L148)) rebuilds a 2048×2048 sheet (CPU pixel loops, mipmaps, CPU `Compress(false)`) on every game launch with no disk cache.
-  - Cache built skins (e.g., keyed by source file sizes/mtimes, format, and model) so unchanged items skip rebuilding on startup.
-- [x] **Consider deferring or amortizing item loading**
-  - With several hundred items the window stands still for minutes at startup, long enough for the system to offer to end the game.
-  - Evaluate whether non-critical textures or pages can load lazily instead of all at once during the first catalogue/furniture load.
-
 ## Performance (Importing & In-Game Editor)
 
-- [x] **Move `Import.Read` off the main thread**
-  - Adding items is spread over frames, one item at a time. Reading a zip or folder still runs in one go in [source/InGame/MakerImport.cs](source/InGame/MakerImport.cs#L100), which freezes the game during unzipping, folder scanning, and file comparisons.
-  - Redrawing the item list after an import also still decodes every thumbnail in one frame.
-- [x] **Avoid full `File.ReadAllBytes` + byte-by-byte comparison in `Import.Compare`**
-  - [source/ItemMaker/Share.cs](source/ItemMaker/Share.cs#L364) reads whole files into memory with `File.ReadAllBytes(...).SequenceEqual(...)`.
-  - Stream comparisons or short-circuit by size/timestamp/hash for large packs.
-- [x] **Promptly dispose temporary `BitmapSource` instances**
-  - [source/InGame/Windows.cs](source/InGame/Windows.cs#L343-L348) triggers a blocking `GC.Collect(); GC.WaitForPendingFinalizers();` once held bitmap memory crosses 500 MB.
-  - Free preview/thumbnail bitmaps eagerly after encoding or uploading to GPU textures to avoid GC stalls.
-- [x] **Lazy-load or cache thumbnails in the item list**
-  - The import list, pages, cards, and prizes load their thumbnails a few at a time. `RefreshList()` in [source/InGame/MakerScreen.cs](source/InGame/MakerScreen.cs#L827) still decodes every cover at once.
-- [x] **Save large card sets without freezing the game**
-  - The import saves one picture per frame with `Item.Saving(...)`. The normal **Save item** button still draws all cards in one frame.
-- [x] **Add guardrails for accidental bulk bare-image imports**
-  - Loose images imported as separate 0-page manga items can easily pile up (e.g., 105 items from one folder). Add a confirmation/warning when importing many items at once, and/or multi-select deletion in the editor.
-- [x] **Silence the `RegisterScreen` HarmonyX warning**
-  - `MakerApp.Open()` ([source/InGame/MakerApp.cs](source/InGame/MakerApp.cs#L37)) looks up `HsUIRoot.RegisterScreen` (which triggers a warning on this game version) before falling back to the `screens` field.
-- [x] **Show a loading icon while an item is opened in the Item Maker**
-  - Clicking an item with many pictures stopped the game until all of them were read and unpacked.
-- [x] **Show the loading icon for the remaining actions in the Item Maker**
-  - Clicking an item loads it in the background. **Duplicate**, moving the open item to a folder, and finishing an import still freeze the game while the item loads.
-  - Opening a set with hundreds of cards can also stutter briefly, because all its small pictures are placed at once.
-  - For the fix: `Bring()` in [source/InGame/MakerScreen.cs](source/InGame/MakerScreen.cs) does the background loading. Opening an item clears the status text, so messages such as "This is a copy" have to be shown afterwards.
-  - Done when: duplicating a set with 280 cards, and moving it to a folder, both show the loading icon while the game keeps running.
-- [x] **Read the existing items only once per import**
-  - `Import.Steps()` ([source/ItemMaker/Share.cs](source/ItemMaker/Share.cs)) looks for an item with the same ID by reading every `item.json` again for each item it adds, so large imports get slower with every item there is.
-  - Done when: importing a zip with 100 items into a folder with several hundred takes about as long as into an empty one.
+- [ ] **Read the pictures faster after choosing One item**
+  - After **One item** is clicked in an import, `Preparing()` in [source/InGame/MakerImport.cs](source/InGame/MakerImport.cs) reads all pictures one after another on the game's main thread, and gives the game a frame whenever 12 ms have passed. With many pictures this is very slow.
+  - PNG and JPG files are read whole, but only unpacked when they are looked at (`Pic.Later` in [source/ItemMaker/Model.cs](source/ItemMaker/Model.cs)). A WebP, BMP, GIF, or TIFF, and any picture over 4096 px, is unpacked, packed as PNG, and unpacked again for the preview, all before the next one begins. This is probably most of the time, but it has not been measured.
+  - First measure one folder of 100 PNG or JPG and one of 100 WebP pictures of about 1200 x 1700 px, with the time for reading, unpacking, and packing apart. Then try: several pictures at once beside the game, making the PNG only when the item is saved, and showing the page of the item before all pictures are there. Watch the memory, since unpacked pictures take about 8 MB each at this size.
+  - Done when:
+    - The times before and after stand under this item, and 100 WebP pictures of that size are ready in a quarter of the time or less.
+    - The game keeps running while they are read, and the loading icon turns without stopping.
+    - The pages have the same order as before, and pictures that cannot be read are still named and left out.
 
 ## Linux / Proton Experience
 
 - [ ] **Verify native Linux filesystem recommendation in docs (optional)**
   - Add a troubleshooting note for Linux/Proton users to keep the game folder (`Items/`) on a native filesystem (`ext4`/`btrfs`) rather than NTFS, where scanning/reading many small files is noticeably slower under Proton.
 - [ ] **Investigate smoother file/folder dialogs under Wine/Proton**
-  - In-game dialogs call Win32 `comdlg32.dll` (`GetOpenFileNameW`/`GetSaveFileNameW` in [source/InGame/Kit.cs](source/InGame/Kit.cs#L212-L213)) and `shell32.dll` (`SHBrowseForFolderW` in [source/ItemMaker/Share.cs](source/ItemMaker/Share.cs#L411-L412), `SHFileOperationW` in [source/InGame/Windows.cs](source/InGame/Windows.cs#L514)).
+  - In-game dialogs call Win32 `comdlg32.dll` (`GetOpenFileNameW`/`GetSaveFileNameW` in [source/InGame/Kit.cs](source/InGame/Kit.cs#L225-L226)) and `shell32.dll` (`SHBrowseForFolderW` in [source/ItemMaker/Share.cs](source/ItemMaker/Share.cs#L460-L461), `SHFileOperationW` in [source/InGame/Windows.cs](source/InGame/Windows.cs#L529)).
   - Look into improving dialog responsiveness or offering a lightweight fallback/in-game browser when running under Proton/Wine.
 - [ ] **Long-term: evaluate a cross-platform desktop Item Maker**
   - `Custom Item Maker.exe` currently uses Windows-only WPF ([source/ItemMaker/build.bat](source/ItemMaker/build.bat)).
@@ -87,27 +84,10 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
 
 ## Bugs & Build Warnings
 
-- [x] **Bring back the unfinished import and multi-select work**
-  - **One item** imports with previews, page controls and picture editing, and selecting several items to delete, duplicate or export. The blank import list came from a scroll view with a height of 0.
-- [x] **Return to the Item Maker front page after importing**
-  - After an import finishes, provide a clear way to return to the Item Maker front page.
-- [x] **Remove existing CS0108 name-hiding warnings**
-  - Rename the local `name` fields in [MakerEditor.cs](source/InGame/MakerEditor.cs#L69) and [MakerShare.cs](source/InGame/MakerShare.cs#L78) that hide `VisualElement.name`. These warnings do not affect runtime behavior.
-- [x] "Edit Text" is actually an editor for both the front and back cover, and the spline. It should be named as such and the button needs a fill to show its more important function
-- [x] In import "One item" cards has no preview of the images. It would also need the full editor as the cards has on new item
-- [x] Clicking "Close" after importing just closes the import instead of warning and asking to save or close.
-- [x] **Use the full height for the preview in One item imports**
-  - The preview on the right, and the scrollbar beside it, only start below **These pictures become**. The space above them stays empty, and the details under the preview have to be scrolled. `Host()` ([source/InGame/MakerImport.cs](source/InGame/MakerImport.cs#L25)) puts the form and the preview together into the row under the panel's head.
-  - Done when: choosing a folder of pictures and **One item** shows the preview at the top right, level with the title **Import items**, and the scrollbar runs along the whole height of the form.
-- [x] **Show the Item Maker inside the shop PC**
-  - The Item Maker's window appears over the view of the player's character instead of over the desktop of the shop PC. The game's own apps open on top of its desktop screen, `(UiScreen)202`. For an added app, the game's `PcDesktopScreen.Launch` closes that screen first. `BeforeLaunch()` ([source/InGame/MakerApp.cs](source/InGame/MakerApp.cs#L37)) opens the Item Maker without closing it.
-  - Done when: opening the Item Maker on the shop PC shows its window with the PC's wallpaper behind it, like the game's own apps, also after closing and opening it again.
-- [x] **Keep the Buy button in reach when an item has a long title**
-  - In the game's store (**Order stock** on the shop PC), the panel on the right shows the chosen item. A title that is too long takes so much room there that the **Buy** button is pushed out of the window, and the item cannot be ordered from that panel.
-  - The panel belongs to the game (`OrderScreen`, filled by its method `RefreshDetail`), not to this mod. The mod makes it easy to run into, because the Item Maker allows titles of up to 120 characters, and an `item.json` written by hand or by another program has no limit at all.
-  - [source/Store.cs](source/Store.cs) already patches `RefreshDetail`, so a fix can start there: limit the title in this panel to a few lines, or let the text above the button scroll. The title itself stays as it is in `item.json`. Check the pages for decorations, floors and walls, and capsule toys too, since they have panels of their own.
-  - Done when: choosing an item with a title of 120 characters under **Order stock → Custom** shows the **Buy** button inside the window, and clicking it works, on every page of the **Custom** tab. An item with a short title looks the same as before.
-- [x] **Keep Buy all in reach when many decorations are in the cart**
-  - On the store's page for decorations (**Order stock → Custom → Decorations** on the shop PC), the cart on the right lists every chosen piece above the **Buy all** button. The list does not scroll, so with many different pieces it pushes the button out of the window, also when their names are short.
-  - The cart belongs to the game (`DepthPcScreen`, filled by its method `FillCart`), and the game's own furniture page uses it too. [source/Store.cs](source/Store.cs) already patches `FillCart` to limit each name to two lines. A fix can start there and put the lines into a scroll view of limited height.
-  - Done when: with 20 different decorations in the cart, **Buy all** is inside the window and buys them, and every line of the cart can be reached by scrolling. A cart with two or three pieces looks the same as before.
+- [ ] **Open the same window for Choose a folder as for Choose a zip file, and remember the last folder**
+  - In an import, **Choose a folder** opens another kind of window than **Choose a zip file**: a small tree of folders, which starts at the top every time instead of where it was last. It comes from Windows' old `SHBrowseForFolderW` in `FolderDialog` ([source/ItemMaker/Share.cs](source/ItemMaker/Share.cs)), while files are chosen with `GetOpenFileNameW` ([source/InGame/Kit.cs](source/InGame/Kit.cs)). The desktop program uses the same `FolderDialog` ([source/ItemMaker/Sharing.cs](source/ItemMaker/Sharing.cs)).
+  - Windows' newer file window (`IFileOpenDialog`) can choose folders too, with the option `FOS_PICKFOLDERS`. Find out whether it works from the game's Mono under Proton. If the window does not remember the last folder by itself there, the mod has to keep it and hand it over.
+  - Done when:
+    - **Choose a folder** opens a window that looks and works like the one of **Choose a zip file**, in the game under Proton and on Windows, and in the desktop program.
+    - Opening it a second time shows the place where a folder was chosen last, also after the game was restarted.
+    - Cancelling it changes nothing, and it stays in front of the game like the window for files.

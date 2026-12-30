@@ -113,7 +113,7 @@ namespace CustomItems
                 catch (Exception ex) { Log.LogError(Path.GetFileName(dir) + " was not loaded: " + ex.Message); }
                 Live.Seen(dir);
             }
-            int rest = Paint.Rest(); Kept.Rest(); Kept.Tidy(Live.Ids);
+            int rest = Paint.Rest(); Kept.Rest(); Kept.Tidy(Live.Ids); Plain.Tidy();
             Log.LogInfo($"{read} item(s) read in {clock.ElapsedMilliseconds} ms" + (rest > 0 ? $", the pictures of {rest} follow while the game goes on" : ""));
         }
 
@@ -220,8 +220,6 @@ namespace CustomItems
         public ProductData data;
         public ProductData pillow;   // dakimakura only
 
-        private static readonly string[] ImageTypes = { ".png", ".jpg", ".jpeg" };
-
         public static Dictionary<string, object> ReadJson(string dir)
         {
             string folder = Path.GetFileName(dir);
@@ -251,7 +249,7 @@ namespace CustomItems
             if (format == ProductFormat.TcgPack || format == ProductFormat.TcgBox || format == ProductFormat.TcgSingle)
                 throw new Exception("packs, boxes and single cards come with a whole set. Use \"card_set\"");
 
-            string coverPath = FindImage(dir, "cover") ?? throw new Exception("there is no cover.png or cover.jpg");
+            string coverPath = FindImage(dir, "cover") ?? throw new Exception("there is no cover picture, for example cover.png");
 
             CatalogueItem line = CatalogueLoader.FromJson(json);
             if (!json.Has("title") && !json.Has("title_en")) line.titleEn = folder;
@@ -310,20 +308,14 @@ namespace CustomItems
             return item;
         }
 
-        internal static string FindImage(string dir, string name)
-        {
-            return ImageTypes.Select(ext => Path.Combine(dir, name + ext)).FirstOrDefault(File.Exists);
-        }
+        internal static string FindImage(string dir, string name) => ItemMaker.Item.Find(dir, name);
 
         private static string[] Pages(string dir)
         {
             if (!Directory.Exists(dir)) return Array.Empty<string>();
-            return Directory.GetFiles(dir)
-                .Where(f => ImageTypes.Contains(Path.GetExtension(f).ToLowerInvariant()))
-                .Where(f => !Path.GetFileNameWithoutExtension(f).EndsWith("_mosaic", StringComparison.OrdinalIgnoreCase))
-                .OrderBy(f => Regex.Replace(Path.GetFileName(f), "[0-9]+", m => m.Value.PadLeft(8, '0')), StringComparer.OrdinalIgnoreCase)
-                .Select(f => f.Replace('\\', '/'))
-                .ToArray();
+            List<string> all = ItemMaker.Item.PagesIn(dir).Select(f => f.Replace('\\', '/')).ToList();
+            Plain.Ahead(all);
+            return all.Where(f => !Path.GetFileNameWithoutExtension(f).EndsWith("_mosaic", StringComparison.OrdinalIgnoreCase)).ToArray();
         }
     }
 }

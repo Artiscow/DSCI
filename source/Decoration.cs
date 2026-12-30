@@ -42,7 +42,7 @@ namespace CustomItems
             }
             else
             {
-                Texture2D pic = Art.Load(Item.FindImage(dir, "cover") ?? throw new Exception("there is no cover.png or cover.jpg"));
+                Texture2D pic = Art.Load(Item.FindImage(dir, "cover") ?? throw new Exception("there is no cover picture, for example cover.png"));
                 picture = Art.Small(pic);
                 kind.Size(height, (double)pic.width / pic.height, out double pw, out double ph);
                 go = Build(kind.Id, id, pic, (float)pw, (float)ph, out w, out h, out d);

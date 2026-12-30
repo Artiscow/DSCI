@@ -214,7 +214,7 @@ namespace CustomItems.Maker
     /// Windows' own window for choosing files.
     internal static class Dialogs
     {
-        public const string Pictures = "Pictures|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff", Models = ItemMaker.Shape3D.Filter;
+        public const string Models = ItemMaker.Shape3D.Filter; public static readonly string Pictures = ItemMaker.Pic.Filter;
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         private struct Open

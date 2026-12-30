@@ -45,7 +45,7 @@ namespace CustomItems
         {
             string id = json.S("id"), folder = Path.GetFileName(dir), title = json.S("title_en") ?? json.S("title") ?? folder;
             bool floor = kind.Surface == "floor";
-            Texture2D pic = Art.Load(Item.FindImage(dir, "cover") ?? throw new Exception("there is no cover.png or cover.jpg"));
+            Texture2D pic = Art.Load(Item.FindImage(dir, "cover") ?? throw new Exception("there is no cover picture, for example cover.png"));
             kind.Size(json.F("height"), (double)pic.width / pic.height, out double w, out double h);
             string about = json.S("description");
             Material material = Print(pic, id, floor, (float)w, (float)h), upstairs = null;

@@ -4,6 +4,7 @@ Everything you need to create or edit items by hand inside `Items/`.
 
 - [Add an item by hand](#add-an-item-by-hand)
 - [Files in an item folder](#files-in-an-item-folder)
+- [Picture formats](#picture-formats)
 - [Fields in `item.json`](#fields-in-itemjson)
 - [Formats & cover sizes](#formats--cover-sizes)
 - [Clear files & mouse pads](#clear-files--mouse-pads)
@@ -17,7 +18,7 @@ Everything you need to create or edit items by hand inside `Items/`.
 ## Add an item by hand
 
 1. Copy `Items/example-starlight-courier` and rename the copy. If its `item.json` contains an `id`, change it too.
-2. Replace `cover.png` with your image (PNG or JPG).
+2. Replace `cover.png` with your image (PNG, JPG, or another of the [picture formats](#picture-formats)).
 3. Edit `item.json`.
 4. Open **Order stock → Custom** on the shop PC (or restart the game). The item appears in both new and existing saves.
 
@@ -44,6 +45,15 @@ Everything you need to create or edit items by hand inside `Items/`.
 | `pages_en/` | No | English pages, if different from Japanese pages in `pages/` |
 | `edit/` | No | Managed by the editors: editable text layers and uncropped originals. Item still works without it, but text can no longer be edited |
 | `skin.png` | No | Full square packaging sheet in the game's own layout. Replaces all automatic art |
+
+## Picture formats
+
+Wherever this page names a `.png` file, these formats work too: **PNG, JPG, WebP, BMP, GIF, and TIFF**. Of a moving GIF or WebP, the first picture is used. AVIF cannot be read; save such pictures as PNG or JPG first.
+
+- **PNG and JPG are used as they are.** The mod makes a PNG of every other picture and keeps it in `BepInEx/cache/CustomItems`. Your own file stays as it is. A picture larger than 4096 pixels is made smaller for this.
+- **One file for each picture:** when the same name is there in several formats (`cover.png` and `cover.webp`), PNG and JPG come first, then WebP, BMP, GIF, and TIFF.
+- **Saving in an editor** turns the other formats into PNG.
+- **For people with an older version of the mod,** save the item in an editor before you export it. Older versions only read PNG and JPG inside an item.
 
 ## Fields in `item.json`
 
@@ -163,7 +173,7 @@ A `card_set` adds a set to the **YOIBANA** card game. Booster packs and boxes ap
 
 | Card field | Description |
 |---|---|
-| `no` | `1` to `999`. Image is `cards/<no>.png` or `.jpg` (756 × 1056). Keep unchanged once used |
+| `no` | `1` to `999`. Image is `cards/<no>.png` (756 × 1056). Keep unchanged once used |
 | `name`, `name_ja` | Card display names |
 | `rarity` | `C`, `UC`, `R`, `SR`, `UR`, or `SEC` |
 | `element` | `moon`, `ember`, `tide`, `thorn`, or `shade` |

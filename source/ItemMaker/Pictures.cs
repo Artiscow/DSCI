@@ -474,7 +474,7 @@ namespace ItemMaker
             WrapPanel r = Row(8);
             Press(r, "Use my own pose", "Small", () =>
             {
-                var d = new Microsoft.Win32.OpenFileDialog { Title = "Choose a depth picture", Filter = "Pictures|*.png;*.jpg;*.jpeg" };
+                var d = new Microsoft.Win32.OpenFileDialog { Title = "Choose a depth picture", Filter = MainWindow.PictureFilter };
                 if (d.ShowDialog(this) == true) AddPose(d.FileName);
             });
             Press(r, "Find poses online", "Small", () => Web(Poses.Site));
