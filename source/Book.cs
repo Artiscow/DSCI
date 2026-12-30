@@ -29,11 +29,18 @@ namespace CustomItems
             if (p.Kind != PageKind.Sample || __instance.Has(p)) return;
             List<string> all = samples(__instance); if (p.Sample >= 0 && p.Sample < all.Count) all[p.Sample] = Readable(all[p.Sample]);
         }
-        /// Screenshots of games and DVDs.
-        private static void BeforeLoad(ref string path) => path = Readable(path);
+        /// Screenshots of games and DVDs. The game loads those that stand still by itself.
+        private static bool BeforeLoad(ref string path, ref Texture2D __result)
+        {
+            try { if (Ours(path)) __result = Films.Load(path); }
+            catch (Exception e) { Plugin.Log.LogWarning("Moving screenshots: " + Path.GetFileName(path) + ": " + e.Message); }
+            if (__result != null) return false;
+            path = Readable(path); return true;
+        }
+        private static bool Ours(string path) => !string.IsNullOrEmpty(path) && Path.GetFullPath(path).StartsWith(Path.GetFullPath(Plugin.ItemsDir), StringComparison.OrdinalIgnoreCase) && File.Exists(path);
         private static string Readable(string path)
         {
-            try { return !string.IsNullOrEmpty(path) && Path.GetFullPath(path).StartsWith(Path.GetFullPath(Plugin.ItemsDir), StringComparison.OrdinalIgnoreCase) && File.Exists(path) ? Plain.File(path) : path; }
+            try { return Ours(path) ? Plain.File(path) : path; }
             catch (Exception e) { Plugin.Log.LogWarning("Pages: " + e.Message); return path; }
         }
 

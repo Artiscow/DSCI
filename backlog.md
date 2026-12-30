@@ -18,12 +18,16 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
   - There are two ways to look at: a decoder in plain C#, which would probably be several times the size of [source/ItemMaker/WebP.cs](source/ItemMaker/WebP.cs), or the official library libjxl as a Windows DLL that comes with the mod. For the DLL, find out whether it loads in the game on Windows and under Proton and in `Custom Item Maker.exe`, how much larger it makes a release, and whether its licence fits this project.
   - A DLL might be a way to read AVIF too, so this is best looked at together with the AVIF item above.
   - Done when: under this item stands either the decoder to use and an item for building it in, or the reason why JPEG XL stays out.
-- [ ] **Play animated screenshots of DVDs and PC games**
-  - A DVD or PC game shows the pictures in its `pages/` folder as screenshots when its samples are opened in the shop. An animated GIF or WebP there shows only its first frame: [source/Plain.cs](source/Plain.cs) makes a still PNG of it, and [source/ItemMaker/WebP.cs](source/ItemMaker/WebP.cs) reads only the first frame.
+- [x] **Play animated screenshots of DVDs and PC games**
+  - A DVD or PC game shows the pictures in its `pages/` folder as screenshots when it is inspected. An animated GIF or WebP there shows only its first frame: [source/Plain.cs](source/Plain.cs) makes a still PNG of it, and [source/ItemMaker/WebP.cs](source/ItemMaker/WebP.cs) reads only the first frame.
   - The game loads each screenshot once with `MockProducts.LoadTextureOwned`, which [source/Book.cs](source/Book.cs) already patches. The large picture and its small preview below use the same texture, so changing that texture should move both.
   - `WebP.cs` has to read all frames, with their durations and the way each one is laid over the last. For GIF, find out whether `System.Drawing` gives all frames and durations under Proton too. Frames are unpacked beside the game, and only a few are kept in memory at a time.
   - Only the open screenshot plays. Covers, the pages of books, cards, and prizes stay still pictures.
   - This item is about files that are put into the folder by hand. The editors come in the next item.
+  - `System.Drawing` gives all pictures and durations of a GIF under Proton too. But the size is wrong when the first picture is smaller than the whole, and GIF files that go back to the picture before are drawn wrong. [source/Gif.cs](source/Gif.cs) reads GIF files instead.
+  - [source/Films.cs](source/Films.cs) plays the open screenshot. Three finished pictures at most wait in memory, and up to six more are being unpacked beside the game, depending on the processor.
+  - The large view of a screenshot in the in-game Item Maker (`ZoomPanel` in [source/InGame/MakerEditor.cs](source/InGame/MakerEditor.cs)) plays too, also for a screenshot that was just added.
+  - Measured outside the game, with the game's own Mono under Proton's Wine on a processor with 16 threads: a GIF, a WebP with loss, and a WebP without loss of 1280 x 720, two of them with 100 pictures and the last with 20, all played at their full 25 pictures a second. Between 52 and 63 a second would be possible. Handing the pictures to the graphics card is not included.
   - Done when:
     - Opening the samples of a DVD with an animated GIF and an animated WebP in `pages/` shows both moving at the speed they have in a web browser, and starting again after the last frame.
     - Going to another screenshot stops the one before, and closing the samples gives its memory back.
@@ -31,12 +35,12 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
     - DVDs and PC games with still screenshots look the same as before.
 - [ ] **Keep animated screenshots when an item is saved, imported, or exported**
   - First comes **Play animated screenshots of DVDs and PC games**.
-  - Both editors turn every GIF into a still PNG when it is opened (`Pic.Load` in [source/ItemMaker/Model.cs](source/ItemMaker/Model.cs)). Saving changed pages then replaces the animated file in the item's folder, and the old one goes to the Recycle Bin. A WebP page keeps its original file (`Pic.Kept`) and is written back as it was, so GIF needs the same. Importing loose pictures ([source/ItemMaker/Share.cs](source/ItemMaker/Share.cs)) makes still pictures of GIF files too.
+  - Both editors turn every GIF into a still PNG when it is opened (`Pic.Load` in [source/ItemMaker/Model.cs](source/ItemMaker/Model.cs)). Saving changed pages then replaces the animated file in the item's folder, and the old one goes to the Recycle Bin. A WebP page keeps its original file (`Pic.Kept`) and is written back as it was, so GIF needs the same. In the game, a moving GIF already stays in memory with its page (`Pic.Moving`), but only to be shown large. Importing loose pictures ([source/ItemMaker/Share.cs](source/ItemMaker/Share.cs)) makes still pictures of GIF files too.
   - For DVDs and PC games, the original file has to stay with its page and be written back as it was. A page that is changed in the picture editor becomes a still picture, and the editor says so before that. For all other types, GIF pages are saved as PNG as they are now.
   - **Export** has to keep the animation too. Today `Export.Write` in [source/ItemMaker/Share.cs](source/ItemMaker/Share.cs) turns every WebP into a still PNG, unless **Keep WebP pictures** is checked. Animated WebP and GIF screenshots of DVDs and PC games have to go into the zip as they are, also without that option. Still WebP pictures become PNG as they do now.
   - The original mod and older versions of this fork cannot show such a screenshot. A PNG with the same name beside it does not help, because this version would then show the PNG. The export windows should say so when an item has animated screenshots.
   - Done when:
-    - Adding an animated GIF as a screenshot of a DVD in the in-game Item Maker and saving shows it moving in the shop. The same works with the desktop program.
+    - Adding an animated GIF as a screenshot of a DVD in the in-game Item Maker and saving shows it moving when the DVD is inspected. The same works with the desktop program.
     - Moving that screenshot to another place among the pages and saving again keeps it moving.
     - Exporting an item with an animated GIF and an animated WebP, without checking **Keep WebP pictures**, gives a zip with both files unchanged. After importing it, both screenshots move. A still WebP in the same item is a PNG in the zip.
     - Changing that screenshot in the picture editor shows a note that it becomes a still picture.
@@ -88,45 +92,6 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
 
 ## Performance (Importing & In-Game Editor)
 
-- [x] **Read the pictures faster after choosing One item**
-  - **Keep WebP pages as WebP when an item is saved** came first and changed the times. Both were measured outside the game, with the game's own Mono under Proton's Wine, by reading 100 pictures of 1200 x 1700 px with `Pic.Later`:
-    - Before: 100 WebP took 68.9 s, about 0.7 s for each, and 100 JPG took 0.1 s. Of one WebP, unpacking took about 0.2 s and packing as PNG about 0.4 s. The rest was copying it and unpacking the PNG for the preview.
-    - After: 100 WebP took 0.08 s and 100 JPG took 0.07 s. A large preview is only made when a page is looked at, on the main thread: about 0.3 s for a WebP and 0.1 s for a JPG.
-  - After **One item** is clicked in an import, `Preparing()` in [source/InGame/MakerImport.cs](source/InGame/MakerImport.cs) read all pictures one after another on the game's main thread. Reading, unpacking, and converting now happen beside the game, four pictures at a time (`Import.Pictures`, `Import.Sides`, `Import.Unpack`, and `Import.Finish` in [source/ItemMaker/Share.cs](source/ItemMaker/Share.cs)). Measured the same way with 20 pictures each, with the longest time the main thread stood still:
-    - Reading BMP: from 26.0 s with stops of 1.6 s to 6.8 s with stops of 6 ms. TIFF is about the same.
-    - Adding 20 capsule toys from WebP: from 14.3 s with stops of 1.0 s to 3.5 s with stops of 14 ms.
-    - Adding 20 cards from WebP: from 20.0 s with stops of 1.6 s to 7.4 s with stops of 0.3 s. What is left is drawing the cards, which stays on the main thread.
-    - Adding a manga of 20 WebP pages with a WebP cover, back, and spine stops for at most 16 ms. Those three were turned into PNG on the main thread before, which should have taken about 0.6 s each by the times above.
-  - Done when:
-    - The times before and after stand under this item, and 100 WebP pictures of that size are ready in a quarter of the time or less.
-    - The game keeps running while they are read, and the loading icon turns without stopping.
-    - The pages have the same order as before, and pictures that cannot be read are still named and left out.
-- [x] **Do not make the PNG of a WebP page again when only its place changed**
-  - The game cannot read WebP, so [source/Plain.cs](source/Plain.cs) keeps a PNG of every WebP page in `BepInEx/cache/CustomItems/pictures`. A page's PNG was found by the place, the size, and the time of its file. Saving an item with changed pages writes all of its pages new, so all PNG files were made again, also for pages that did not change. This took about 0.6 s for each page, beside the game. Renaming an item's folder did the same.
-  - Two things had to be kept in mind: reading every WebP at each start would take too long with many items, and [source/Book.cs](source/Book.cs) finds a page's number through `Plain.Origin`, so two pages with the same picture must not share one PNG.
-  - The name of a PNG now also has a part for the content of its WebP. When a page's file is new, the WebP is read, and a PNG of the same content that its old place no longer needs is renamed for the new place. If it is still needed there, it is copied, so that every page has its own. A WebP whose PNG is there is still not read at the start. Measured outside the game, with the game's own Mono under Proton's Wine and 100 small pages: after moving the first page to the end, 100 new files in 6.4 s became no new file in 0.3 s.
-  - The PNG files get new names when pages move, but keep their dates. To see which ones are new, sort the folder by date.
-  - Done when: after a WebP book with 100 pages was opened in the shop, moving its first page to the end and saving makes no new files in `BepInEx/cache/CustomItems/pictures`, or at most one. A picture across two pages still meets at the fold, also in a book that has the same picture twice.
-- [x] **Show the small pictures of the pages faster in the in-game Item Maker**
-  - When an item was opened, the small pictures under **Pages** appeared slowly. `NextSmall()` in [source/InGame/MakerParts.cs](source/InGame/MakerParts.cs) unpacked every whole page to make them, three at a time and in the order of the pages, and forgot them when another item was opened.
-  - Nearly all of the time went into unpacking: about 35 ms for a page of the example item, and for a page of 1200 x 1700 px 45 ms as JPG, 130 ms as PNG, and 200 ms as WebP. Making it smaller took less than 10 ms.
-  - The small pictures are now kept in `BepInEx/cache/CustomItems/small` by [source/InGame/MakerSmalls.cs](source/InGame/MakerSmalls.cs), about 10 KB each. They are found by the content of the page, and deleted when they were not used for 60 days. Those on the screen are made first, and up to eight at a time, depending on the processor. Very large pages wait for each other, to save memory.
-  - Cards and prizes use the same code.
-  - Measured outside the game, with the game's own Mono under Proton's Wine on a processor with 16 threads, until all small pictures were ready. Handing them to the graphics card is not included:
-
-    | Pages | Before, every time | Now, the first time | Now, after a restart |
-    | --- | --- | --- | --- |
-    | 4 of the example item | 0.14 s | 0.13 s | 0.09 s |
-    | 100 JPG | 1.8 s | 0.9 s | 0.2 s |
-    | 100 PNG | 4.8 s | 2.1 s | 0.2 s |
-    | 100 WebP | 7.5 s | 3.2 s | 0.2 s |
-
-  - For the example item, the small pictures are only a part of the wait: reading the item takes about 0.09 s, and drawing the turning model about 0.12 s, during which the game stands still.
-  - Done when:
-    - The times before and after stand under this item, for the 4 pages of the example item and for a book with 100 pages, opened for the first time and once more after a restart of the game.
-    - Opening an item a second time, also after a restart, shows the small pictures that are on the screen without a visible wait.
-    - Scrolling and typing stay smooth while the small pictures of a book with 100 pages are made.
-    - A page that was changed, replaced, or moved shows its right small picture, also after saving and opening the item again.
 
 ## Linux / Proton Experience
 

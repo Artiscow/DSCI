@@ -216,7 +216,7 @@ namespace CustomItems.Maker
                 if (k >= 1) { began = -1; angle = to; }
             }
             bool moving = held || began >= 0;
-            sortPages.Next(); sortEntries.Next(); NextSmall(); if (wanted != null) spinner.style.rotate = new Rotate(new Angle(now * 360 % 360));
+            sortPages.Next(); sortEntries.Next(); NextSmall(); (panel as ZoomPanel)?.Play(); if (wanted != null) spinner.style.rotate = new Rotate(new Angle(now * 360 % 360));
             if (stale) { Draw(moving); stale = false; moved = now; }
             else if (rough && now - moved > .1f) Draw(false);   // it stands still: once more, finer
         }

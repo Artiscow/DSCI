@@ -115,12 +115,14 @@ namespace ItemMaker
     /// A picture held in memory, ready to be written as a file the game can read.
     public class Pic
     {
-        private byte[] bytes, webp;
+        private byte[] bytes, webp, film;   // film: the moving GIF that the picture was made of
         /// A PNG or JPG. One that came as WebP is only turned into PNG when something asks for it.
-        public byte[] Bytes { get => bytes ?? (webp != null ? bytes = Plain(webp, out _, out _) : null); set { bytes = value; webp = null; } }
+        public byte[] Bytes { get => bytes ?? (webp != null ? bytes = Plain(webp, out _, out _) : null); set { bytes = value; webp = film = null; } }
         public string Ext;
         /// The file as it came.
         internal byte[] Kept => webp ?? bytes;
+        /// The file when it may be a moving one.
+        internal byte[] Moving => film ?? webp;
         internal string KeptExt => webp != null ? ".webp" : Ext;
         /// What is written for a page: these can stay WebP. The game looks for the twin of a page in the same format, so with another one both become PNG.
         internal byte[] Page => Stays ? webp : Bytes;
@@ -128,7 +130,7 @@ namespace ItemMaker
         private bool Stays => webp != null && (Mosaic == null || MosaicExt == ".webp");
         private static Pic From(byte[] b) => WebP.Is(b) ? new Pic { webp = b, Ext = ".png" } : new Pic { bytes = b, Ext = b[0] == 0x89 ? ".png" : ".jpg" };
         /// The same picture without what it was put together from.
-        internal Pic Alone() => new Pic { bytes = bytes, webp = webp, Ext = Ext, Image = Image, Mosaic = Mosaic, MosaicExt = MosaicExt };
+        internal Pic Alone() => new Pic { bytes = bytes, webp = webp, film = film, Ext = Ext, Image = Image, Mosaic = Mosaic, MosaicExt = MosaicExt };
         public byte[] Mosaic;     // the "_mosaic" twin of a page, kept with it
         public string MosaicExt;
         /// Takes the twin from its file. A WebP stays one beside a WebP.
@@ -281,13 +283,16 @@ namespace ItemMaker
         private static readonly object large = new object();   // unpacked, a very large picture takes hundreds of MB, so there is only one at a time
         private static Pic Open(string path, bool later)
         {
-            byte[] bytes = File.ReadAllBytes(path);
+            byte[] bytes = File.ReadAllBytes(path), film = null;
+#if GAME
+            if (CustomItems.Gif.Is(bytes) && CustomItems.Gif.Parts(bytes, out _, out _).Count > 1) film = bytes;
+#endif
             try
             {
                 Measure(bytes, out int w, out int h);
                 if (w < 1 || h < 1 || Math.Max(w, h) > MaxSide)   // else the usual case: it stays as it is
                     if ((long)w * h > 40000000 || bytes.Length > 100000000) lock (large) bytes = Plain(bytes, out w, out h); else bytes = Plain(bytes, out w, out h);
-                Pic p = From(bytes); if (later) { p.width = w; p.height = h; } else p.Image = Preview(bytes, w, h); return p;
+                Pic p = From(bytes); p.film = film; if (later) { p.width = w; p.height = h; } else p.Image = Preview(bytes, w, h); return p;
             }
             catch (Exception) { throw new Exception(Path.GetFileName(path) + " is not a picture this app can read. Save it as PNG or JPG and try again."); }
         }

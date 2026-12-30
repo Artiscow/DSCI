@@ -37,7 +37,7 @@ Press **Edit cover, back and spine** in the game (**Edit pictures** or **Edit pi
 - **Stickers from this item:** drop the item's own artwork onto the canvas (e.g. prizes on a machine card, cards on a pack, or the cover on a back). Stickers get a white outline you can toggle off. **All in a row** places up to 8 non-secret prizes at once. Stickers are copies, so re-add one if you later change its source picture.
 - **Elements & controls:** add text, pictures, boxes, circles, bursts, speech bubbles, and barcodes. Drag to move, pull corners to resize, and drag the round handle to rotate. Text supports outlines, vertical spine text, and Japanese columns.
 - **Editable layers:** your text stays editable when you reopen the item. If you overwrite the finished PNG manually outside the editor, the mod uses your file and discards the saved text layers.
-- **Crop & enlarge:** **Crop** lets you frame the visible area (drag the frame, scroll to zoom) while keeping the full original image so you can re-crop anytime. **Enlarge** (or the magnifier on generated pictures) opens a zoomable, pannable view.
+- **Crop & enlarge:** **Crop** lets you frame the visible area (drag the frame, scroll to zoom) while keeping the full original image so you can re-crop anytime. **Enlarge** (or the magnifier on generated pictures) opens a zoomable, pannable view. In the in-game Item Maker, [moving screenshots](item-reference.md#moving-screenshots) of DVDs and PC games play when you click them to see them large.
 
 ### Fonts
 

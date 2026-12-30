@@ -4,6 +4,15 @@ All notable changes to **Custom Items for Doujin Shop Simulator** are documented
 
 Newest first. Every commit has its own entry with its title and date. Released versions of the original mod have their version number instead.
 
+## Added support for animated screenshots of DVDs and PC games - 2026-12-31
+- Animated GIF and WebP files in the `pages/` folder of a DVD or PC game play when you inspect it and look at its screenshots. The large picture and its small one move together, and only the open screenshot plays. Above 4096 pixels they stand still.
+- They also play in the large view of the in-game Item Maker, including screenshots that were not saved yet. The small pictures there and the desktop program show only the first picture.
+- The pictures are unpacked beside the game, and only a few are in memory at a time. In a test outside the game, files of 1280 x 720 played at their full 25 pictures a second.
+- GIF files are read by a small decoder in `source/Gif.cs`, because `System.Drawing` gets the size or the pictures of some of them wrong under Proton.
+- Saving changed pages in an editor still turns a GIF into a still PNG. This is a separate item in [backlog.md](backlog.md).
+- Added a part about moving screenshots to [docs/item-reference.md](docs/item-reference.md), and a note to [docs/item-maker.md](docs/item-maker.md).
+- Removed finished items about performance from [backlog.md](backlog.md).
+
 ## Show the small pictures of pages faster in the Item Maker - 2026-12-30
 - The small pictures of pages, cards, and prizes in the in-game Item Maker are kept in `BepInEx/cache/CustomItems/small`, about 10 KB each, so that a picture is only unpacked the first time. They are found by the content of the picture, also after pages were moved or an item was saved again. Those that were not used for 60 days are deleted.
 - Pictures on the screen are made first, and up to eight at a time instead of three, depending on the processor. Very large pictures wait for each other, to save memory.

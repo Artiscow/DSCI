@@ -59,15 +59,15 @@ namespace CustomItems.Maker
             }
             Step();
         }
-        private void EnlargePage(int n) { if (!Covered) { var all = Pages.Views(); Lay(new ZoomPanel(all.Select(v => new ZoomPanel.Shot(v.Name, v.Pic)).ToList(), all.FindIndex(v => v.At == n))); } }
+        private void EnlargePage(int n) { if (!Covered) { var all = Pages.Views(); bool moves = !Pages.Book; Lay(new ZoomPanel(all.Select(v => new ZoomPanel.Shot(v.Name, v.Pic, moves)).ToList(), all.FindIndex(v => v.At == n))); } }
 
-        /// A picture as large as the screen allows: the wheel makes it larger, dragging moves it.
+        /// A picture as large as the screen allows: the wheel makes it larger, dragging moves it. Screenshots that move when their item is inspected move here too.
         internal class ZoomPanel : Sheet
         {
-            public class Shot { public readonly string Name; public readonly Func<Pic> Pic; public Shot(string name, Func<Pic> pic) { Name = name; Pic = pic; } }
+            public class Shot { public readonly string Name; public readonly Func<Pic> Pic; public readonly bool Moves; public Shot(string name, Func<Pic> pic, bool moves = false) { Name = name; Pic = pic; Moves = moves; } }
             private readonly List<Shot> shots; internal readonly Lens Lens = new Lens(); internal int At;
             private readonly VisualElement stage = Col(), image = Col(); private readonly Label caption = Text("", 17, true, null, false), size = Text("", 15, false, Soft, false); private readonly Button before, after;
-            private Texture2D texture; private Vector2? grab; private double gx, gy;
+            private Texture2D texture; private byte[] film; private Player player; private Vector2? grab; private double gx, gy;
 
             public ZoomPanel(List<Shot> shots, int at, string use = null, Action<int> then = null, bool book = false)
             {
@@ -89,7 +89,13 @@ namespace CustomItems.Maker
             {
                 int to = At + by; if (to < 0 || to >= shots.Count) return;
                 At = to; Lens.Reset(); Drop();
-                try { BitmapSource full = shots[At].Pic().Full(); texture = full.Texture; BitmapSource.Textures.Remove(texture); full.Free(); } catch (Exception) { }
+                try
+                {
+                    Pic p = shots[At].Pic();
+                    if (shots[At].Moves && p.Moving != null) try { texture = Films.First(p.Moving); if (texture != null) { texture.hideFlags = HideFlags.HideAndDontSave; film = p.Moving; } } catch (Exception) { }   // damaged: it may still do as a still picture
+                    if (texture == null) { BitmapSource full = p.Full(); texture = full.Texture; BitmapSource.Textures.Remove(texture); full.Free(); }
+                }
+                catch (Exception) { }
                 image.Picture(texture); image.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100)); caption.text = shots[At].Name; before.SetEnabled(At > 0); after.SetEnabled(At < shots.Count - 1); Place();
             }
             internal void Zoom(double k, double x, double y) { Lens.By(k, x, y, 16); Place(); }
@@ -100,7 +106,16 @@ namespace CustomItems.Maker
                 double k = Lens.Fit(texture.width, texture.height, vw - 24, vh - 24), w = texture.width * k, h = texture.height * k; Lens.Hold(w, h, vw, vh); w *= Lens.Scale; h *= Lens.Scale;
                 image.Size((float)w, (float)h); image.style.left = (float)((vw - w) / 2 + Lens.X); image.style.top = (float)((vh - h) / 2 + Lens.Y);
             }
-            private void Drop() { if (texture != null) UnityEngine.Object.Destroy(texture); texture = null; }
+            /// Once a frame, while the app is open.
+            internal void Play()
+            {
+                if (film == null || texture == null) return; byte[] from = film;
+                try { if (player == null) player = new Player(texture, () => from, shots[At].Name + " in the Item Maker"); player.Step(); }
+                catch (Exception e) { Rest(); film = null; Plugin.Log.LogError("Moving screenshots: " + e); }
+            }
+            /// Until Play is called again.
+            internal void Rest() { player?.Stop(); player = null; }
+            private void Drop() { Rest(); film = null; if (texture != null) UnityEngine.Object.Destroy(texture); texture = null; }
             public override void Close() { RemoveFromHierarchy(); Drop(); }
         }
 

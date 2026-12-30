@@ -1,9 +1,30 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 
 namespace ItemMaker
 {
-    /// Reads WebP pictures (RFC 9649, RFC 6386): with and without loss, with see-through parts, and the first picture of a moving one.
+    /// One of the pictures of a moving WebP or GIF: its place, how long it stays, and what becomes of it before the next one.
+    public class Part
+    {
+        public int X, Y, W, H;
+        public int Time;            // milliseconds
+        public bool Over;           // what is below shows through its see-through parts
+        public int After;           // 0 it stays, 1 its place becomes see-through, 2 its place becomes what it was before
+        public int Clear = -1;      // GIF: the colour that is see-through
+        internal int From, To;      // in the file
+    }
+
+    /// Arrays that serve one picture after another, so that playing them leaves little to clean up. For one thread at a time.
+    /// They may be longer than was asked for, and still hold what was in them.
+    public class Room
+    {
+        private readonly byte[][] bytes = new byte[5][]; private readonly int[][] ints = new int[2][];
+        internal byte[] Bytes(int which, int size) => bytes[which] != null && bytes[which].Length >= size ? bytes[which] : bytes[which] = new byte[size];
+        internal int[] Ints(int which, int size) => ints[which] != null && ints[which].Length >= size ? ints[which] : ints[which] = new int[size];
+    }
+
+    /// Reads WebP pictures (RFC 9649, RFC 6386): with and without loss, with see-through parts, and moving ones.
     /// Neither the game nor Windows' older classes know the format.
     public static class WebP
     {
@@ -11,7 +32,7 @@ namespace ItemMaker
 
         public static bool Is(byte[] b) => b.Length > 20 && Tag(b, 0) == "RIFF" && Tag(b, 8) == "WEBP";
 
-        /// Rows from the top, 4 bytes each: blue, green, red, alpha. Works on any thread.
+        /// Rows from the top, 4 bytes each: blue, green, red, alpha. Of a moving one, the first picture. Works on any thread.
         public static byte[] Read(byte[] b, out int w, out int h)
         {
             try { return Whole(b, out w, out h); }
@@ -28,14 +49,40 @@ namespace ItemMaker
                 else if (tag == "ANMF")
                 {
                     Need(w > 0 && data + 16 <= Next(b, at, end));
-                    byte[] part = Frame(b, data + 16, Next(b, at, end), out int pw, out int ph), all = new byte[w * h * 4]; int x = 2 * Three(b, data), y = 2 * Three(b, data + 3);
+                    byte[] part = Frame(b, data + 16, Next(b, at, end), new Room(), out int pw, out int ph), all = new byte[w * h * 4]; int x = 2 * Three(b, data), y = 2 * Three(b, data + 3);
                     Need(x + pw <= w && y + ph <= h);
                     for (int row = 0; row < ph; row++) Buffer.BlockCopy(part, row * pw * 4, all, ((y + row) * w + x) * 4, pw * 4);
                     return all;
                 }
-                else if (tag == "ALPH" || tag == "VP8 " || tag == "VP8L") return Frame(b, at, end, out w, out h);
+                else if (tag == "ALPH" || tag == "VP8 " || tag == "VP8L") return Frame(b, at, end, new Room(), out w, out h);
             }
             throw new InvalidDataException("there is no picture in it");
+        }
+
+        /// The pictures of a moving one, without unpacking them. None when it stands still.
+        public static List<Part> Parts(byte[] b, out int w, out int h)
+        {
+            try
+            {
+                Need(Is(b)); w = h = 0; int end = (int)Math.Min(b.Length, 8 + (long)(uint)Int(b, 4)); var all = new List<Part>();
+                for (int at = 12; at + 8 <= end; at = Next(b, at, end))
+                {
+                    string tag = Tag(b, at); int data = at + 8;
+                    if (tag == "VP8X") { w = 1 + Three(b, data + 4); h = 1 + Three(b, data + 7); Need((long)w * h <= Most); }
+                    if (tag != "ANMF") continue;
+                    int to = Next(b, at, end); Need(data + 16 <= to); int how = b[data + 15];
+                    var p = new Part { X = 2 * Three(b, data), Y = 2 * Three(b, data + 3), W = 1 + Three(b, data + 6), H = 1 + Three(b, data + 9), Time = Three(b, data + 12), Over = (how & 2) == 0, After = how & 1, From = data + 16, To = to };
+                    Need(p.X + p.W <= w && p.Y + p.H <= h); all.Add(p);
+                }
+                return all;
+            }
+            catch (IndexOutOfRangeException) { throw new InvalidDataException("the WebP picture is damaged"); }
+        }
+        /// One of them by itself, in the same order of rows and colours as Read. It is only there until the room is used again.
+        public static byte[] Read(byte[] b, Part p, Room room)
+        {
+            try { byte[] px = Frame(b, p.From, p.To, room, out int w, out int h); Need(w == p.W && h == p.H); return px; }
+            catch (IndexOutOfRangeException) { throw new InvalidDataException("the WebP picture is damaged"); }
         }
 
         /// How large the picture is, without unpacking it. Fails when a part of the file is missing.
@@ -58,29 +105,29 @@ namespace ItemMaker
         }
 
         /// One picture: its see-through parts, when they are apart, and its colours.
-        private static byte[] Frame(byte[] b, int at, int end, out int w, out int h)
+        private static byte[] Frame(byte[] b, int at, int end, Room room, out int w, out int h)
         {
             int clear = -1, clearEnd = 0;
             for (; at + 8 <= end; at = Next(b, at, end))
             {
                 string tag = Tag(b, at); int data = at + 8, stop = data + Int(b, at + 4); Need(stop >= data && stop <= end);
                 if (tag == "ALPH") { clear = data; clearEnd = stop; }
-                if (tag == "VP8L") return new Lossless(b, data, stop).Picture(out w, out h);
+                if (tag == "VP8L") return new Lossless(b, data, stop, room).Picture(out w, out h);
                 if (tag != "VP8 ") continue;
-                byte[] px = new Lossy(b, data, stop).Picture(out w, out h);
-                if (clear >= 0) Clear(b, clear, clearEnd, px, w, h);
+                byte[] px = new Lossy(b, data, stop, room).Picture(out w, out h);
+                if (clear >= 0) Clear(b, clear, clearEnd, room, px, w, h);
                 return px;
             }
             throw new InvalidDataException("there is no picture in it");
         }
 
         /// The see-through parts of a picture with loss.
-        private static void Clear(byte[] b, int at, int end, byte[] px, int w, int h)
+        private static void Clear(byte[] b, int at, int end, Room room, byte[] px, int w, int h)
         {
             Need(at < end); int how = b[at] & 3, filter = b[at] >> 2 & 3; at++;
-            var a = new byte[w * h];
-            if (how == 0) { Need(at + a.Length <= end); Buffer.BlockCopy(b, at, a, 0, a.Length); }
-            else { Need(how == 1); int[] from = new Lossless(b, at, end).Bare(w, h); for (int i = 0; i < a.Length; i++) a[i] = (byte)(from[i] >> 8); }
+            int size = w * h; byte[] a = room.Bytes(4, size);
+            if (how == 0) { Need(at + size <= end); Buffer.BlockCopy(b, at, a, 0, size); }
+            else { Need(how == 1); int[] from = new Lossless(b, at, end, room).Bare(w, h); for (int i = 0; i < size; i++) a[i] = (byte)(from[i] >> 8); }
             if (filter > 0)
                 for (int y = 0, i = 0; y < h; y++)
                     for (int x = 0; x < w; x++, i++)
@@ -88,7 +135,7 @@ namespace ItemMaker
                         int left = x > 0 ? a[i - 1] : 0, up = y > 0 ? a[i - w] : 0;
                         a[i] += (byte)(x == 0 ? up : y == 0 || filter == 1 ? left : filter == 2 ? up : Byte(left + up - a[i - w - 1]));
                     }
-            for (int i = 0; i < a.Length; i++) px[i * 4 + 3] = a[i];
+            for (int i = 0; i < size; i++) px[i * 4 + 3] = a[i];
         }
 
         private static string Tag(byte[] b, int at) => new string(new[] { (char)b[at], (char)b[at + 1], (char)b[at + 2], (char)b[at + 3] });
@@ -103,8 +150,8 @@ namespace ItemMaker
 
         private class Lossless
         {
-            private readonly byte[] b; private readonly int end; private int at, have; private ulong bits;
-            public Lossless(byte[] b, int from, int to) { this.b = b; at = from; end = to; }
+            private readonly byte[] b; private readonly int end; private readonly Room room; private int at, have; private ulong bits;
+            public Lossless(byte[] b, int from, int to, Room room) { this.b = b; at = from; end = to; this.room = room; }
 
             /// The lowest bits of the file come first.
             private int Bits(int n) { if (n == 0) return 0; Fill(); int v = (int)(bits & (1UL << n) - 1); bits >>= n; have -= n; return v; }
@@ -116,7 +163,7 @@ namespace ItemMaker
             public byte[] Picture(out int w, out int h)
             {
                 Need(Bits(8) == 0x2F); w = Bits(14) + 1; h = Bits(14) + 1; Bits(1); Need(Bits(3) == 0 && (long)w * h <= Most);
-                int[] px = Bare(w, h); var to = new byte[px.Length * 4]; Buffer.BlockCopy(px, 0, to, 0, to.Length); return to;
+                int size = w * h * 4; int[] px = Bare(w, h); byte[] to = room.Bytes(0, size); Buffer.BlockCopy(px, 0, to, 0, size); return to;
             }
 
             private class Step { public int Kind, Bits, Width; public int[] Data; }
@@ -141,7 +188,7 @@ namespace ItemMaker
                 {
                     Step s = steps[--count];
                     if (s.Kind == 0) Guess(px, s.Width, h, s); else if (s.Kind == 1) Cross(px, s.Width, h, s); else if (s.Kind == 3) px = Colours(px, s.Width, h, s);
-                    else for (int i = 0; i < px.Length; i++) { int c = px[i], g = c >> 8 & 255; px[i] = c & unchecked((int)0xFF00FF00) | (c & 0xFF00FF) + (g << 16 | g) & 0xFF00FF; }
+                    else for (int i = 0; i < s.Width * h; i++) { int c = px[i], g = c >> 8 & 255; px[i] = c & unchecked((int)0xFF00FF00) | (c & 0xFF00FF) + (g << 16 | g) & 0xFF00FF; }
                 }
                 return px;
             }
@@ -160,8 +207,8 @@ namespace ItemMaker
                 var codes = new Code[groups][];
                 for (int g = 0; g < groups; g++) codes[g] = new[] { Codes(280 + (recent > 0 ? 1 << recent : 0)), Codes(256), Codes(256), Codes(256), Codes(40) };
 
-                var px = new int[w * h]; int[] kept = recent > 0 ? new int[1 << recent] : null; int at = 0, x = 0, y = 0; Code[] now = codes[0];
-                while (at < px.Length)
+                int total = w * h; int[] px = whole ? room.Ints(0, total) : new int[total], kept = recent > 0 ? new int[1 << recent] : null; int at = 0, x = 0, y = 0; Code[] now = codes[0];
+                while (at < total)
                 {
                     if (parts != null) now = codes[parts[(y >> size) * across + (x >> size)]];
                     int s = Symbol(now[0]), n = 1;
@@ -171,7 +218,7 @@ namespace ItemMaker
                     {
                         n = Long(s - 256); int far = Long(Symbol(now[4]));
                         if (far > 120) far -= 120; else { int near = Near[far - 1]; far = Math.Max(1, (near >> 4) * w + 8 - (near & 15)); }
-                        Need(far <= at && n <= px.Length - at);
+                        Need(far <= at && n <= total - at);
                         for (int i = 0; i < n; i++) px[at + i] = px[at + i - far];
                     }
                     if (kept != null) for (int i = 0; i < n; i++) kept[(uint)(0x1E35A7BD * px[at + i]) >> 32 - recent] = px[at + i];
@@ -293,9 +340,9 @@ namespace ItemMaker
             }
 
             /// Few colours: every pixel is a number in a list of them, several to a pixel when the list is short.
-            private static int[] Colours(int[] px, int w, int h, Step s)
+            private int[] Colours(int[] px, int w, int h, Step s)
             {
-                var to = new int[w * h]; int across = Part(w, s.Bits), size = 8 >> s.Bits, few = (1 << s.Bits) - 1;
+                int[] to = room.Ints(1, w * h); int across = Part(w, s.Bits), size = 8 >> s.Bits, few = (1 << s.Bits) - 1;
                 for (int y = 0, i = 0; y < h; y++)
                     for (int x = 0; x < w; x++, i++) { int n = (px[y * across + (x >> s.Bits)] >> 8 & 255) >> (x & few) * size & (1 << size) - 1; to[i] = n < s.Data.Length ? s.Data[n] : 0; }
                 return to;
@@ -326,8 +373,8 @@ namespace ItemMaker
 
         private class Lossy
         {
-            private readonly byte[] b; private readonly int from, end;
-            public Lossy(byte[] b, int from, int to) { this.b = b; this.from = from; end = to; }
+            private readonly byte[] b; private readonly int from, end; private readonly Room room;
+            public Lossy(byte[] b, int from, int to, Room room) { this.b = b; this.from = from; end = to; this.room = room; }
 
             private const int DC = 0, TM = 1, VE = 2, HE = 3, LD = 4, RD = 5, VR = 6, VL = 7, HD = 8, HU = 9, Small = 10;   // Small: each of the 16 blocks has its own
             private static readonly int[] Tree = { -DC, 2, -TM, 4, -VE, 6, 8, 12, -HE, 10, -RD, -VR, -LD, 14, -VL, 16, -HD, -HU };
@@ -369,7 +416,7 @@ namespace ItemMaker
                 int skips = d.Flag() ? d.Number(8) : -1;
 
                 int mw = w + 15 >> 4, mh = h + 15 >> 4; wide = mw * 16 + 5; half = mw * 8 + 1;
-                Y = new byte[wide * (mh * 16 + 1)]; U = new byte[half * (mh * 8 + 1)]; V = new byte[U.Length];
+                Y = room.Bytes(1, wide * (mh * 16 + 1)); U = room.Bytes(2, half * (mh * 8 + 1)); V = room.Bytes(3, half * (mh * 8 + 1));
                 foreach (var p in new[] { (Y, wide), (U, half), (V, half) }) { for (int i = 0; i < p.Item1.Length; i += p.Item2) p.Item1[i] = 129; for (int i = 0; i < p.Item2; i++) p.Item1[i] = 127; }
 
                 var above = new int[mw * 4]; var full = new int[mw * 9]; var filter = new byte[mw * mh]; var inside = new bool[mw * mh]; var modes = new int[16];
@@ -598,7 +645,7 @@ namespace ItemMaker
             /// The colours have half the size; each pixel takes them from the four nearest.
             private byte[] Colours(int w, int h)
             {
-                var to = new byte[w * h * 4]; int cw = w + 1 >> 1, ch = h + 1 >> 1;
+                byte[] to = room.Bytes(0, w * h * 4); int cw = w + 1 >> 1, ch = h + 1 >> 1;
                 for (int y = 0, o = 0; y < h; y++)
                 {
                     int near = (y >> 1) * half + half + 1, far = Math.Max(0, Math.Min(ch - 1, (y & 1) == 0 ? (y >> 1) - 1 : (y >> 1) + 1)) * half + half + 1, at = (y + 1) * wide + 1;

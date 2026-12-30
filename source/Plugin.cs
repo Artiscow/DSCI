@@ -48,6 +48,7 @@ namespace CustomItems
             Extra("Floors and wallpapers", Surface.Patch);
             Extra("Names in other languages and price stickers", Titles.Patch);
             Extra("Pictures across two pages", Book.Patch);
+            Extra("Moving screenshots", Films.Patch);
             Extra("Capsule toys", GachaSeries.Patch);
             Extra("Card sets", CardSet.Patch);
             Extra("Changes while a game is running", Live.Patch);
@@ -78,7 +79,7 @@ namespace CustomItems
 
         private static bool quiet;
         private static void Try(Action a) { if (!quiet) try { a(); } catch (Exception e) { quiet = true; Log.LogError("The shop music: " + e); } }
-        private void Update() { CardSet.Tick(); Live.Tick(); Buzz.Tick(); Try(Music.Tick); Maker.Dialogs.Tick(); Tell(); }
+        private void Update() { CardSet.Tick(); Live.Tick(); Buzz.Tick(); Films.Tick(); Try(Music.Tick); Maker.Dialogs.Tick(); Tell(); }
 
         private bool told;
         /// Once per start, when a save is open: there is a newer version.
