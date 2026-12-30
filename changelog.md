@@ -2,42 +2,53 @@
 
 All notable changes to **Custom Items for Doujin Shop Simulator** are documented here.
 
-The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+Newest first. Every commit has its own entry with its title and date. Released versions of the original mod have their version number instead.
 
-## 2026-12-30 [Unreleased]
+## Add 1.10.2 to the changelog, and give each commit its own entry - 2026-12-30
+- Added the missing entry for version 1.10.2 of the original mod.
+- Every commit now has its own entry in the changelog, with its title and date.
+- Changed the rules in [AGENTS.md](AGENTS.md) to match: one changelog entry per commit, with the same title.
 
-### Added
-- Added importing many pictures as one item, and working with several items at once, in the in-game Item Maker:
-  - **One item** in the import turns a zip or folder of loose pictures into a manga, doujinshi, magazine, DVD, PC game, card set, or capsule toy series. It opens the full item page inside the import, with the cover, back, spine, and pages or cards already filled in.
-  - Pictures used as cover, back, or spine stay among the pages. Pages, cards, and prizes can be dragged, left out, and put back.
-  - **Select** above the item list deletes, duplicates, or exports several items or whole folders, with Shift for a range. Deleting all items of a folder removes the folder too, and empty folders can be deleted.
-  - The import asks before adding many separate items and before closing with something not added yet, and has a **Back** button when it is done.
-  - Pages can also be dragged to another place on the normal item page.
-  - **Text and layout** in the game is now a filled button named after what it edits, such as **Edit cover, back and spine**.
-  - Large imports stay responsive: pictures are only unpacked when they are shown, and cards are drawn one per frame.
-  - Fixed the blank import list and the `CS0108` build warnings.
-  - Updated [docs/shop-and-sharing.md](docs/shop-and-sharing.md) and [docs/item-maker.md](docs/item-maker.md).
-  - Changed the rule in [AGENTS.md](AGENTS.md) for checking off backlog items: finished items are marked during the commit round.
+## [1.10.2] - 2026-12-30
+- Release of the original mod, added to this fork with the commit `Merge remote-tracking branch 'upstream/main'`.
+- Covers no longer get a blank price sticker.
+- In languages other than English and Japanese, items show their English titles.
 
-### Changed
-- Made the game start much faster with many items, and stopped the in-game Item Maker from freezing the game:
-  - Finished pictures of products and card packs are kept in `BepInEx/cache/CustomItems` and used again at the next start. New and changed ones are made one after another while the game is already running.
-  - Opening an item shows a loading icon while its files are read in the background. Pages, cards, and prizes are only unpacked when they are looked at.
-  - Saving a large card set and reading a zip or folder no longer stop the game, and show their progress.
-  - The pictures in the item list and on the item page are unpacked in the background, and those in the list are kept until their files change. Clicking a card or prize no longer builds the whole list anew.
-  - Imports compare files by size first and in small pieces, and pictures that are not needed any more give their memory back at once.
-  - Removed the `RegisterScreen` warning from the log.
-  - Documented the kept pictures in [README.md](README.md) and [docs/shop-and-sharing.md](docs/shop-and-sharing.md).
-  - Added a picture quality setting, two display bugs, and two remaining loading improvements to [backlog.md](backlog.md).
+## Start much faster, and keep the game running while the Item Maker works - 2026-12-30
+- Finished pictures of products and card packs are kept in `BepInEx/cache/CustomItems` and used again at the next start. New and changed ones are made one after another while the game is already running.
+- Opening an item shows a loading icon while its files are read in the background. Pages, cards, and prizes are only unpacked when they are looked at.
+- Saving a large card set and reading a zip or folder no longer stop the game, and show their progress.
+- The pictures in the item list and on the item page are unpacked in the background, and those in the list are kept until their files change. Clicking a card or prize no longer builds the whole list anew.
+- Imports compare files by size first and in small pieces, and pictures that are not needed any more give their memory back at once.
+- Removed the `RegisterScreen` warning from the log.
+- Documented the kept pictures in [README.md](README.md) and [docs/shop-and-sharing.md](docs/shop-and-sharing.md).
+- Added a picture quality setting, two display bugs, and two remaining loading improvements to [backlog.md](backlog.md).
 
-### Fixed
-- Fixed the mod disappearing after the game was closed by force or crashed, and large imports freezing the game:
-  - The game then restarts itself in a safer graphics mode, where BepInEx did not load. A small BepInEx patcher, `CustomItems.Restart.dll`, now keeps mods loaded in the restarted game. The mod puts it in `BepInEx/patchers` itself.
-  - Imported items are copied and added one per frame, with a counter, instead of all in a single frame.
-  - Documented the patcher and the `ignore_disable_switch` setting in [README.md](README.md), and the import counter in [docs/shop-and-sharing.md](docs/shop-and-sharing.md).
-  - Added rules to [AGENTS.md](AGENTS.md) about staying inside the project folder and when to check off backlog items.
+## Extend agent rules and correct the Linux build instructions - 2026-12-30
+- Existing items and saves keep working after an update, and an item field is changed everywhere in the same round.
+- Programs started for a check are closed again, and steps to try in the game are listed after UI and runtime changes.
+- New rules cover rule previews, cleaning up after a change, late results on screen, source files listed by hand, and `Done when:` lines in the backlog.
+- Corrected the build instructions: `CustomItems.dll` also builds on Linux. Only the desktop program needs Windows.
 
-### Documentation
+## Import many pictures as one item, and manage several items at once - 2026-12-30
+- **One item** in the import turns a zip or folder of loose pictures into a manga, doujinshi, magazine, DVD, PC game, card set, or capsule toy series. It opens the full item page inside the import, with the cover, back, spine, and pages or cards already filled in.
+- Pictures used as cover, back, or spine stay among the pages. Pages, cards, and prizes can be dragged, left out, and put back.
+- **Select** above the item list deletes, duplicates, or exports several items or whole folders, with Shift for a range. Deleting all items of a folder removes the folder too, and empty folders can be deleted.
+- The import asks before adding many separate items and before closing with something not added yet, and has a **Back** button when it is done.
+- Pages can also be dragged to another place on the normal item page.
+- **Text and layout** in the game is now a filled button named after what it edits, such as **Edit cover, back and spine**.
+- Large imports stay responsive: pictures are only unpacked when they are shown, and cards are drawn one per frame.
+- Fixed the blank import list and the `CS0108` build warnings.
+- Updated [docs/shop-and-sharing.md](docs/shop-and-sharing.md) and [docs/item-maker.md](docs/item-maker.md).
+- Changed the rule in [AGENTS.md](AGENTS.md) for checking off backlog items: finished items are marked during the commit round.
+
+## Keep the mod loaded after a forced restart, and stop large imports from freezing the game - 2026-12-30
+- Fixed the mod disappearing after the game crashed or was closed by force. The game then restarts itself in a safer graphics mode, where BepInEx did not load. A small BepInEx patcher, `CustomItems.Restart.dll`, now keeps mods loaded in the restarted game. The mod puts it in `BepInEx/patchers` itself.
+- Imported items are copied and added one per frame, with a counter, instead of all in a single frame.
+- Documented the patcher and the `ignore_disable_switch` setting in [README.md](README.md), and the import counter in [docs/shop-and-sharing.md](docs/shop-and-sharing.md).
+- Added rules to [AGENTS.md](AGENTS.md) about staying inside the project folder and when to check off backlog items.
+
+## Restructure docs, add Linux install guide, backlog, changelog, and AGENTS.md - 2026-12-30
 - Streamlined [README.md](README.md) with a fork/credit notice for Rantark, a quick start guide, links for adding items, and a documentation index.
 - Split detailed documentation into focused guides under `docs/`:
   - [docs/item-maker.md](docs/item-maker.md)
@@ -48,11 +59,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Added [backlog.md](backlog.md) tracking import/format features, startup/import performance (including the 108-item / 76,362 ms benchmark), Linux/Proton improvements, and release packaging (`docs/` in `Updates.cs`).
 - Added [changelog.md](changelog.md) covering releases `1.1.0` through `1.10.1` and `[Unreleased]` changes.
 - Added [AGENTS.md](AGENTS.md) with repository orientation, verification checks, and commit/push workflow rules.
-- Extended the rules in [AGENTS.md](AGENTS.md):
-  - Existing items and saves keep working after an update, and an item field is changed everywhere in the same round.
-  - Programs started for a check are closed again, and steps to try in the game are listed after UI and runtime changes.
-  - New rules cover rule previews, cleaning up after a change, late results on screen, source files listed by hand, and `Done when:` lines in the backlog.
-  - Corrected the build instructions: `CustomItems.dll` also builds on Linux. Only the desktop program needs Windows.
 
 ## [1.10.1] - 2026-12-29
 - Split releases into three downloads, with and without the standalone desktop program (`CustomItems-….zip`, `CustomItems-ModOnly-….zip`, and `Desktop-Item-Maker-….zip`).

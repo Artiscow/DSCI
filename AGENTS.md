@@ -18,7 +18,7 @@ An unofficial BepInEx 5 mod for *Doujin Shop Simulator* that lets players add cu
 - `Fonts/` - bundled fonts (SIL Open Font License, see `Fonts/LICENSES.txt`).
 - `Items/example-starlight-courier/` - the single tracked example item.
 - `docs/` - detailed user and reference documentation (`item-maker.md`, `comfyui.md`, `shop-and-sharing.md`, `item-reference.md`).
-- `README.md`, `backlog.md`, `changelog.md` - overview/install, open ideas/fixes, and release history.
+- `README.md`, `backlog.md`, `changelog.md` - overview/install, open ideas/fixes, and the history of commits and releases.
 
 ## Non-negotiable rules
 
@@ -61,20 +61,23 @@ Committing and pushing are **always done manually by the user** (for example, vi
 - New backlog items end with a `Done when:` line that says what a person does and what they then see.
 
 - **«commit» closes a work round:**
-  1. Update [changelog.md](changelog.md) under `[Unreleased]` with one concise entry summarizing what was done in this round (additional fixes in the same round are bullets in that entry).
+  1. Add a new entry at the top of [changelog.md](changelog.md): `## <commit title> - <YYYY-MM-DD>`, with the title of the commit to be proposed and today's date, and beneath it bullets with what was done in this round.
+     - Every commit has its own entry. A committed entry gets no new bullets, and several commits never share a heading.
+     - If the top entry is not committed yet (`git diff HEAD -- changelog.md` shows it), this round belongs to the same commit: add to that entry and adjust its heading, instead of adding a second one.
+     - A merged release of the original mod gets one entry per version, `## [<version>] - <release date>`, at the place of the merge commit, with a first bullet that names the merge commit.
   2. Update [backlog.md](backlog.md): mark completed tasks `[x]`, and adjust tasks that were narrowed or newly uncovered.
   3. Run verification matching the diff (see Verification above).
-  4. Propose a commit message (title in a code block, optional description in a separate block only when needed). Never include attribution lines such as `Co-Authored-By`. No git commands.
+  4. Propose a commit message (title in a code block, optional description in a separate block only when needed). The title is the heading of the new changelog entry, word for word. If one changes, change the other. Never include attribution lines such as `Co-Authored-By`. No git commands.
 
 - **«push» triggers push preparation:**
   1. Review the full diff against the rules in this file.
      - For code changes, run an independent review with a fresh agent when available and fix real findings before proposing the final message.
      - For docs-only changes, run the mechanical checks instead.
-  2. Confirm [changelog.md](changelog.md) and [backlog.md](backlog.md) reflect everything in the push, and flag any local files that should stay out of an upstream PR (for example, keep PRs small and focused).
+  2. Confirm [changelog.md](changelog.md) and [backlog.md](backlog.md) reflect everything in the push: every commit in it (`git log`) has its own entry with the same title, and a heading that differs is corrected. Flag any local files that should stay out of an upstream PR (for example, keep PRs small and focused).
   3. Report verification results honestly (including anything that could not be built or tested in this environment).
   4. Propose a final commit message if anything remains uncommitted. Never push yourself.
 
-- **Manual pushes at any time are normal:** commits that reach GitHub before a push preparation are never treated as a deviation and do not need extra changelog entries.
+- **Manual commits and pushes at any time are normal:** they are never treated as a deviation. A commit made without a «commit» round gets its entry in the next round, at its place in the order.
 
 ## Working rules
 
