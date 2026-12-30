@@ -348,8 +348,15 @@ namespace ItemMaker
         public List<string> Add(Known known, out List<string> wrong)
         {
             var done = new List<string>(); wrong = new List<string>();
-            List<Found> all = Items.Where(f => f.Take && f.Can && !(f.Have != null && known == Known.Skip)).ToList();
-            if (all.Count == 0) return done;
+            foreach (int _ in Steps(known, done, wrong)) { }
+            return done;
+        }
+
+        /// The same one item at a time, so that a window can stay awake in between. Gives how many it has been through.
+        public IEnumerable<int> Steps(Known known, List<string> done, List<string> wrong)
+        {
+            List<Found> all = Items.Where(f => f.Take && f.Can && !(f.Have != null && known == Known.Skip)).ToList(); int count = 0;
+            if (all.Count == 0) yield break;
             // More than one: they stay together in a folder with the name of the pack.
             string home = ItemFolders.Root;
             if (all.Count > 1)
@@ -390,8 +397,8 @@ namespace ItemMaker
                     Directory.Move(build, target); done.Add(target);
                 }
                 catch (Exception e) { wrong.Add(f.Title + ": " + e.Message); try { if (Directory.Exists(build)) Directory.Delete(build, true); } catch (Exception) { } }
+                yield return ++count;
             }
-            return done;
         }
 
         public void Dispose() { try { if (temp != null && Directory.Exists(temp)) Directory.Delete(temp, true); } catch (Exception) { } }

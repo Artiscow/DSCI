@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>CustomItems.Restart</AssemblyName>
+    <DebugType>none</DebugType>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <GameDir>$(MSBuildThisFileDirectory)..\..\..\..\..\</GameDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(GameDir)BepInEx\core\Mono.Cecil.dll" Private="false" />
+  </ItemGroup>
+</Project>

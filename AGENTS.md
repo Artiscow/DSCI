@@ -13,6 +13,7 @@ An unofficial BepInEx 5 mod for *Doujin Shop Simulator* that lets players add cu
 - `source/` - the BepInEx mod (`CustomItems.csproj`, compiled to `CustomItems.dll` against the game's `Managed/` assemblies and BepInEx DLLs, which are not included in the repo).
 - `source/InGame/` - the in-game Item Maker UI and Windows compatibility shims (`Kit.cs`, `Windows.cs`, `Maker*.cs`).
 - `source/ItemMaker/` - the standalone Windows WPF editor (`Custom Item Maker.exe`, built with `source/ItemMaker/build.bat`) plus shared modules compiled into the mod (`Model.cs`, `Sets.cs`, `Shapes.cs`, `Facts.cs`, `Comfy.cs`, `Fonts.cs`, `Artwork.cs`, `Manga.cs`, `Tones.cs`, `Reader.cs`, `Events.cs`, `Songs.cs`, `Words.cs`, `Updates.cs`, `Share.cs`).
+- `source/Restart/` - a small BepInEx patcher (`CustomItems.Restart.dll`) that keeps mods loaded when the game restarts itself after a crash. It is embedded in `CustomItems.dll`, which puts it in `BepInEx/patchers`.
 - `source/shared/` - shared 3D model, decoration, and charm helpers (`ModelFile.cs`, `Decor.cs`, `Charm.cs`).
 - `Fonts/` - bundled fonts (SIL Open Font License, see `Fonts/LICENSES.txt`).
 - `Items/example-starlight-courier/` - the single tracked example item.
@@ -37,6 +38,8 @@ Report results honestly. Never claim a build or runtime check passed if it was n
 
 Committing and pushing are **always done manually by the user** (for example, via GitHub Desktop). The agent prepares and reviews; it never runs `git commit`, `git push`, `git tag`, or creates releases itself.
 
+- Keep backlog items unchecked until the related work has been committed or pushed. Mark an item `[x]` only after a commit or push.
+
 - **«commit» closes a work round:**
   1. Update [changelog.md](changelog.md) under `[Unreleased]` with one concise entry summarizing what was done in this round (additional fixes in the same round are bullets in that entry).
   2. Update [backlog.md](backlog.md) if a task was completed, narrowed, or newly uncovered.
@@ -56,6 +59,7 @@ Committing and pushing are **always done manually by the user** (for example, vi
 ## Working rules
 
 - **Do not edit on questions or research requests:** if the user asks a question, requests an explanation, or asks to investigate/plan something, read only and reply in text without modifying files. Make edits only on a clear directive.
+- **Stay inside the project folder:** never create, change or delete files outside this repository unless the user has given permission for that specific folder. Give the user the steps instead.
 - **Stop after completing what was asked:** never start the next backlog item or refactor unasked. Report what changed and stop.
 - **No attribution in project docs:** write what was done in `changelog.md` and docs as plain, impersonal facts (not who requested, chose, or found it).
 - **Keep code comments short and descriptive:** describe what the code does, not the history of a bug or fix.

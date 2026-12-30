@@ -1,11 +1,11 @@
-# Custom Items for Doujin Shop Simulator
+# DCSI: Doujin Shop Custom Items
 
 > [!NOTE]
 > This repository is a fork of [Rantark/doujin-shop-custom-items](https://github.com/Rantark/doujin-shop-custom-items). All credit for the mod goes to the creator, Rantark.
 > I really like Doujin Shop Simulator, as it tickles the part of me that likes to sort stuff. Rantarks mod is an excellent addition to the game, so I created this fork to see if I could help in developing this mod.
-> This fork is for me to test if stuff work and stuff. When I can confirm it, I will open up a new branch and onclude one change per PR.
+> This fork is for me to test if stuff work and stuff. When I can confirm it, I will open up a new branch and onclude one change per PR. This will also be my repo to test out various different agents.
 
-Add your own products, decorations, floors, wallpapers, capsule toys, and **YOIBANA** card sets to *Doujin Shop Simulator* — created right inside the game with **Item Maker**, or with the optional desktop app.
+This is a mod for the game Doujin Shop Simulator, and let's you add your own products, decorations, floors, wallpapers, capsule toys, and **YOIBANA** card from inside the game with **Item Maker**, or with the optional desktop app.
 
 Every folder inside `Items` becomes something you can order, shelve, and sell under **Order stock → Custom**.
 
@@ -33,7 +33,7 @@ Every folder inside `Items` becomes something you can order, shelve, and sell un
 ## Install (Linux)
 
 1. Open the game folder (in Steam: right-click the game → **Manage → Browse local files**).
-2. Download [BepInEx 5](https://github.com/BepInEx/BepInEx/releases) (`win_x64`, version 5.4) and extract it into that folder, next to `DoujinShopSimulator.exe`.
+2. Download [BepInEx 5](https://github.com/BepInEx/BepInEx/releases) (`win_x64`, NOT the '_linux_64' file) and extract it into that folder, next to `DoujinShopSimulator.exe`.
 3. In Steam, right-click the game → **Properties → General → Launch Options** and set:
    ```text
    WINEDLLOVERRIDES="winhttp=n,b" %command%
@@ -82,5 +82,7 @@ Requires the **.NET SDK** and a copy of the game with BepInEx installed. Place t
 
 - Bundled fonts in `Fonts/` are licensed under the SIL Open Font License — see [Fonts/LICENSES.txt](Fonts/LICENSES.txt).
 - If an item does not load, search `BepInEx/LogOutput.log` for `Custom Items`. To run the game without mods, rename `winhttp.dll` in the game folder.
+- If the mod is suddenly gone and `BepInEx/LogOutput.log` is no longer updated, set `ignore_disable_switch = true` in `doorstop_config.ini` in the game folder. After a crash or a forced close the game restarts itself in a safer graphics mode, and without this setting BepInEx does not load in the restarted game.
+- The mod adds one file outside its own folder, `BepInEx/patchers/CustomItems.Restart.dll`, which keeps mods loaded when the game restarts itself. Delete it too if you remove the mod.
 
 This is an unofficial fan-made mod, not affiliated with the developers of *Doujin Shop Simulator*.

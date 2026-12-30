@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -16,10 +17,9 @@ namespace CustomItems.Maker
         private void OpenExport() => LeaveItem(() => { if (panel == null && !busy) Lay(new ExportPanel(this)); });
         private void OpenImport() => LeaveItem(() => { if (panel == null && !busy) Lay(new ImportPanel(this)); });
 
-        /// The game takes the new items in at once.
-        private void Taken(List<string> dirs)
+        /// After the game has taken in new items.
+        private void Taken()
         {
-            foreach (string d in dirs) Live.Update(d);
             if (Item.Dir != null && Directory.Exists(Item.Dir)) Open(Item.Load(Item.Dir, true)); else if (Item.Dir != null) Open(new Item());
             RefreshList();
         }
@@ -45,6 +45,19 @@ namespace CustomItems.Maker
             protected void Say(string s, bool good) { status.text = s ?? ""; status.style.color = good ? Good : Bad; status.Show(!string.IsNullOrEmpty(s)); }
             /// Shows what is going on first: large packs take a moment.
             protected void Work(string what, Action act) { working = true; Say(what, true); schedule.Execute(() => { try { act(); } catch (Exception e) { Say(e.Message, false); } finally { working = false; } }).StartingIn(60); }
+            /// The same for work that takes longer: one step a frame, so the game never stands still long enough for the system to offer to end it.
+            protected void Work(string what, IEnumerator steps) { working = true; Say(what, true); Plugin.Run(Go(steps)); }
+            private IEnumerator Go(IEnumerator steps)
+            {
+                yield return null; yield return null;
+                while (true)
+                {
+                    try { if (!steps.MoveNext()) break; } catch (Exception e) { Plugin.Log.LogError(e); Say(e.Message, false); break; }
+                    yield return null;
+                }
+                working = false;
+            }
+            internal bool Busy => working;
             protected void Empty() { lines.Clear(); list.Clear(); foreach (Texture2D t in textures) UnityEngine.Object.Destroy(t); textures.Clear(); }
             public override void Close() { if (closed || working) return; closed = true; Empty(); Gone(); RemoveFromHierarchy(); }
             protected virtual void Gone() { }
@@ -173,25 +186,32 @@ namespace CustomItems.Maker
                 same.Add(Hint("Replaced items go to the Recycle Bin. With \u201CKeep both\u201D the new ones get their own ID."));
                 Count();
             }
-            internal void Read(string path) => Work("Looking for items\u2026", () =>
+            internal void Read(string path) { if (!working) Work("Looking for items\u2026", () =>
             {
                 Import next = Import.Read(path); found?.Dispose(); found = next; Empty();
                 foreach (Import.Found f in found.Items) Add(f.Picture, f.Title, f.Type + (f.Under.Length > 0 ? (f.Type.Length > 0 ? ", in " : "In ") + f.Under : ""), f.Problem ?? (f.Same ? "You already have this one." : f.Have != null ? "You have another version of it. " + f.Note : f.Note), !f.Can, f.Take, f.Can && !f.Same);
                 same.Show(found.Items.Any(f => f.Can && f.Have != null && !f.Same));
                 Count();
                 if (found.Items.Count == 0) Say("There are no items in \u201C" + found.Name + "\u201D.", false); else if (found.Cut) Say("This folder is very large, so only a part of it was searched. Choose a folder closer to the items.", false);
-            });
+            }); }
             private int Ready() { if (found == null) return 0; for (int i = 0; i < lines.Count; i++) found.Items[i].Take = lines[i].On; return found.Items.Count(f => f.Take && f.Can && !(f.Have != null && known == Known.Skip)); }
             protected override void Count() { int n = Ready(); go.Rename(n == 1 ? "Add 1 item" : "Add " + n + " items"); go.SetEnabled(n > 0); all.Rename(lines.Any(l => l.Can && !l.On) ? "Select all" : "Select none"); all.visible = lines.Any(l => l.Can); Say(null, true); }
             protected override void Go()
             {
-                if (Ready() == 0) return;
-                Work("Adding\u2026", () =>
+                int n = Ready(); if (n > 0) Work("Adding\u2026", Adding(n));
+            }
+            private IEnumerator Adding(int all)
+            {
+                List<string> now = new List<string>(), wrong = new List<string>(); Live.Bringing++;
+                try
                 {
-                    List<string> now = found.Add(known, out List<string> wrong); Empty(); found.Dispose(); found = null; same.Show(false);
-                    screen.Taken(now); Count();
-                    Say((now.Count == 1 ? "1 item was added. It is" : now.Count + " items were added. They are") + " in the store now, under Custom." + (wrong.Count > 0 ? " Not added: " + string.Join(" ", wrong) : ""), wrong.Count == 0);
-                });
+                    foreach (int n in found.Steps(known, now, wrong)) { Say("Copying " + n + " of " + all + "\u2026", true); yield return null; }
+                    Empty(); found.Dispose(); found = null; same.Show(false); Count();
+                    for (int i = 0; i < now.Count; i++) { Say("Putting " + (i + 1) + " of " + now.Count + " in the store\u2026", true); yield return null; if (Directory.Exists(now[i])) Live.Update(now[i]); }
+                }
+                finally { Live.Bringing--; }
+                screen.Taken(); Count();
+                Say((now.Count == 1 ? "1 item was added. It is" : now.Count + " items were added. They are") + " in the store now, under Custom." + (wrong.Count > 0 ? " Not added: " + string.Join(" ", wrong) : ""), wrong.Count == 0);
             }
             protected override void Gone() => found?.Dispose();
         }

@@ -30,7 +30,7 @@
     <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\Unity.RenderPipelines.Universal.Runtime.dll" Private="false" />
     <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\Unity.RenderPipelines.Core.Runtime.dll" Private="false" />
     <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\Unity.InputSystem.dll" Private="false" />
-    <Compile Remove="ItemMaker\**;obj\**;bin\**" />
+    <Compile Remove="ItemMaker\**;Restart\**;obj\**;bin\**" />
     <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\UnityEngine.dll" Private="false" />
     <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\UnityEngine.CoreModule.dll" Private="false" />
     <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\UnityEngine.ImageConversionModule.dll" Private="false" />
@@ -42,6 +42,9 @@
     <Compile Include="ItemMaker\Model.cs;ItemMaker\Sets.cs;ItemMaker\Shapes.cs;ItemMaker\Facts.cs;ItemMaker\Comfy.cs;ItemMaker\Fonts.cs;ItemMaker\Artwork.cs;ItemMaker\Manga.cs;ItemMaker\Tones.cs;ItemMaker\Reader.cs;ItemMaker\Events.cs;ItemMaker\Songs.cs;ItemMaker\Words.cs;ItemMaker\Updates.cs;ItemMaker\Share.cs" />
     <EmbeddedResource Include="InGame\icon_*.png" LogicalName="%(Filename)" />
   </ItemGroup>
+  <!-- the mod carries its small BepInEx patcher and puts it in place itself -->
+  <ItemGroup><ProjectReference Include="Restart\Restart.csproj" ReferenceOutputAssembly="false" OutputItemType="RestartDll" /></ItemGroup>
+  <Target Name="CarryRestart" BeforeTargets="AssignTargetPaths" DependsOnTargets="ResolveProjectReferences"><ItemGroup><EmbeddedResource Include="@(RestartDll)" LogicalName="CustomItems.Restart.dll" WithCulture="false" /></ItemGroup></Target>
   <!-- .NET Standard has an empty System.Drawing; the game ships the real one -->
   <Target Name="Drawing" BeforeTargets="CoreCompile"><ItemGroup><ReferencePathWithRefAssemblies Include="$(GameDir)DoujinShopSimulator_Data\Managed\System.Drawing.dll" Aliases="GDI" /></ItemGroup></Target>
 </Project>

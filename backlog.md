@@ -2,14 +2,21 @@
 
 Ideas and improvements identified for performance, Linux/Proton experience, and documentation.
 
+**Completion status:** Keep backlog items unchecked until the related work has been committed or pushed. Mark an item `[x]` only after a commit or push.
+
 ## Features (Importing & Formats)
 
 - [ ] **Import a zip/folder of images as a single item**
   - Currently, `Import.Look()` ([source/ItemMaker/Share.cs](source/ItemMaker/Share.cs#L155-L160)) creates a separate 0-page `manga` item for each loose image when a folder/zip has no `item.json` or `cover`/`front` image.
   - Add an option during import to bundle all images in a zip or folder into **one** `manga`, `doujin`, `magazine`, or `card_set` (sorted in filename order; e.g., first image as cover and the rest as pages, or each image as a card).
 - [ ] **Expand image format support beyond PNG/JPG**
-  - At runtime, `Plugin.cs` ([source/Plugin.cs](source/Plugin.cs#L201)) only loads `.png`, `.jpg`, and `.jpeg` (and the in-game picker in [source/InGame/Kit.cs](source/InGame/Kit.cs#L204) omits `.webp`), whereas the desktop editor and importer ([source/ItemMaker/Model.cs](source/ItemMaker/Model.cs#L223), [source/ItemMaker/Share.cs](source/ItemMaker/Share.cs#L90)) already list `.bmp`, `.gif`, `.tif`, `.tiff`, and `.webp` (converting on import).
+  - At runtime, `Plugin.cs` ([source/Plugin.cs](source/Plugin.cs#L221)) only loads `.png`, `.jpg`, and `.jpeg` (and the in-game picker in [source/InGame/Kit.cs](source/InGame/Kit.cs#L204) omits `.webp`), whereas the desktop editor and importer ([source/ItemMaker/Model.cs](source/ItemMaker/Model.cs#L223), [source/ItemMaker/Share.cs](source/ItemMaker/Share.cs#L90)) already list `.bmp`, `.gif`, `.tif`, `.tiff`, and `.webp` (converting on import).
   - Support additional formats consistently across the in-game picker, importer, and direct item loading (including `.webp`, `.avif`, `.bmp`, `.gif`, `.tif`/`.tiff`, and potentially `.cbz`/archive pages where helpful).
+- [ ] **Select several items to delete, duplicate or export**
+  - Keep selection responsive without rebuilding thumbnails after each click; support Shift-click ranges, explicit **Select all** and **Deselect all** controls, and selecting or clearing all items inside a folder. Empty folders must also be selectable and deletable. Deleting all items in a folder removes the folder too.
+- [ ] **Automatic Spline creator**
+  - Automatically selects colour based on the first image in the folder, takes the title and adds it as the spline text.
+  - Should not interfere with the editor already in DSCI.
 
 ## Performance (Startup & Loading)
 
@@ -17,16 +24,17 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
   - Observed in `BepInEx/LogOutput.log` (v1.9.0, Linux/Proton): **108 items read in `76,362 ms` (~707 ms/item)** — 105 of them are 0-page `manga` items (`001 1`–`105 05`), plus 1 example manga and 2 framed posters.
   - Still to profile: break down per-item time inside `Item.Load` / `Art.BuildSkin()` (image decode vs. 2048×2048 pixel fill vs. mipmaps & CPU `Texture2D.Compress(false)`).
 - [ ] **Disk-cache generated packaging skins**
-  - Currently, `Plugin.Ready()` ([source/Plugin.cs](source/Plugin.cs#L82-L96)) loads every enabled item synchronously on the main thread and `Art.BuildSkin()` ([source/Art.cs](source/Art.cs#L83-L148)) rebuilds a 2048×2048 sheet (CPU pixel loops, mipmaps, CPU `Compress(false)`) on every game launch with no disk cache.
+  - Currently, `Plugin.Ready()` ([source/Plugin.cs](source/Plugin.cs#L101-L116)) loads every enabled item synchronously on the main thread and `Art.BuildSkin()` ([source/Art.cs](source/Art.cs#L83-L148)) rebuilds a 2048×2048 sheet (CPU pixel loops, mipmaps, CPU `Compress(false)`) on every game launch with no disk cache.
   - Cache built skins (e.g., keyed by source file sizes/mtimes, format, and model) so unchanged items skip rebuilding on startup.
 - [ ] **Consider deferring or amortizing item loading**
+  - With several hundred items the window stands still for minutes at startup, long enough for the system to offer to end the game.
   - Evaluate whether non-critical textures or pages can load lazily instead of all at once during the first catalogue/furniture load.
 
 ## Performance (Importing & In-Game Editor)
 
-- [ ] **Move `Import.Read` and `Import.Add` off the main thread**
-  - In [source/InGame/MakerShare.cs](source/InGame/MakerShare.cs#L43-L45), `Work(...)` uses `schedule.Execute(...).StartingIn(60)`, which still runs on the main/UI thread and freezes the game during unzipping, folder scanning, file comparisons, and copying.
-  - Run file I/O on a background thread and marshal only UI updates and `Live.Update` back to the main thread.
+- [ ] **Move `Import.Read` off the main thread**
+  - Adding items is spread over frames, one item at a time. Reading a zip or folder still runs in one go through `Work(...)` in [source/InGame/MakerShare.cs](source/InGame/MakerShare.cs#L47), which freezes the game during unzipping, folder scanning, and file comparisons.
+  - Redrawing the item list after an import also still decodes every thumbnail in one frame.
 - [ ] **Avoid full `File.ReadAllBytes` + byte-by-byte comparison in `Import.Compare`**
   - [source/ItemMaker/Share.cs](source/ItemMaker/Share.cs#L327) reads whole files into memory with `File.ReadAllBytes(...).SequenceEqual(...)`.
   - Stream comparisons or short-circuit by size/timestamp/hash for large packs.
@@ -45,7 +53,7 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
 - [ ] **Verify native Linux filesystem recommendation in docs (optional)**
   - Add a troubleshooting note for Linux/Proton users to keep the game folder (`Items/`) on a native filesystem (`ext4`/`btrfs`) rather than NTFS, where scanning/reading many small files is noticeably slower under Proton.
 - [ ] **Investigate smoother file/folder dialogs under Wine/Proton**
-  - In-game dialogs call Win32 `comdlg32.dll` (`GetOpenFileNameW`/`GetSaveFileNameW` in [source/InGame/Kit.cs](source/InGame/Kit.cs#L212-L213)) and `shell32.dll` (`SHBrowseForFolderW` in [source/ItemMaker/Share.cs](source/ItemMaker/Share.cs#L404-L405), `SHFileOperationW` in [source/InGame/Windows.cs](source/InGame/Windows.cs#L514)).
+  - In-game dialogs call Win32 `comdlg32.dll` (`GetOpenFileNameW`/`GetSaveFileNameW` in [source/InGame/Kit.cs](source/InGame/Kit.cs#L212-L213)) and `shell32.dll` (`SHBrowseForFolderW` in [source/ItemMaker/Share.cs](source/ItemMaker/Share.cs#L411-L412), `SHFileOperationW` in [source/InGame/Windows.cs](source/InGame/Windows.cs#L514)).
   - Look into improving dialog responsiveness or offering a lightweight fallback/in-game browser when running under Proton/Wine.
 - [ ] **Long-term: evaluate a cross-platform desktop Item Maker**
   - `Custom Item Maker.exe` currently uses Windows-only WPF ([source/ItemMaker/build.bat](source/ItemMaker/build.bat)).
@@ -56,3 +64,15 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
 - [ ] **Update auto-updater for `docs/`**
   - [source/ItemMaker/Updates.cs](source/ItemMaker/Updates.cs#L152) currently extracts only `CustomItems.dll`, `README.md`, `source/`, and `Fonts/` (and `Tidy()` at [line 194](source/ItemMaker/Updates.cs#L194) cleans `Fonts` and `source`).
   - Add `rest.StartsWith("docs/")` to `Target()` and `"docs"` to `Tidy()`, and include `docs/` in release zip packaging if you want in-app updates to keep `docs/` in sync.
+
+## Bugs & Build Warnings
+
+- [ ] **Bring back the unfinished import and multi-select work**
+  - **One item** imports with previews, page controls and picture editing, and selecting several items to delete, duplicate or export. The blank import list came from a scroll view with a height of 0.
+- [ ] **Return to the Item Maker front page after importing**
+  - After an import finishes, provide a clear way to return to the Item Maker front page.
+- [ ] **Remove existing CS0108 name-hiding warnings**
+  - Rename the local `name` fields in [MakerEditor.cs](source/InGame/MakerEditor.cs#L69) and [MakerShare.cs](source/InGame/MakerShare.cs#L78) that hide `VisualElement.name`. These warnings do not affect runtime behavior.
+- [ ] "Edit Text" is actually an editor for both the front and back cover, and the spline. It should be named as such and the button needs a fill to show its more important function
+- [ ] In import "One item" cards has no preview of the images. It would also need the full editor as the cards has on new item
+- [ ] Clicking "Close" after importing just closes the import instead of warning and asking to save or close.

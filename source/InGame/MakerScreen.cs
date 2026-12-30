@@ -233,7 +233,7 @@ namespace CustomItems.Maker
             RefreshList();
         }
         /// What is not saved yet stays as it is until the app is opened again.
-        private void Leave() { while (panel != null) { Sheet s = panel; s.Close(); sheets.Remove(s); } HsSfx.Back(); PcApps.GoHome(ui, Id); }
+        private void Leave() { while (panel != null && !(panel is SharePanel p && p.Busy)) { Sheet s = panel; s.Close(); sheets.Remove(s); } HsSfx.Back(); PcApps.GoHome(ui, Id); }
         public bool HandleBack()
         {
             if (Root.panel?.focusController?.focusedElement is VisualElement e && (e is TextField || e.GetFirstAncestorOfType<TextField>() != null)) { e.Blur(); return true; }

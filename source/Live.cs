@@ -122,10 +122,13 @@ namespace CustomItems
 
         private static string IdOf(object it) => it is Item i ? i.line.id : it is Decoration d ? d.id : it is GachaSeries g ? g.def.id : it is Surface s ? s.finish.id : ((CardSet)it).itemId;
 
+        /// More than 0 while an import hands its items over one by one; Sync would take all of the rest in at once.
+        internal static int Bringing;
+
         /// Looks for folders that were added, saved or taken away since, with the desktop program for example.
         public static int Sync()
         {
-            if (Plugin.items == null) return 0;
+            if (Plugin.items == null || Bringing > 0) return 0;
             int changes = 0;
             // An item that left a folder and comes back to it later has to be looked at again.
             foreach (string gone in seen.Keys.Where(d => !Directory.Exists(d)).ToList()) seen.Remove(gone);

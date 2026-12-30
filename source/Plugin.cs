@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -27,8 +28,13 @@ namespace CustomItems
         internal static List<Item> items;   // built once per launch, when the game first asks for its catalogue or furniture
         internal static readonly List<Decoration> decorations = new List<Decoration>();
 
+        private static Plugin self;
+        /// Work that is spread over frames. It goes on when the shop PC is closed.
+        internal static void Run(IEnumerator steps) => self.StartCoroutine(steps);
+
         private void Awake()
         {
+            self = this;
             Log = Logger;
             ItemsDir = Path.Combine(Path.GetDirectoryName(Info.Location), "Items");
             Directory.CreateDirectory(ItemsDir);
@@ -47,6 +53,20 @@ namespace CustomItems
             Extra("Release rushes and sales", Buzz.Patch);
             Extra("The Custom tab in the store", Store.Patch);
             Extra("The Item Maker on the shop PC", Maker.MakerApp.Patch);
+            try { KeepAfterRestart(); } catch (Exception ex) { Log.LogWarning("Mods may be missing after the game restarts itself: " + ex.Message); }
+        }
+
+        /// Puts the patcher in Restart/ where BepInEx looks for it, when it is not there yet.
+        private static void KeepAfterRestart()
+        {
+            const string name = "CustomItems.Restart.dll"; string to = Path.Combine(Paths.PatcherPluginPath, name);
+            if (File.Exists(to)) return;
+            using (Stream s = typeof(Plugin).Assembly.GetManifestResourceStream(name) ?? throw new Exception(name + " is not in this build"))
+            {
+                var b = new byte[s.Length]; s.Read(b, 0, b.Length);
+                Directory.CreateDirectory(Paths.PatcherPluginPath); File.WriteAllBytes(to, b);
+            }
+            Log.LogInfo("Installed " + name + " in " + Paths.PatcherPluginPath);
         }
 
         private static void Extra(string what, Action<Harmony> patch)

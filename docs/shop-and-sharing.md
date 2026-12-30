@@ -44,7 +44,7 @@ Click **Export** in either editor to bundle one or more items into a shareable `
 
 ### Import
 
-Click **Import** to add items from a `.zip` file or from a folder (searched recursively). You'll preview everything found and choose what to import. Imported items appear under **Custom** immediately.
+Click **Import** to add items from a `.zip` file or from a folder (searched recursively). You'll preview everything found and choose what to import. Items are added one by one with a counter, and appear under **Custom** when it is done.
 
 - **Packs:** multiple items stay grouped in a folder named after the pack.
 - **Conflicts:** if an item ID already exists, choose whether to keep yours, replace it (the old one goes to the Recycle Bin), or keep both.

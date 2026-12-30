@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- Fixed the mod disappearing after the game was closed by force or crashed, and large imports freezing the game:
+  - The game then restarts itself in a safer graphics mode, where BepInEx did not load. A small BepInEx patcher, `CustomItems.Restart.dll`, now keeps mods loaded in the restarted game. The mod puts it in `BepInEx/patchers` itself.
+  - Imported items are copied and added one per frame, with a counter, instead of all in a single frame.
+  - Documented the patcher and the `ignore_disable_switch` setting in [README.md](README.md), and the import counter in [docs/shop-and-sharing.md](docs/shop-and-sharing.md).
+  - Added rules to [AGENTS.md](AGENTS.md) about staying inside the project folder and when to check off backlog items.
+
 ### Documentation
 - Streamlined [README.md](README.md) with a fork/credit notice for Rantark, a quick start guide, links for adding items, and a documentation index.
 - Split detailed documentation into focused guides under `docs/`:
