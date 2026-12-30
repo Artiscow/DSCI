@@ -88,14 +88,15 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
 
 ## Performance (Importing & In-Game Editor)
 
-- [ ] **Read the pictures faster after choosing One item**
+- [x] **Read the pictures faster after choosing One item**
   - **Keep WebP pages as WebP when an item is saved** came first and changed the times. Both were measured outside the game, with the game's own Mono under Proton's Wine, by reading 100 pictures of 1200 x 1700 px with `Pic.Later`:
     - Before: 100 WebP took 68.9 s, about 0.7 s for each, and 100 JPG took 0.1 s. Of one WebP, unpacking took about 0.2 s and packing as PNG about 0.4 s. The rest was copying it and unpacking the PNG for the preview.
     - After: 100 WebP took 0.08 s and 100 JPG took 0.07 s. A large preview is only made when a page is looked at, on the main thread: about 0.3 s for a WebP and 0.1 s for a JPG.
-  - After **One item** is clicked in an import, `Preparing()` in [source/InGame/MakerImport.cs](source/InGame/MakerImport.cs) reads all pictures one after another on the game's main thread, and gives the game a frame whenever 12 ms have passed. With many BMP, GIF, or TIFF pictures this is very slow.
-  - PNG and JPG files are read whole, but only unpacked when they are looked at (`Pic.Later` in [source/ItemMaker/Model.cs](source/ItemMaker/Model.cs)). Of a WebP only the size is read. A BMP, GIF, or TIFF, and any picture over 4096 px, is unpacked, packed as PNG, and unpacked again for the preview, all before the next one begins.
-  - WebP covers, cards, and prizes are now turned into PNG when the item is added or saved, one a frame on the main thread. The small previews in the game are already unpacked beside it (`NextSmall()` in [source/InGame/MakerParts.cs](source/InGame/MakerParts.cs)), but a large one (`Pic.Image`) is unpacked on the main thread.
-  - Measure what is left: the item's page after 100 pictures were read, adding a card set of 100 WebP pictures, and a folder of 100 BMP or TIFF pictures. Then try what is still needed: several pictures at once beside the game, making the PNG only when the item is saved, and showing the page of the item before all pictures are there. Watch the memory, since unpacked pictures take about 8 MB each at this size.
+  - After **One item** is clicked in an import, `Preparing()` in [source/InGame/MakerImport.cs](source/InGame/MakerImport.cs) read all pictures one after another on the game's main thread. Reading, unpacking, and converting now happen beside the game, four pictures at a time (`Import.Pictures`, `Import.Sides`, `Import.Unpack`, and `Import.Finish` in [source/ItemMaker/Share.cs](source/ItemMaker/Share.cs)). Measured the same way with 20 pictures each, with the longest time the main thread stood still:
+    - Reading BMP: from 26.0 s with stops of 1.6 s to 6.8 s with stops of 6 ms. TIFF is about the same.
+    - Adding 20 capsule toys from WebP: from 14.3 s with stops of 1.0 s to 3.5 s with stops of 14 ms.
+    - Adding 20 cards from WebP: from 20.0 s with stops of 1.6 s to 7.4 s with stops of 0.3 s. What is left is drawing the cards, which stays on the main thread.
+    - Adding a manga of 20 WebP pages with a WebP cover, back, and spine stops for at most 16 ms. Those three were turned into PNG on the main thread before, which should have taken about 0.6 s each by the times above.
   - Done when:
     - The times before and after stand under this item, and 100 WebP pictures of that size are ready in a quarter of the time or less.
     - The game keeps running while they are read, and the loading icon turns without stopping.
@@ -131,3 +132,10 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
     - **Choose a folder** opens a window that looks and works like the one of **Choose a zip file**, in the game under Proton and on Windows, and in the desktop program.
     - Opening it a second time shows the place where a folder was chosen last, also after the game was restarted.
     - Cancelling it changes nothing, and it stays in front of the game like the window for files.
+- [ ] **Keep the pages of an import when the Item Maker is opened again while pictures are read**
+  - Leaving the Item Maker while an import is working keeps the import open. When the Item Maker is opened again, `OnOpen()` in [source/InGame/MakerScreen.cs](source/InGame/MakerScreen.cs) reads the last saved item from its folder again if nothing is unsaved. It does not check whether an import is open.
+  - If the import finishes reading its pictures in that short time, it shows its own new item first, and the saved item then opens over it, inside the import. This was found by reading the code and has not been seen in the game.
+  - `OnOpen()` should leave the item alone while an import is open, and what was asked for before the import showed its item should not be shown any more.
+  - Done when:
+    - With a saved item open, importing many BMP pictures as **One item**, leaving the Item Maker while they are read, and opening it again shows the imported pictures when they are ready, however the moment is chosen.
+    - Closing the import without adding it shows the saved item again, with nothing changed.

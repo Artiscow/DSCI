@@ -50,10 +50,10 @@ namespace CustomItems.Maker
 
         internal class ImportPanel : SharePanel
         {
-            private static readonly string[] Holders = { "manga", "doujin", "magazine", "dvd", "game", Sets.Cards, Sets.Gacha }, Roles = { "cover", "back", "spine" };
+            private static readonly string[] Holders = { "manga", "doujin", "magazine", "dvd", "game", Sets.Cards, Sets.Gacha };
             internal static bool Holds(Format f) => Holders.Contains(f.Id);
 
-            private Import found; private Known known = Known.Skip; private readonly VisualElement same, choices, modes, modeRow; private readonly Button back; private bool closing;
+            private Import found; private Known known = Known.Skip; private readonly VisualElement same, choices, modes, modeRow, waits; private readonly Button back; private bool closing;
             private List<string> loose = new List<string>();
 
             // the one item
@@ -84,6 +84,8 @@ namespace CustomItems.Maker
 
                 back = Tap(Close, new HsIcon("chevron-left"), Text("Back", 15, true, null, false)).Border(1.5f, Kit.Line).Pad(12, 18).Hover(White, Pink); VisualElement arrow = back[0]; arrow.style.width = arrow.style.height = 15; arrow.style.marginRight = 6; arrow.style.color = Berry;
                 back.Show(false); buttons.Insert(2, back);
+                VisualElement turns = Spinner(); waits = Col().Back(Page).Put(turns); waits.style.alignItems = Align.Center; waits.style.justifyContent = Justify.Center; waits.style.position = Position.Absolute;
+                waits.style.left = waits.style.top = waits.style.right = waits.style.bottom = 0; waits.Show(false); main.Add(waits); schedule.Execute(() => { if (waits.Shown()) turns.style.rotate = new Rotate(new Angle(Time.unscaledTime * 360 % 360)); }).Every(15);
                 Count();
             }
 
@@ -145,14 +147,16 @@ namespace CustomItems.Maker
                 var left = new List<string>();
                 if (draft == null)
                 {
-                    pics.Clear(); at.Clear(); files.Clear(); string[] named = Roles.Select(r => Import.Role(loose, r)).ToArray(); var sides = new Pic[3]; float began = Time.realtimeSinceStartup;
-                    for (int i = 0; i < loose.Count; i++)
+                    pics.Clear(); at.Clear(); files.Clear(); List<string> all = loose.ToList(); Pic[] read = null, sides = null; int now = 0, shown = 0; float began = Time.realtimeSinceStartup; int first = format.Id == Sets.Cards ? 1 : format.IsSet ? 8 : 0;
+                    // reading happens beside the game, and so does unpacking what is shown first
+                    Task work = Task.Run(() => { read = Import.Pictures(all, n => Volatile.Write(ref now, n)); sides = Import.Sides(all, read); Import.Unpack(read.Where(p => p != null).Take(first).ToList()); });
+                    while (!work.IsCompleted)
                     {
-                        string file = loose[i]; int role = Array.IndexOf(named, file); if (role < 0 && named[0] == null && sides[0] == null) role = 0;
-                        try { Pic p = role >= 0 ? Pic.Load(file) : Pic.Later(file); at[p] = pics.Count; pics.Add(p); files.Add(file); if (role >= 0) sides[role] = p; } catch (Exception) { left.Add(Path.GetFileName(file)); }
-                        if (Time.realtimeSinceStartup - began > .012f) { Say("Reading picture " + (i + 1) + " of " + loose.Count + "\u2026", true); yield return null; began = Time.realtimeSinceStartup; }
+                        if (Time.realtimeSinceStartup - began > .12f && !waits.Shown()) { waits.BringToFront(); waits.Show(true); }
+                        int n = Volatile.Read(ref now); if (n > shown) Say("Reading picture " + (shown = n) + " of " + all.Count + "\u2026", true); yield return null;
                     }
-                    if (sides[0] == null) sides[0] = pics.FirstOrDefault(p => !sides.Contains(p));
+                    waits.Show(false); work.GetAwaiter().GetResult();
+                    for (int i = 0; i < all.Count; i++) if (read[i] == null) left.Add(Path.GetFileName(all[i])); else { at[read[i]] = pics.Count; pics.Add(read[i]); files.Add(all[i]); }
                     if (sides[0] == null) { Say("None of the pictures can be read. Save them as PNG or JPG and try again.", false); yield break; }
                     var book = new Half { Cover = sides[0], Back = sides[1], Spine = sides[2], Pages = pics.ToList() }; var set = new Half { Entries = pics.Select((p, n) => New(p, n + 1)).ToList() };
                     if (Fits(format) != null) format = Format.Get("manga");
@@ -170,8 +174,16 @@ namespace CustomItems.Maker
             /// Another type was clicked. False when the pictures do not fit it.
             internal bool Switch(Format f)
             {
-                if (Fits(f) is string no) { Say(no, false); return false; }
+                if (Busy) return false; if (Fits(f) is string no) { Say(no, false); return false; }
+                List<Pic> first = f.IsSet ? ShownFirst(f, draft.Format.IsSet ? draft.Entries : other.Entries).Where(p => !p.Seen).ToList() : new List<Pic>();
+                if (first.Count > 0) { Work("Preparing the pictures\u2026", Unpacking(f, first)); return false; }
                 Filling = null; if (f.IsSet != draft.Format.IsSet) other = other.Swap(draft); format = f; return true;
+            }
+            /// Unpacks what a set shows first, then changes the type.
+            private IEnumerator Unpacking(Format f, List<Pic> first)
+            {
+                Lock(true); Task work = Task.Run(() => Import.Unpack(first)); while (!work.IsCompleted) yield return null;
+                Lock(false); work.GetAwaiter().GetResult(); working = false; screen.Pick(f);
             }
             /// Something about the item changed.
             internal void Changed() { if (askedFor != null && askedFor != Import.IdFor(draft)) { askedFor = null; same.Show(false); } Count(); }
@@ -269,7 +281,10 @@ namespace CustomItems.Maker
                     Import.Found joined = null;
                     if (together)
                     {
-                        joined = new Import.Found(); int all = draft.Format.IsSet ? draft.Entries.Count : draft.Pages.Count;
+                        joined = new Import.Found(); int all = draft.Format.IsSet ? draft.Entries.Count : draft.Pages.Count, ready = 0, raw = 0, shown = 0;
+                        Task work = Task.Run(() => Import.Finish(draft, (n, of) => { Volatile.Write(ref raw, of); Volatile.Write(ref ready, n); }));
+                        while (!work.IsCompleted) { int n = Volatile.Read(ref ready); if (n > shown) Say("Converting picture " + (shown = n) + " of " + raw + "\u2026", true); yield return null; }
+                        work.GetAwaiter().GetResult();
                         foreach (int n in found.Join(draft, joined)) { Say("Preparing picture " + n + " of " + all + "\u2026", true); yield return null; }
                         if (joined.Same) { Say("You already have this item, with exactly the same pictures and settings.", false); yield break; }
                     }

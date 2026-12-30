@@ -146,12 +146,14 @@ namespace ItemMaker
             get
             {
                 if (image != null || width == 0) return image;
-                try { return image = Preview(Kept, width, height); }
+                try { return image = Preview(bytes ?? webp, width, height); }
                 catch (Exception) { return image = BitmapSource.Create(1, 1, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null, new byte[] { 255, 255, 255, 255 }, 4); }   // damaged: an empty picture
             }
             set { image = value; width = height = 0; }
         }
         internal bool Seen => image != null;
+        /// A WebP that was not turned into PNG yet.
+        internal bool Raw => webp != null && bytes == null;
         /// Gives the memory of a picture back that was only looked at for a moment.
         internal void Rest() { if (width > 0) { Free(image); image = null; if (webp != null) bytes = null; } }
         /// Pictures that were only needed for a moment. The game's garbage collector does not see how much memory they hold, Windows' own classes look after themselves.
@@ -273,17 +275,21 @@ namespace ItemMaker
         public static readonly string Filter = "Pictures|" + string.Join(";", Types.Select(t => "*" + t));
         public static bool IsPicture(string path) => Types.Contains(Path.GetExtension(path).ToLowerInvariant());
 
-        public static Pic Load(string path)
+        public static Pic Load(string path) => Open(path, false);
+        /// The same for many pictures at once: each is only unpacked when something looks at it.
+        public static Pic Later(string path) => Open(path, true);
+        private static readonly object large = new object();   // unpacked, a very large picture takes hundreds of MB, so there is only one at a time
+        private static Pic Open(string path, bool later)
         {
-            string name = Path.GetFileName(path);
             byte[] bytes = File.ReadAllBytes(path);
             try
             {
                 Measure(bytes, out int w, out int h);
-                if (w < 1 || h < 1 || Math.Max(w, h) > MaxSide) bytes = Plain(bytes, out w, out h);   // else the usual case: it stays as it is
-                Pic p = From(bytes); p.Image = Preview(bytes, w, h); return p;
+                if (w < 1 || h < 1 || Math.Max(w, h) > MaxSide)   // else the usual case: it stays as it is
+                    if ((long)w * h > 40000000 || bytes.Length > 100000000) lock (large) bytes = Plain(bytes, out w, out h); else bytes = Plain(bytes, out w, out h);
+                Pic p = From(bytes); if (later) { p.width = w; p.height = h; } else p.Image = Preview(bytes, w, h); return p;
             }
-            catch (Exception) { throw new Exception(name + " is not a picture this app can read. Save it as PNG or JPG and try again."); }
+            catch (Exception) { throw new Exception(Path.GetFileName(path) + " is not a picture this app can read. Save it as PNG or JPG and try again."); }
         }
 
         /// A file the game can read. This goes by its content, since names can be wrong.
@@ -305,13 +311,6 @@ namespace ItemMaker
         }
         internal static BitmapSource Unpack(byte[] webp) { byte[] px = WebP.Read(webp, out int w, out int h); BitmapSource b = BitmapSource.Create(w, h, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null, px, w * 4); b.Freeze(); return b; }
 
-        /// The same for many pictures at once: each is only unpacked when something looks at it.
-        public static Pic Later(string path)
-        {
-            byte[] bytes = File.ReadAllBytes(path); Measure(bytes, out int w, out int h);
-            if (w < 1 || h < 1 || Math.Max(w, h) > MaxSide) return Load(path);
-            Pic p = From(bytes); p.width = w; p.height = h; return p;
-        }
         /// The size of a PNG, JPG or WebP without unpacking it, 0 for anything else.
         private static void Measure(byte[] b, out int w, out int h)
         {

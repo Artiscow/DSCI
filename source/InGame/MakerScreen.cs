@@ -426,9 +426,10 @@ namespace CustomItems.Maker
         /// The pictures that show first are ready then.
         private static Item Unpacked(Item it)
         {
-            foreach (Entry e in it.Entries.OrderBy(e => e.No).Take(it.Format.Id == Sets.Cards ? 1 : 8).Concat(it.Entries.OrderByDescending(e => e.Power).Take(1))) _ = e.Art?.Image;
+            foreach (Pic p in ShownFirst(it.Format, it.Entries)) _ = p.Image;
             return it;
         }
+        private static List<Pic> ShownFirst(Format f, List<Entry> all) => all.OrderBy(e => e.No).Take(f.Id == Sets.Cards ? 1 : 8).Concat(all.OrderByDescending(e => e.Power).Take(1)).Select(e => e.Art).Where(p => p != null).Distinct().ToList();
         public void New() => LeaveItem(() => { Open(new Item()); });
 
         /// Goes on when the item on screen may be replaced: nothing to save, saved now, or given up.

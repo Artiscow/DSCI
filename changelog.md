@@ -4,6 +4,14 @@ All notable changes to **Custom Items for Doujin Shop Simulator** are documented
 
 Newest first. Every commit has its own entry with its title and date. Released versions of the original mod have their version number instead.
 
+## Read pictures beside the game after choosing One item - 2026-12-30
+- After **One item** is chosen in an import, the pictures are read beside the game, four at a time, while a loading icon turns and the pictures are counted. In a test outside the game, 20 BMP pictures took 6.8 s instead of 26.0 s, and the longest stop was 6 ms instead of 1.6 s.
+- WebP covers, backs, spines, cards, and prizes are turned into PNG beside the game too when the item is added. Adding 20 capsule toys took 3.5 s instead of 14.3 s, and 20 cards 7.4 s instead of 20.0 s. Drawing the cards still stops the game for up to 0.3 s.
+- When the type is changed to a card set or capsule toys, the pictures that show first are prepared beside the game before the page changes.
+- Pictures of more than 40 megapixels or 100 MB are unpacked one at a time, to save memory.
+- The type cannot be changed while other work on the item is running, such as making all pages black and white.
+- Added to [backlog.md](backlog.md): the times before and after, and keeping the pages of an import when the Item Maker is opened again while pictures are read.
+
 ## Keep WebP pages as WebP when an item is saved - 2026-12-30
 - Pages that came as WebP and were not changed are saved as the same `.webp` files, also after pages were moved and when an item is duplicated. A page that is changed in the picture editor becomes a PNG. Covers, cards, prizes, and pages over 4096 px are saved as PNG as before.
 - **One item** only reads the size of WebP pictures and unpacks them when they are looked at. Reading 100 of them took 0.08 s instead of 68.9 s in a test outside the game. For card sets and capsule toys, they are turned into PNG when the item is added.

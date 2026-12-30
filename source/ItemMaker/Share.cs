@@ -7,6 +7,8 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace ItemMaker
 {
@@ -375,6 +377,34 @@ namespace ItemMaker
         {
             string name = role == "cover" ? "(front|cover|front[ _-]?cover|cover[ _-]?front)" : role == "back" ? "(back|back[ _-]?cover|cover[ _-]?back)" : "(spine|side)";
             return pictures.FirstOrDefault(p => Regex.IsMatch(Path.GetFileNameWithoutExtension(p), "^" + name + "$", RegexOptions.IgnoreCase));
+        }
+
+        // These work on several pictures at a time, and can run beside the window's own thread. Tell: hears how many are done, not always in order.
+        private const int AtOnce = 4;   // unpacked, each takes about 10 MB
+        private static void Several(int count, Action<int> act, Action<int> tell = null)
+        {
+            int done = 0; Parallel.For(0, count, new ParallelOptions { MaxDegreeOfParallelism = AtOnce }, i => { act(i); int n = Interlocked.Increment(ref done); tell?.Invoke(n); });
+        }
+        /// Reads pictures, each in its place. Null for one that cannot be read.
+        public static Pic[] Pictures(List<string> files, Action<int> tell = null)
+        {
+            var read = new Pic[files.Count]; Several(read.Length, i => { try { read[i] = Pic.Later(files[i]); } catch (Exception) { } }, tell); return read;
+        }
+        /// Cover, back and spine by the names of the files. Without a cover, the first other picture is it. One that turns out to be damaged is taken out of what was read.
+        public static Pic[] Sides(List<string> files, Pic[] read)
+        {
+            Pic Whole(int i) { if (i < 0 || read[i] == null) return null; try { return read[i] = Pic.Load(files[i]); } catch (Exception) { return read[i] = null; } }
+            int[] at = new[] { "cover", "back", "spine" }.Select(r => files.IndexOf(Role(files, r))).ToArray(); Pic[] sides = at.Select(Whole).ToArray();
+            for (int i = 0; i < files.Count && sides[0] == null; i++) if (!at.Contains(i)) sides[0] = Whole(i);
+            return sides;
+        }
+        /// Unpacks what is about to be shown.
+        public static void Unpack(List<Pic> pictures) => Several(pictures.Count, i => _ = pictures[i].Image);
+        /// Turns every WebP into PNG that is not saved as it is: all but the pages. One that is damaged is named when the item is saved. Tell: how many are done, and of how many.
+        public static void Finish(Item it, Action<int, int> tell = null)
+        {
+            List<Pic> all = it.Entries.Select(e => e.Art).Concat(new[] { it.Cover, it.Back, it.Spine }).Where(p => p != null && p.Raw).Distinct().ToList();
+            Several(all.Count, i => { try { _ = all[i].Bytes; } catch (Exception) { } }, n => tell?.Invoke(n, all.Count));
         }
 
         /// The ID an item gets that was put together here: the one written for it, else one from its title.
