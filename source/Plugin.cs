@@ -40,6 +40,7 @@ namespace CustomItems
             try { new Harmony("doujinshop.customitems").Patch(AccessTools.Method(typeof(FurnitureCatalog), nameof(FurnitureCatalog.Parse)), new HarmonyMethod(typeof(Plugin), nameof(Prepare)), new HarmonyMethod(typeof(Plugin), nameof(AfterFurniture))); }
             catch (Exception ex) { Log.LogError("Decorations are off, this version of the game loads its furniture differently: " + ex.Message); }
             Extra("Floors and wallpapers", Surface.Patch);
+            Extra("Names in other languages and price stickers", Titles.Patch);
             Extra("Pictures across two pages", Book.Patch);
             Extra("Capsule toys", GachaSeries.Patch);
             Extra("Card sets", CardSet.Patch);
@@ -245,6 +246,7 @@ namespace CustomItems
             data.name = data.id = line.id;
             data.title = line.titleEn;
             data.titleJp = line.titleJa;
+            Titles.Know(line.titleEn, line.titleJa); Titles.Bare.Remove(line.id);
             data.circle = line.circle;
             data.circleJp = line.circleJa;
             data.format = line.format;
@@ -280,6 +282,7 @@ namespace CustomItems
             {
                 Product prefab = data.prefab != null ? data.prefab.GetComponent<Product>() : null;
                 if (prefab == null) prefab = cfg.ProductPrefab(line.format);
+                Titles.Bare.Add(line.id);
                 if (prefab != null) data.skin = Art.BuildSkin(prefab, line, cover, FindImage(dir, "back"), FindImage(dir, "spine"), line.format == ProductFormat.Goods && !string.IsNullOrEmpty(like) ? ItemMaker.Pic.Load(coverPath) : null);
             }
             data.cover = Art.Finish(cover, line.id);
