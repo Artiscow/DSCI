@@ -108,17 +108,18 @@ namespace CustomItems
             {
                 if (Off(dir)) continue;
                 // one bad item never stops the others
-                try { object it = Read(dir); Place(it); Live.Own(it, dir); read++; }
+                try { object it = Read(dir, true); Place(it); Live.Own(it, dir); read++; }
                 catch (Exception ex) { Log.LogError(Path.GetFileName(dir) + " was not loaded: " + ex.Message); }
                 Live.Seen(dir);
             }
-            Log.LogInfo($"{read} item(s) read in {clock.ElapsedMilliseconds} ms");
+            int rest = Paint.Rest(); Kept.Rest(); Kept.Tidy(Live.Ids);
+            Log.LogInfo($"{read} item(s) read in {clock.ElapsedMilliseconds} ms" + (rest > 0 ? $", the pictures of {rest} follow while the game goes on" : ""));
         }
 
         internal static bool Off(string dir) => ItemMaker.ItemFolders.Off(dir);
 
-        /// Makes what a folder describes, without telling the game about it.
-        internal static object Read(string dir)
+        /// Makes what a folder describes, without telling the game about it. Later: pictures of products that take long may follow afterwards.
+        internal static object Read(string dir, bool later = false)
         {
             string folder = Path.GetFileName(dir);
             Dictionary<string, object> json = Item.ReadJson(dir);
@@ -150,7 +151,7 @@ namespace CustomItems
                 Log.LogInfo($"{folder}: \"{d.def.nameEn}\" ({kind.Id}, heat {d.def.heat}, {d.def.price} yen, {d.def.w:F2} x {d.def.h:F2} m)");
                 return d;
             }
-            Item item = Item.Load(dir, json, GameConfig.Load());
+            Item item = Item.Load(dir, json, GameConfig.Load(), later);
             Log.LogInfo($"{folder}: \"{item.line.titleEn}\" ({ProductFormats.Id(item.line.format)}, heat {item.line.heat}, retail {item.line.retail}, wholesale {item.line.wholesale}, {item.line.samples.Length} pages)");
             return item;
         }
@@ -237,7 +238,7 @@ namespace CustomItems
             return json;
         }
 
-        public static Item Load(string dir, Dictionary<string, object> json, GameConfig cfg)
+        public static Item Load(string dir, Dictionary<string, object> json, GameConfig cfg, bool later)
         {
             string folder = Path.GetFileName(dir);
             // To the game a keychain is goods with its own model.
@@ -283,26 +284,12 @@ namespace CustomItems
                 data.packaging = source.packaging;
             }
 
-            Texture2D cover = Art.Load(coverPath);
             if (keychain)
             {
-                Keychain.Make(data, line, cover, cfg);
+                Keychain.Make(data, line, Art.Load(coverPath), cfg);
                 if (FindImage(dir, "skin") is string own) data.skin = Art.Finish(Art.Load(own), line.id + "_skin");
                 return new Item { folder = folder, line = line, data = data };
             }
-            cover = Art.OnWhite(cover);
-            string skinPath = FindImage(dir, "skin");
-            if (skinPath != null)
-            {
-                data.skin = Art.Finish(Art.Load(skinPath), line.id + "_skin");
-            }
-            else
-            {
-                Product prefab = data.prefab != null ? data.prefab.GetComponent<Product>() : null;
-                if (prefab == null) prefab = cfg.ProductPrefab(line.format);
-                if (prefab != null) data.skin = Art.BuildSkin(prefab, line, cover, FindImage(dir, "back"), FindImage(dir, "spine"), line.format == ProductFormat.Goods && !string.IsNullOrEmpty(like) ? ItemMaker.Pic.Load(coverPath) : null);
-            }
-            data.cover = Art.Finish(cover, line.id);
             var item = new Item { folder = folder, line = line, data = data };
             if (line.format == ProductFormat.DakimakuraPack)
             {
@@ -313,6 +300,10 @@ namespace CustomItems
                 item.pillow.skin = null;
                 data.name = data.id = line.id + "_pack";
             }
+            Product prefab = data.prefab != null ? data.prefab.GetComponent<Product>() : null;
+            if (prefab == null) prefab = cfg.ProductPrefab(line.format);
+            var paint = new Paint(item, dir, coverPath, FindImage(dir, "skin"), prefab, line.format == ProductFormat.Goods && !string.IsNullOrEmpty(like));
+            if (!paint.Start()) if (later) paint.Later(); else paint.Finish();
             return item;
         }
 

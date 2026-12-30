@@ -115,6 +115,8 @@ namespace CustomItems
         }
 
         internal static bool Gone(string id) => gone.Contains(id);
+        internal static IEnumerable<string> Ids => known.Keys;
+        internal static bool Holds(object it) => known.Values.Any(k => ReferenceEquals(k.what, it));
         internal static string FolderOf(string id) => known.TryGetValue(id, out Known k) ? k.dir : null;
         internal static void Own(object it, string dir) => known[IdOf(it)] = new Known { dir = dir, what = it, day = DayIn(dir), events = EventsIn(dir) };
         internal static void Seen(string dir) => seen[dir] = Written(dir);
@@ -233,8 +235,14 @@ namespace CustomItems
                 all[now.pillow.id] = now.pillow; all[now.data.id] = now.data;
                 (AccessTools.Field(typeof(ShopWorld), "packData")?.GetValue(w) as Dictionary<string, ProductData>)?.Remove(now.line.id);
             }
+            Repaint(now);
+        }
+
+        /// Copies that stand in the shop get the item's pictures as they are now.
+        internal static void Repaint(Item it)
+        {
             foreach (Product p in Object.FindObjectsByType<Product>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-                if (p.data == now.data || now.pillow != null && p.data == now.pillow) p.Apply();
+                if (p.data == it.data || it.pillow != null && p.data == it.pillow) p.Apply();
         }
 
         private static void Leave(Item it)

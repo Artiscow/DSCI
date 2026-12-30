@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading.Tasks;
 using CustomItems.Shared;
 using Hshop;
 using Hshop.Game;
@@ -69,21 +70,27 @@ namespace CustomItems
             return t;
         }
 
-        /// Compresses the texture where its size allows it and hands it over to the GPU.
-        public static Texture2D Finish(Texture2D t, string name)
+        /// Compresses the texture where its size allows it and hands it over to the GPU. Keep: takes a copy for the next start.
+        public static Texture2D Finish(Texture2D t, string name, Kept keep = null)
+        {
+            Dress(t, name);
+            if (t.width % 4 == 0 && t.height % 4 == 0) t.Compress(false);
+            keep?.Add(t);
+            t.Apply(false, true);
+            return t;
+        }
+
+        public static void Dress(Texture2D t, string name)
         {
             t.name = name;
             t.hideFlags = HideFlags.HideAndDontSave;
             t.wrapMode = TextureWrapMode.Clamp;
             t.filterMode = FilterMode.Trilinear;
             t.anisoLevel = 8;
-            if (t.width % 4 == 0 && t.height % 4 == 0) t.Compress(false);
-            t.Apply(false, true);
-            return t;
         }
 
         /// Null when the model shows the plain cover (tapestry, pillow cover) or its mesh cannot be read.
-        public static Texture2D BuildSkin(Product prefab, CatalogueItem line, Texture2D cover, string backPath, string spinePath, ItemMaker.Pic picture = null)
+        public static Texture2D BuildSkin(Product prefab, CatalogueItem line, Texture2D cover, string backPath, string spinePath, ItemMaker.Pic picture = null, Kept keep = null)
         {
             if (!prefab.FindCoverSlot()) return null;
             MeshFilter mf = prefab.coverRenderer.GetComponent<MeshFilter>();
@@ -94,7 +101,7 @@ namespace CustomItems
             Vector4 front = prefab.frontUV;
             // Clear files and mouse pads: there the game's "front" is only the card at the top of the bag, the product behind it has a larger place.
             if (line.format == ProductFormat.Goods && front != new Vector4(0f, 0f, 1f, 1f) && Region(mesh, prefab.coverSlot, toRoot, Vector3.forward, 0.95f, front, out Vector4 product, null)
-                && (product.z - product.x) * (product.w - product.y) > (front.z - front.x) * (front.w - front.y) * 1.5f) return Bagged(mesh, prefab, toRoot, line, cover, front, product, backPath, spinePath, picture);
+                && (product.z - product.x) * (product.w - product.y) > (front.z - front.x) * (front.w - front.y) * 1.5f) return Bagged(mesh, prefab, toRoot, line, cover, front, product, backPath, spinePath, picture, keep);
             if (front == new Vector4(0f, 0f, 1f, 1f))
             {
                 // No atlas noted on the prefab: the front is whatever part of the sheet faces forward.
@@ -147,11 +154,11 @@ namespace CustomItems
             var skin = new Texture2D(Size, Size, TextureFormat.RGB24, true);
             skin.SetPixels32(px);
             skin.Apply(true);
-            return Finish(skin, line.id + "_skin");
+            return Finish(skin, line.id + "_skin", keep);
         }
 
         /// The sheet of a product in a clear bag: the product with the cover, and the card at the top with a picture of its own.
-        private static Texture2D Bagged(Mesh mesh, Product prefab, Quaternion toRoot, CatalogueItem line, Texture2D cover, Vector4 card, Vector4 product, string backPath, string cardPath, ItemMaker.Pic picture)
+        private static Texture2D Bagged(Mesh mesh, Product prefab, Quaternion toRoot, CatalogueItem line, Texture2D cover, Vector4 card, Vector4 product, string backPath, string cardPath, ItemMaker.Pic picture, Kept keep)
         {
             var swatches = new List<Vector2>();
             bool any = Region(mesh, prefab.coverSlot, toRoot, Vector3.back, 0.95f, null, out Vector4 back, swatches), two = Region(mesh, prefab.coverSlot, toRoot, Vector3.back, 0.95f, back, out Vector4 cardBack, null);
@@ -170,7 +177,7 @@ namespace CustomItems
             }
             pic.Draw(px, product, 0);
             foreach (Vector2 s in swatches) if (!Inside(s, product) && !Inside(s, card)) Fill(px, new Vector4(s.x, s.y, s.x, s.y), 8, paper);
-            var skin = new Texture2D(Size, Size, TextureFormat.RGB24, true); skin.SetPixels32(px); skin.Apply(true); return Finish(skin, line.id + "_skin");
+            var skin = new Texture2D(Size, Size, TextureFormat.RGB24, true); skin.SetPixels32(px); skin.Apply(true); return Finish(skin, line.id + "_skin", keep);
         }
         private static Texture2D Read(byte[] b) { var t = new Texture2D(2, 2, TextureFormat.RGBA32, true); if (t.LoadImage(b)) return t; Object.Destroy(t); return null; }
 
@@ -184,26 +191,26 @@ namespace CustomItems
             return px;
         }
 
-        private static Texture2D Done(Color32[] px, string name)
+        private static Texture2D Done(Color32[] px, string name, Kept keep)
         {
             var t = new Texture2D(Size, Size, TextureFormat.RGB24, true);
             t.SetPixels32(px);
             t.Apply(true);
-            return Finish(t, name);
+            return Finish(t, name, keep);
         }
 
         /// The print of a booster pack, laid out like the game's: the front with room for the seals, and the back.
-        public static Texture2D PackSheet(Texture2D front, string id)
+        public static Texture2D PackSheet(Texture2D front, string id, Kept keep)
         {
             var pic = new Picture(front);
             Color32[] px = Sheet(pic.Average(.35f));
             pic.Draw(px, At(106, 150, 916, 1290), 0);
             pic.Draw(px, At(1140, 160, 1480, 640), 0);
-            return Done(px, id + "_pack_skin");
+            return Done(px, id + "_pack_skin", keep);
         }
 
         /// The print of a booster box: front, back, lid, bottom and sides.
-        public static Texture2D BoxSheet(Texture2D front, Texture2D pack, string id)
+        public static Texture2D BoxSheet(Texture2D front, Texture2D pack, string id, Kept keep)
         {
             Picture pic = new Picture(front), small = new Picture(pack);
             Color32[] px = Sheet(pic.Average(.35f));
@@ -212,7 +219,7 @@ namespace CustomItems
             pic.Draw(px, At(7, 627, 940, 1116), 6);
             small.Draw(px, At(7, 1177, 496, 1738), 6);
             small.Draw(px, At(567, 1177, 1056, 1738), 6);
-            return Done(px, id + "_box_skin");
+            return Done(px, id + "_box_skin", keep);
         }
 
         private static void DrawFile(Color32[] px, string path, Vector4 rect)
@@ -325,22 +332,31 @@ namespace CustomItems
                 int sw = Mathf.Max(1, tex.width >> mip), sh = Mathf.Max(1, tex.height >> mip);
                 int x0 = Mathf.Max(0, Mathf.FloorToInt(r.x * Size) - bleed), x1 = Mathf.Min(Size - 1, Mathf.CeilToInt(r.z * Size) + bleed);
                 int y0 = Mathf.Max(0, Mathf.FloorToInt(r.y * Size) - bleed), y1 = Mathf.Min(Size - 1, Mathf.CeilToInt(r.w * Size) + bleed);
-                for (int y = y0; y <= y1; y++)
+                if (x1 < x0) return;
+                // Where each column comes from is the same for all rows, and the rows are shared out among the processor's cores.
+                var left = new int[x1 - x0 + 1]; var part = new float[left.Length];
+                for (int i = 0; i < left.Length; i++)
+                {
+                    float fx = (Mathf.Clamp01((x0 + i + 0.5f - r.x * Size) / dw) * st.x + st.z) * sw - 0.5f;
+                    left[i] = Mathf.Clamp(Mathf.FloorToInt(fx), 0, sw - 1);
+                    part[i] = Mathf.Clamp01(fx - left[i]);
+                }
+                Parallel.For(y0, y1 + 1, y =>
                 {
                     float fy = (Mathf.Clamp01((y + 0.5f - r.y * Size) / dh) * st.y + st.w) * sh - 0.5f;
                     int ya = Mathf.Clamp(Mathf.FloorToInt(fy), 0, sh - 1), yb = Mathf.Min(ya + 1, sh - 1);
                     float ty = Mathf.Clamp01(fy - ya);
-                    for (int x = x0; x <= x1; x++)
+                    Color32[] from = src, to = px; int[] col = left; float[] mix = part;
+                    int a = ya * sw, b = yb * sw, at = y * Size + x0, last = sw - 1;
+                    for (int i = 0; i < col.Length; i++)
                     {
-                        float fx = (Mathf.Clamp01((x + 0.5f - r.x * Size) / dw) * st.x + st.z) * sw - 0.5f;
-                        int xa = Mathf.Clamp(Mathf.FloorToInt(fx), 0, sw - 1), xb = Mathf.Min(xa + 1, sw - 1);
-                        float tx = Mathf.Clamp01(fx - xa);
-                        Color32 c = Color32.LerpUnclamped(Color32.LerpUnclamped(src[ya * sw + xa], src[ya * sw + xb], tx),
-                                                          Color32.LerpUnclamped(src[yb * sw + xa], src[yb * sw + xb], tx), ty);
+                        int xa = col[i], xb = xa < last ? xa + 1 : last; float tx = mix[i];
+                        Color32 c = Color32.LerpUnclamped(Color32.LerpUnclamped(from[a + xa], from[a + xb], tx),
+                                                          Color32.LerpUnclamped(from[b + xa], from[b + xb], tx), ty);
                         c.a = 255;
-                        px[y * Size + x] = c;
+                        to[at + i] = c;
                     }
-                }
+                });
             }
         }
     }

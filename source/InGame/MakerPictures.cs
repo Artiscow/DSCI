@@ -170,7 +170,7 @@ namespace CustomItems.Maker
             private Texture2D Load(string path)
             {
                 var b = new BitmapImage(); b.BeginInit(); b.DecodePixelHeight = 560; b.StreamSource = new MemoryStream(File.ReadAllBytes(path)); b.EndInit();
-                Texture2D t = b.Texture; BitmapSource.Textures.Remove(t); textures.Add(t); return t;
+                Texture2D t = b.Texture; BitmapSource.Textures.Remove(t); b.Free(); textures.Add(t); return t;
             }
             private void Pick(Button b)
             {

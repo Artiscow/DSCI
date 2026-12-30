@@ -375,7 +375,7 @@ namespace ItemMaker
         {
             Pic p = Pic.Load(file);
             if (Wrong(p) is string wrong) throw new Exception(wrong);
-            foreach (string f in All) if (new FileInfo(f).Length == p.Bytes.Length && File.ReadAllBytes(f).SequenceEqual(p.Bytes)) { Chosen = f; return; }
+            foreach (string f in All) if (Bytes.Same(f, p.Bytes)) { Chosen = f; return; }
             Directory.CreateDirectory(Folder);
             string ext = p.Bytes.Length > 1 && p.Bytes[0] == 0xFF && p.Bytes[1] == 0xD8 ? ".jpg" : ".png", name = "pose_" + DateTime.Now.ToString("yyMMddHHmmssfff"), to = Path.Combine(Folder, name + ext);
             File.WriteAllBytes(to, p.Bytes); Chosen = to;
@@ -392,7 +392,7 @@ namespace ItemMaker
         internal static byte[] Fit(byte[] pose, int w, int h)
         {
             var from = new System.Windows.Media.Imaging.FormatConvertedBitmap(new Pic { Bytes = pose }.Full(), System.Windows.Media.PixelFormats.Bgra32, null, 0);
-            int pw = from.PixelWidth, ph = from.PixelHeight, row = (w * 3 + 3) / 4 * 4; var px = new byte[pw * ph * 4]; from.CopyPixels(px, pw * 4, 0);
+            int pw = from.PixelWidth, ph = from.PixelHeight, row = (w * 3 + 3) / 4 * 4; var px = new byte[pw * ph * 4]; from.CopyPixels(px, pw * 4, 0); Pic.Free(from);
             double k = ph >= pw ? (double)h / ph : Math.Min((double)w / pw, (double)h / ph), dx = (w - pw * k) / 2, dy = (h - ph * k) / 2;
             var b = new byte[54 + row * h];                // a plain bitmap file, which needs nothing to write it
             void Put(int at, int v) { for (int i = 0; i < 4; i++) b[at + i] = (byte)(v >> 8 * i); }
@@ -415,7 +415,7 @@ namespace ItemMaker
         {
             const int n = 48;
             var small = new System.Windows.Media.Imaging.FormatConvertedBitmap(new System.Windows.Media.Imaging.TransformedBitmap(p.Image, new System.Windows.Media.ScaleTransform((double)n / p.Image.PixelWidth, (double)n / p.Image.PixelHeight)), System.Windows.Media.PixelFormats.Bgra32, null, 0);
-            int w = small.PixelWidth, h = small.PixelHeight, colour = 0, low = 255, high = 0; var px = new byte[w * h * 4]; small.CopyPixels(px, w * 4, 0);
+            int w = small.PixelWidth, h = small.PixelHeight, colour = 0, low = 255, high = 0; var px = new byte[w * h * 4]; small.CopyPixels(px, w * 4, 0); Pic.Free(small);
             double top = 0, mid = 0; int edge = 0, core = 0;
             for (int y = 0; y < h; y++)
                 for (int x = 0; x < w; x++)
@@ -538,7 +538,7 @@ namespace ItemMaker
         public byte[] Draw(ComfyModel m, PictureUse use, string text, ComfySettings set, bool cut, byte[] pose, int close, Saved[] who, Saved where, int near, Action<string> say, Func<bool> stop, PaintedWords words = null)
         {
             double shape = use.Aspect;
-            if (pose != null && use.Cut && PoseFile(m) != null) { Pic p = new Pic { Bytes = pose }; var i = p.Full(); shape = (double)i.PixelWidth / i.PixelHeight; }   // cut out along its edge, so any shape will do
+            if (pose != null && use.Cut && PoseFile(m) != null) { new Pic { Bytes = pose }.Size(out int pw, out int ph); shape = (double)pw / ph; }   // cut out along its edge, so any shape will do
             m.Size(shape, out int w, out int h); if (words != null) { w = words.W; h = words.H; }
             string Join(params string[] all) => string.Join(", ", all.Select(x => (x ?? "").Trim().Trim(',').Trim()).Where(x => x.Length > 0));
             string yes = Join(set.Always, Join(who.Select(s => s.Words).ToArray()), text, where?.Words, set.Look?.Words, cut ? use.Extra : use.Cut ? "" : use.Extra), no = set.Never;

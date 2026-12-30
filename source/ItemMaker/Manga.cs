@@ -236,7 +236,7 @@ namespace ItemMaker
             const int h = 132; int w = (int)Math.Round(h * aspect); var art = new Artwork { Aspect = aspect, Layers = panels() };
             foreach (Layer l in art.Layers) { l.Color = "#F6DDE4"; l.Line = "#75536A"; l.LineWidth = .16; if (l.W >= aspect) { l.W -= .04; l.H -= .04; } }
             var v = new DrawingVisual(); using (DrawingContext d = v.RenderOpen()) art.Draw(d, w, h, p => p.Image);
-            var r = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32); r.Render(v); r.Freeze(); return icons[key] = Pic.Of(r).Image;
+            var r = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32); r.Render(v); r.Freeze(); icons[key] = Pic.Of(r).Image; Pic.Free(r); return icons[key];
         }
 
         internal static void Forget(string name) { foreach (string k in icons.Keys.Where(k => k.StartsWith(name + "|")).ToList()) icons.Remove(k); }
@@ -249,14 +249,14 @@ namespace ItemMaker
             BitmapSource b = whole.Full(); int w = b.PixelWidth / 2, h = b.PixelHeight; var v = new DrawingVisual(); RenderOptions.SetBitmapScalingMode(v, BitmapScalingMode.HighQuality);
             using (DrawingContext d = v.RenderOpen()) d.DrawImage(b, new Rect(half == 1 ? 0 : w - b.PixelWidth, 0, b.PixelWidth, h));
             var r = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32); r.Render(v); r.Freeze();
-            Pic p = Pic.Of(r); p.Edit = art.Copy(); p.Edit.Half = half; p.Edit.Pair = pair; return p;
+            Pic p = Pic.Of(r); Pic.Free(r, b); p.Edit = art.Copy(); p.Edit.Half = half; p.Edit.Pair = pair; return p;
         }
         /// Two halves next to each other, to look at.
         public static Pic Join(Pic left, Pic right)
         {
             BitmapSource a = left.Full(), b = right.Full(); int h = a.PixelHeight, w = b.PixelWidth * h / b.PixelHeight; var v = new DrawingVisual(); RenderOptions.SetBitmapScalingMode(v, BitmapScalingMode.HighQuality);
             using (DrawingContext d = v.RenderOpen()) { d.DrawImage(a, new Rect(0, 0, a.PixelWidth, h)); d.DrawImage(b, new Rect(a.PixelWidth, 0, w, h)); }
-            var r = new RenderTargetBitmap(a.PixelWidth + w, h, 96, 96, PixelFormats.Pbgra32); r.Render(v); r.Freeze(); return Pic.Of(r);
+            var r = new RenderTargetBitmap(a.PixelWidth + w, h, 96, 96, PixelFormats.Pbgra32); r.Render(v); r.Freeze(); Pic p = Pic.Of(r); Pic.Free(r, a, b); return p;
         }
     }
 

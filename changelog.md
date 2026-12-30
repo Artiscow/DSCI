@@ -19,6 +19,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Updated [docs/shop-and-sharing.md](docs/shop-and-sharing.md) and [docs/item-maker.md](docs/item-maker.md).
   - Changed the rule in [AGENTS.md](AGENTS.md) for checking off backlog items: finished items are marked during the commit round.
 
+### Changed
+- Made the game start much faster with many items, and stopped the in-game Item Maker from freezing the game:
+  - Finished pictures of products and card packs are kept in `BepInEx/cache/CustomItems` and used again at the next start. New and changed ones are made one after another while the game is already running.
+  - Opening an item shows a loading icon while its files are read in the background. Pages, cards, and prizes are only unpacked when they are looked at.
+  - Saving a large card set and reading a zip or folder no longer stop the game, and show their progress.
+  - The pictures in the item list and on the item page are unpacked in the background, and those in the list are kept until their files change. Clicking a card or prize no longer builds the whole list anew.
+  - Imports compare files by size first and in small pieces, and pictures that are not needed any more give their memory back at once.
+  - Removed the `RegisterScreen` warning from the log.
+  - Documented the kept pictures in [README.md](README.md) and [docs/shop-and-sharing.md](docs/shop-and-sharing.md).
+  - Added a picture quality setting, two display bugs, and two remaining loading improvements to [backlog.md](backlog.md).
+
 ### Fixed
 - Fixed the mod disappearing after the game was closed by force or crashed, and large imports freezing the game:
   - The game then restarts itself in a safer graphics mode, where BepInEx did not load. A small BepInEx patcher, `CustomItems.Restart.dll`, now keeps mods loaded in the restarted game. The mod puts it in `BepInEx/patchers` itself.

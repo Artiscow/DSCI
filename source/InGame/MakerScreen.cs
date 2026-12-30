@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using System.Windows.Media.Imaging;
 using CustomItems.Shared;
 using Hshop.UI;
@@ -36,7 +37,7 @@ namespace CustomItems.Maker
         private Slot cover, back, spine;
         private ScrollView scroll;
         private readonly Preview preview = new Preview();
-        private readonly List<Texture2D> thumbs = new List<Texture2D>();
+        private readonly Faces faces = new Faces();
         private bool built, busy;
 
         public MakerScreen(HsUIRoot ui) : base(ui, MakerApp.Screen, "DepthPc") { }
@@ -59,13 +60,14 @@ namespace CustomItems.Maker
             body.Clear();
             body.style.flexDirection = FlexDirection.Row; body.style.alignItems = Align.Stretch;
             body.Pad(0, 0);
-            body.Put(Items(), Form(), aside = Side());
+            body.Put(Items(), Form(), aside = Side(), Opens());
             Root.RegisterCallback<KeyDownEvent>(e =>
             {
                 if (!e.ctrlKey || HsConfirm.IsOpen || panel != null) return;
                 if (e.keyCode == KeyCode.S) { Save(); e.StopPropagation(); }
                 if (e.keyCode == KeyCode.N) { New(); e.StopPropagation(); }
             }, TrickleDown.TrickleDown);
+            Root.schedule.Execute(faces.Next).Every(15);
             built = true;
         }
 
@@ -345,7 +347,7 @@ namespace CustomItems.Maker
             var v = new System.Windows.Media.DrawingVisual();
             using (var d = v.RenderOpen()) { d.PushTransform(new System.Windows.Media.ScaleTransform(3, 3)); d.DrawGeometry(null, new System.Windows.Media.Pen(System.Windows.Media.Brushes.White, 1.7), System.Windows.Media.Geometry.Parse(data)); d.Pop(); }
             var b = new RenderTargetBitmap(84, 84, 96, 96, System.Windows.Media.PixelFormats.Pbgra32); b.Render(v);
-            t = b.Texture; BitmapSource.Textures.Remove(t);
+            t = b.Texture; BitmapSource.Textures.Remove(t); b.Free();
             return icons[data] = t;
         }
 
@@ -354,7 +356,7 @@ namespace CustomItems.Maker
         protected override void OnOpen()
         {
             bar.SetApp(MakerApp.App); bar.SetBrowser(null);
-            if (!Dirty) { if (Item.Dir != null && Directory.Exists(Item.Dir)) Open(Item.Load(Item.Dir, true)); else Open(new Item()); }
+            if (!Dirty && !busy) { if (Item.Dir != null && Directory.Exists(Item.Dir)) Bring(Item.Dir, Item.Name); else Open(new Item()); }
             RefreshList();
         }
         /// What is not saved yet stays as it is until the app is opened again.
@@ -373,6 +375,41 @@ namespace CustomItems.Maker
             foreach (Texture2D t in BitmapSource.Textures) UnityEngine.Object.Destroy(t);
             BitmapSource.Textures.Clear(); ForgetSmall();
             Item = it; if (built && it.Dir != null && Folds.Reveal(it.Dir)) Fold(); Dirty = false; Fill(); Say("", true); scroll.scrollOffset = Vector2.zero; SelectCurrent(); TurnTo(-24, false);
+        }
+
+        private VisualElement opens, spinner; private Label opensText;
+        /// Lies over the page while an item is opened. The old item stays in sight when that takes only a moment.
+        private VisualElement Opens()
+        {
+            opens = Col().Back(Page).Round(10).Put(spinner = Spinner(), opensText = Text("", 17, true, Soft, false).Gap(16)); opens.style.alignItems = Align.Center; opens.style.justifyContent = Justify.Center;
+            opens.style.position = Position.Absolute; opens.style.left = 280; opens.style.top = opens.style.right = opens.style.bottom = 0; opensText.style.maxWidth = Length.Percent(80); opens.Show(false); return opens;
+        }
+        private string wanted;   // the item that is being opened
+        /// Opens an item from its folder. Its pictures are read beside the game, one item at a time: with another choice in between, only the last one is shown.
+        private void Bring(string dir, string name)
+        {
+            bool under = wanted != null; wanted = dir; opensText.text = "Opening \u201C" + name + "\u201D\u2026"; SelectCurrent(); if (under) return;
+            busy = true; save.SetEnabled(false); (Root.panel?.focusController?.focusedElement as VisualElement)?.Blur();
+            opens.style.opacity = 0; opens.Show(true); Plugin.Run(Bringing());
+        }
+        private IEnumerator Bringing()
+        {
+            float began = Time.realtimeSinceStartup; string dir; Task<Item> work;
+            do
+            {
+                string now = dir = wanted; work = Task.Run(() => Read(now));
+                while (!work.IsCompleted) { if (Time.realtimeSinceStartup - began > .12f) opens.style.opacity = 1; yield return null; }
+            }
+            while (dir != wanted);
+            wanted = null; busy = false; save.SetEnabled(true); opens.Show(false);
+            Try("The item could not be opened. ", () => Open(work.GetAwaiter().GetResult())); SelectCurrent();
+        }
+        /// With the pictures that show first already unpacked.
+        private static Item Read(string dir)
+        {
+            Item it = Item.Load(dir, true);
+            foreach (Entry e in it.Entries.OrderBy(e => e.No).Take(it.Format.Id == Sets.Cards ? 1 : 8).Concat(it.Entries.OrderByDescending(e => e.Power).Take(1))) _ = e.Art?.Image;
+            return it;
         }
         public void New() => LeaveItem(() => { Open(new Item()); });
 
@@ -401,16 +438,20 @@ namespace CustomItems.Maker
             for (int i = 0; i < appeal.Count; i++) appeal[i].Set(Item.Appeal.TryGetValue(Rules.Customers[i, 0], out double v) ? v * 100 : (double?)null);
             actions.visible = Item.Dir != null;
             toggle.Rename(Item.On ? "Switch off" : "Switch on");
-            string t = Item.Problem != null ? "Part of this item could not be read: " + Item.Problem.TrimEnd('.') + ". Fill in what is missing and save to repair it."
-                : !Item.On ? "This item is switched off, so the game does not load it."
-                : Item.HasSkin ? "This item has its own skin.png, so in the shop the game uses that instead of the cover, back and spine here." : null;
-            notice.Show(t != null); noticeText.text = t ?? "";
+            ShowNotice();
             code.Hint = "Automatic: " + Sets.CodeFor(Item.Title);
             foreach (Label l in new[] { titleError, coverError, shapeError }) Fail(l, null);
             Entry was = current;
             OpenEntries();
             if (was != null && Item.Entries.Contains(was)) Select(was);
             ShowTags(); ShowFormat();
+        }
+        private void ShowNotice()
+        {
+            string t = Item.Problem != null ? "Part of this item could not be read: " + Item.Problem.TrimEnd('.') + ". Fill in what is missing and save to repair it."
+                : !Item.On ? "This item is switched off, so the game does not load it."
+                : Item.HasSkin ? "This item has its own skin.png, so in the shop the game uses that instead of the cover, back and spine here." : null;
+            notice.Show(t != null); noticeText.text = t ?? "";
         }
 
         private void IdHint() => itemId.Hint = Item.Dir != null ? Item.Id : Item.Title.Length > 0 ? "Automatic: " + ItemFolders.FreeId(Item.Title) : "Automatic, from the title";
@@ -660,7 +701,7 @@ namespace CustomItems.Maker
             {
                 int n = i; bool two = list.Two(n); string which = two ? "pages " + (n + 1) + " and " + (n + 2) : "page " + (n + 1);
                 VisualElement pic = Row().Size(two ? 172 : 118, 122).Round(4); pic.style.justifyContent = Justify.Center; pic.pickingMode = PickingMode.Ignore;
-                if (two) foreach (int h in new[] { n + 1, n }) { BitmapSource b = Item.Pages[h].Image; VisualElement half = Col().Size(122f * b.PixelWidth / b.PixelHeight, 122); half.pickingMode = PickingMode.Ignore; half.Picture(b.Texture); pic.Add(half); } else ShowSmall(pic, Item.Pages[i], true);
+                if (two) foreach (int h in new[] { n + 1, n }) { Item.Pages[h].Size(out int w, out int high); VisualElement half = Col().Size(122f * w / high, 122); half.pickingMode = PickingMode.Ignore; ShowSmall(half, Item.Pages[h], true); pic.Add(half); } else ShowSmall(pic, Item.Pages[i], true);
                 Button B(string icon, string what, bool on, Action act) { VisualElement k = icon == "edit" ? Sign(icon) : new HsIcon(icon); k.style.width = k.style.height = icon == "edit" ? 18 : 16; Button b = Tap(act, k).Size(28, 28); b.tooltip = what; b.SetEnabled(on); return b; }
                 VisualElement row = Row().Put(B("chevron-left", "Move " + which + " earlier", n > 0, () => Move(n, -1)), B("edit", (list.Book ? "Panels, bubbles and text on " : "Put text on ") + which, true, () => Edit(Pages.Open(n), PagesEdited)), B("close", "Remove " + which, true, () => { Pages.Remove(n); PagesEdited(); }), B("chevron-right", "Move " + which + " later", n + list.Long(n) < Item.Pages.Count, () => Move(n, 1)));
                 row.style.justifyContent = Justify.Center;
@@ -760,17 +801,34 @@ namespace CustomItems.Maker
             if (wrong == null && idWrong != null) { wrong = idWrong; at = itemId; }
             if (wrong != null) { HsSfx.Error(); Say("Not saved yet. " + wrong, false); if (at == title) title.Focus(); Root.schedule.Execute(() => scroll.ScrollTo(at)); return; }
 
-            Work("Saving\u2026", () => Try("The item could not be saved. ", () =>
+            bool done = false; Work("Saving\u2026", Saving(() => done = true), () => { if (done) then?.Invoke(); });
+        }
+        /// Drawing and writing the pictures of a large set takes a while. The page rests meanwhile, and the store gets the item when all of it is there.
+        private IEnumerator Saving(Action saved)
+        {
+            int all = Item.Format.IsSet ? Item.Entries.Count : Item.Pages.Count, n = 0; float began = Time.realtimeSinceStartup;
+            Live.Bringing++; scroll.SetEnabled(false); aside.SetEnabled(false);
+            try
             {
-                Item.Save(Plugin.ItemsDir);
+                IEnumerator<int> at = Item.Saving(Plugin.ItemsDir).GetEnumerator();
+                while (true)
+                {
+                    bool more = false, ok = false; Try("The item could not be saved. ", () => { more = at.MoveNext(); ok = true; });
+                    if (!ok) yield break; if (!more) break; n = at.Current;
+                    if (Time.realtimeSinceStartup - began > .012f) { Say(n < all ? "Saving picture " + n + " of " + all + "\u2026" : "Saving\u2026", true); yield return null; began = Time.realtimeSinceStartup; }
+                }
+            }
+            finally { Live.Bringing--; scroll.SetEnabled(true); aside.SetEnabled(true); }
+            Try("The item could not be saved. ", () =>
+            {
                 Dirty = false;
                 string error = Item.On ? Live.Update(Item.Dir) : null;
                 Fill(); RefreshList();
                 if (error != null) Say("Saved, but the game cannot use it yet: " + error + ".", false);
                 else Say(Item.On ? "Saved. It is in the store now, under Custom." : "Saved. It is switched off, so the store does not have it.", true);
                 visit.Show(Item.On && error == null);
-                then?.Invoke();
-            }));
+                saved();
+            });
         }
 
         /// Says what is going on, lets the page show it, and then does it: drawing cards and packs takes a moment.
@@ -779,7 +837,7 @@ namespace CustomItems.Maker
             busy = true; Say(what, true); save.SetEnabled(false);
             Root.schedule.Execute(() => { try { act(); } finally { busy = false; save.SetEnabled(true); } }).StartingIn(60);
         }
-        private void Work(string what, IEnumerator steps) { busy = true; Say(what, true); save.SetEnabled(false); Plugin.Run(Through(steps, wrong => Say(wrong, false), () => { busy = false; save.SetEnabled(true); })); }
+        private void Work(string what, IEnumerator steps, Action then = null) { busy = true; Say(what, true); save.SetEnabled(false); Plugin.Run(Through(steps, wrong => Say(wrong, false), () => { busy = false; save.SetEnabled(true); then?.Invoke(); })); }
         /// Work that takes longer, one step a frame, so the game never stands still long enough for the system to offer to end it.
         private static IEnumerator Through(IEnumerator steps, Action<string> wrong, Action end)
         {
@@ -826,8 +884,7 @@ namespace CustomItems.Maker
 
         public void RefreshList()
         {
-            foreach (Texture2D t in thumbs) UnityEngine.Object.Destroy(t);
-            thumbs.Clear(); list.Clear(); rows.Clear(); heads.Clear(); itemChecks.Clear(); folderChecks.Clear(); listed.Clear(); inFolder.Clear(); var faults = new Dictionary<string, int>();
+            faces.Begin(); list.Clear(); rows.Clear(); heads.Clear(); faults.Clear(); itemChecks.Clear(); folderChecks.Clear(); listed.Clear(); inFolder.Clear();
             List<Item> all = ItemFolders.All().Select(d => Item.Load(d, false)).ToList();
             foreach (var part in Folds.Of(all))
             {
@@ -836,13 +893,22 @@ namespace CustomItems.Maker
             {
                 string dir = it.Dir; bool twin = it.On && all.Any(o => o != it && o.On && o.Id == it.Id);
                 listed.Add((dir, under));
-                Texture2D img = Thumb(Item.Find(dir, "cover") ?? Item.Find(dir, "pack") ?? Item.Find(dir, "header"));
-                bool broken = twin || it.Problem != null || it.Format.IsSet && it.Entries.Count == 0 || img == null && !it.Format.IsSet && !(it.Format.Id == "prop" && Shape3D.Find(dir) != null);
-                if (broken) faults[under] = (faults.TryGetValue(under, out int f0) ? f0 : 0) + 1;
-                VisualElement pic = Col().Size(38, 50).Round(4).Back(Panel).Gap(0, 10); pic.style.flexShrink = 0; if (img != null) pic.Picture(img);
-                VisualElement text = Col().Put(Text(it.Name, 15, true, null, false), Text(twin ? "Same ID as another item" : broken ? "Needs fixing" : it.Format.Name + (it.On ? "" : ", off"), 14, false, broken ? Bad : Soft, false)); text.style.flexShrink = 1; text.style.flexGrow = 1; text.style.minWidth = 0;
+                string face = Item.Find(dir, "cover") ?? Item.Find(dir, "pack") ?? Item.Find(dir, "header"); bool broken = false;
+                Label state = Text(it.Format.Name + (it.On ? "" : ", off"), 14, false, Soft, false);
+                void Broken() { if (broken) return; broken = true; faults[under] = (faults.TryGetValue(under, out int n) ? n : 0) + 1; state.text = twin ? "Same ID as another item" : "Needs fixing"; state.style.color = Bad; }
+                if (twin || it.Problem != null || it.Format.IsSet && it.Entries.Count == 0) Broken();
+                VisualElement pic = Col().Size(38, 50).Round(4).Back(Panel).Gap(0, 10); pic.style.flexShrink = 0;
+                bool listing = true; void Shown(Texture2D img)
+                {
+                    if (img != null) { pic.Picture(img); return; }
+                    if (it.Format.IsSet || it.Format.Id == "prop" && Shape3D.Find(dir) != null) return;
+                    Broken(); if (!listing) About();   // it turned out only now, so the folders count it too
+                }
+                if (face != null) faces.Get(face, Shown); else Shown(null);
+                listing = false;
+                VisualElement text = Col().Put(Text(it.Name, 15, true, null, false), state); text.style.flexShrink = 1; text.style.flexGrow = 1; text.style.minWidth = 0;
                 bool shift = false;
-                Button b = Tap(() => { if (dragged) { dragged = false; return; } if (selecting) { SelectOne(dir, shift || !selectedDirs.Contains(dir), shift); return; } if (dir != Item.Dir) LeaveItem(() => Open(Item.Load(dir, true))); }, pic, text).Pad(6, 8).Gap(0, 0, 3); b.style.justifyContent = Justify.FlexStart; b.style.opacity = it.On ? 1 : .6f; b.userData = dir; b.style.marginLeft = Folds.Depth(under) * 10;
+                Button b = Tap(() => { if (dragged) { dragged = false; return; } if (selecting) { SelectOne(dir, shift || !selectedDirs.Contains(dir), shift); return; } if (dir == (wanted ?? Item.Dir)) return; if (wanted != null) Bring(dir, it.Name); else LeaveItem(() => Bring(dir, it.Name)); }, pic, text).Pad(6, 8).Gap(0, 0, 3); b.style.justifyContent = Justify.FlexStart; b.style.opacity = it.On ? 1 : .6f; b.userData = dir; b.style.marginLeft = Folds.Depth(under) * 10;
                 b.RegisterCallback<PointerDownEvent>(e => shift = e.shiftKey, TrickleDown.TrickleDown);
                 VisualElement itemLine = b;
                 if (selecting)
@@ -867,32 +933,21 @@ namespace CustomItems.Maker
             line.Put(fold, change); line.style.marginLeft = (Folds.Depth(folder) - 1) * 10; line.style.flexShrink = 0;
             list.Insert(head, line); rows.Add((line, Folds.Outer(folder))); heads[folder] = (arrow, about, all.Count(i => Folds.In(i, folder)));
             }
-            foreach (var h in heads) h.Value.Item2.text = Folds.About(h.Key, h.Value.Item3, faults.Where(f => (f.Key + "/").StartsWith(h.Key + "/", StringComparison.OrdinalIgnoreCase)).Sum(f => f.Value));
-            Fold();
+            faces.End(); About(); Fold();
             listEmpty.Show(list.childCount == 0);
             selectedDirs.IntersectWith(listed.Select(i => i.Dir)); selectedFolders.RemoveWhere(f => !inFolder.TryGetValue(f, out List<string> has) || has.Count > 0);
             SelectCurrent(); BatchButtons();
         }
-        private readonly List<(VisualElement, string)> rows = new List<(VisualElement, string)>(); private readonly Dictionary<string, (VisualElement, Label, int)> heads = new Dictionary<string, (VisualElement, Label, int)>();
+        private readonly List<(VisualElement, string)> rows = new List<(VisualElement, string)>(); private readonly Dictionary<string, (VisualElement, Label, int)> heads = new Dictionary<string, (VisualElement, Label, int)>(); private readonly Dictionary<string, int> faults = new Dictionary<string, int>();
+        /// What lies in each folder, and how much of it needs fixing.
+        private void About() { foreach (var h in heads) h.Value.Item2.text = Folds.About(h.Key, h.Value.Item3, faults.Where(f => (f.Key + "/").StartsWith(h.Key + "/", StringComparison.OrdinalIgnoreCase)).Sum(f => f.Value)); }
         /// Shows and hides the items by which folders are open.
         private void Fold()
         {
             foreach (var r in rows) r.Item1.Show(!Folds.Hidden(r.Item2));
             foreach (var h in heads) h.Value.Item1.style.rotate = new Rotate(new Angle(Folds.Closed(h.Key) ? -90 : 0));
         }
-        private void SelectCurrent() { if (!built) return; foreach (VisualElement e in list.Children()) e.Back(Item.Dir != null && e.userData is string dir && dir == Item.Dir ? White : None); }
-
-        private Texture2D Thumb(string path, int high = 100)
-        {
-            if (path == null) return null;
-            try
-            {
-                var b = new BitmapImage(); b.BeginInit(); b.DecodePixelHeight = high; b.StreamSource = new MemoryStream(File.ReadAllBytes(path)); b.EndInit();
-                Texture2D t = b.Texture; BitmapSource.Textures.Remove(t); thumbs.Add(t);
-                return t;
-            }
-            catch (Exception) { return null; }
-        }
+        private void SelectCurrent() { if (!built) return; string at = wanted ?? Item.Dir; foreach (VisualElement e in list.Children()) e.Back(at != null && e.userData is string dir && dir == at ? White : None); }
 
         // ---- small things
 

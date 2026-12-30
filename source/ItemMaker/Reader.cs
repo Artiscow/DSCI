@@ -33,18 +33,19 @@ namespace ItemMaker
         /// Two pages that face each other. Page 0 is the title page; numbers after the last page are the inside of the cover.
         private static Pic Spread(Item it, int left, int right)
         {
-            double aspect = Math.Max(.4, Math.Min(1.2, it.Format.W / it.Format.H)), h = High, w = Math.Round(h * aspect);
+            double aspect = Math.Max(.4, Math.Min(1.2, it.Format.W / it.Format.H)), h = High, w = Math.Round(h * aspect); var used = new List<BitmapSource>();
             var v = new DrawingVisual(); RenderOptions.SetBitmapScalingMode(v, BitmapScalingMode.HighQuality);
             using (DrawingContext d = v.RenderOpen())
             {
-                Page(d, it, left, true, w, h); d.PushTransform(new TranslateTransform(w, 0)); Page(d, it, right, false, w, h); d.Pop();
+                Page(d, it, left, true, w, h, used); d.PushTransform(new TranslateTransform(w, 0)); Page(d, it, right, false, w, h, used); d.Pop();
                 // the fold
                 for (int i = 0; i < 14; i++) d.DrawRectangle(new SolidColorBrush(Color.FromArgb((byte)(7), 40, 25, 35)), null, new Rect(w - w * .045 * (i + 1) / 14, 0, w * .09 * (i + 1) / 14, h));
                 d.DrawRectangle(new SolidColorBrush(Color.FromArgb(70, 40, 25, 35)), null, new Rect(w - 1, 0, 2, h));
             }
-            var r = new RenderTargetBitmap((int)w * 2, (int)h, 96, 96, PixelFormats.Pbgra32); r.Render(v); r.Freeze(); return Pic.Of(r);
+            var r = new RenderTargetBitmap((int)w * 2, (int)h, 96, 96, PixelFormats.Pbgra32); r.Render(v); r.Freeze(); Pic p = Pic.Of(r); used.Add(r); Pic.Free(used.ToArray()); return p;
         }
-        private static void Page(DrawingContext d, Item it, int n, bool left, double w, double h)
+        /// Used: gets the pictures that are not needed any more once everything is drawn.
+        private static void Page(DrawingContext d, Item it, int n, bool left, double w, double h, List<BitmapSource> used)
         {
             d.DrawRectangle(new SolidColorBrush(Sheet), null, new Rect(0, 0, w, h));
             if (n > it.Pages.Count) return;
@@ -53,12 +54,12 @@ namespace ItemMaker
                 // the title page: the cover in grey, the title and the circle
                 if (it.Cover != null)
                 {
-                    BitmapSource b = Tones.See(it.Cover, "grey", 1, p => p.Full()); it.Cover.Toned = null; var box = new Rect(w * .17, h * (1 - .36 - .52), w * .66, h * .52); double k = Math.Max(box.Width / b.PixelWidth, box.Height / b.PixelHeight), bw = b.PixelWidth * k, bh = b.PixelHeight * k;
+                    BitmapSource b = Tones.See(it.Cover, "grey", 1, p => { BitmapSource f = p.Full(); used.Add(f); return f; }); used.Add(b); it.Cover.Toned = null; var box = new Rect(w * .17, h * (1 - .36 - .52), w * .66, h * .52); double k = Math.Max(box.Width / b.PixelWidth, box.Height / b.PixelHeight), bw = b.PixelWidth * k, bh = b.PixelHeight * k;
                     d.PushClip(Geometry.Parse(FormattableString.Invariant($"M{box.X:0.##},{box.Y:0.##} L{box.X + box.Width:0.##},{box.Y:0.##} L{box.X + box.Width:0.##},{box.Y + box.Height:0.##} L{box.X:0.##},{box.Y + box.Height:0.##} Z"))); d.DrawImage(b, new Rect(box.X + (box.Width - bw) / 2, box.Y + (box.Height - bh) / 2, bw, bh)); d.Pop();
                 }
                 Write(d, it.Title, .034, .5, .27, w, h); Write(d, it.Circle, .019, .5, .205, w, h); return;
             }
-            Pic page = it.Pages[n - 1]; BitmapSource full = page.Full(); double shape = (double)full.PixelWidth / full.PixelHeight, aw = w * .88, ah = h * .9;
+            Pic page = it.Pages[n - 1]; BitmapSource full = page.Full(); used.Add(full); double shape = (double)full.PixelWidth / full.PixelHeight, aw = w * .88, ah = h * .9;
             if (aw / shape < ah) ah = aw / shape; else aw = ah * shape;
             double x = (left ? .045 * w : w - .045 * w - w * .88) + (w * .88 - aw) / 2;
             // the halves of a picture across two pages have no margin at the fold

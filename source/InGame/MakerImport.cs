@@ -3,6 +3,8 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Hshop.UI;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -97,8 +99,15 @@ namespace CustomItems.Maker
             }
             private IEnumerator Reading(string path)
             {
-                Import next = Import.Read(path); Forget(); found = next; loose = found.Loose();
-                foreach (Import.Found f in found.Items) Add(f.Picture, f.Title, f.Type + (f.Under.Length > 0 ? (f.Type.Length > 0 ? ", in " : "In ") + f.Under : ""), f.Problem ?? (f.Same ? "You already have this one." : f.Have != null ? "You have another version of it. " + f.Note : f.Note), !f.Can, f.Take, f.Can && !f.Same);
+                // unpacking and comparing happen beside the game
+                string now = null, shown = null; Task<Import> reading = Task.Run(() => Import.Read(path, s => Volatile.Write(ref now, s)));
+                while (!reading.IsCompleted) { string s = Volatile.Read(ref now); if (s != shown) Say(shown = s, true); yield return null; }
+                Import next = reading.GetAwaiter().GetResult(); Forget(); found = next; loose = found.Loose(); float began = Time.realtimeSinceStartup;
+                foreach (Import.Found f in found.Items)
+                {
+                    if (Time.realtimeSinceStartup - began > .012f) { yield return null; began = Time.realtimeSinceStartup; }
+                    Add(f.Picture, f.Title, f.Type + (f.Under.Length > 0 ? (f.Type.Length > 0 ? ", in " : "In ") + f.Under : ""), f.Problem ?? (f.Same ? "You already have this one." : f.Have != null ? "You have another version of it. " + f.Note : f.Note), !f.Can, f.Take, f.Can && !f.Same);
+                }
                 back.Show(false); close.Show(true); modeRow.Show(loose.Count > 1); ShowMode();
                 if (found.Items.Count == 0) Say("There are no items or pictures in \u201C" + found.Name + "\u201D.", false); else if (found.Cut) Say("This folder is very large, so only a part of it was searched. Choose a folder closer to the items.", false);
                 if (wanted && loose.Count > 1) for (IEnumerator p = Preparing(); p.MoveNext();) yield return null;

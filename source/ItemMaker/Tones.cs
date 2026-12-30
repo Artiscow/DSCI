@@ -26,8 +26,9 @@ namespace ItemMaker
             foreach (var kv in p.Toned) if (kv.Key == key) return kv.Value;
             BitmapSource b = null;
             if (small) foreach (var kv in p.Toned) if (kv.Key == look + step) b = kv.Value;
-            b = b ?? Print(p.Full(), look, Math.Pow(1.18, step));
-            if (small && b.PixelHeight > plain.PixelHeight) { double k = (double)plain.PixelHeight / b.PixelHeight; b = new TransformedBitmap(b, new ScaleTransform(k, k)); b.Freeze(); }
+            bool fresh = b == null;
+            if (fresh) { BitmapSource whole = small ? p.Full() : plain; b = Print(whole, look, Math.Pow(1.18, step)); if (small) Pic.Free(whole); }
+            if (small && b.PixelHeight > plain.PixelHeight) { double k = (double)plain.PixelHeight / b.PixelHeight; BitmapSource large = b; b = new TransformedBitmap(large, new ScaleTransform(k, k)); b.Freeze(); if (fresh) Pic.Free(large); }
             while (p.Toned.Count > 2) p.Toned.RemoveAt(0);
             p.Toned.Add(new KeyValuePair<string, BitmapSource>(key, b)); return b;
         }

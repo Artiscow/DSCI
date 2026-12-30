@@ -212,7 +212,8 @@ namespace ItemMaker
         internal void FrameZoom(double zoom) { Rect f = Frame(); double cx = f.X + f.Width / 2, cy = f.Y + f.Height / 2; Zoom = Math.Max(1, Math.Min(5, zoom)); Rect n = Frame(); FrameTo(cx - n.Width / 2, cy - n.Height / 2); }
 
         public Artwork Copy() { var a = (Artwork)MemberwiseClone(); a.Layers = Layers.Select(l => l.Copy()).ToList(); return a; }
-        public bool Plain => Base != null && Tone.Length == 0 && (Tall == 0 || Tall == Base.Full().PixelHeight) && Layers.Count == 0 && Zoom == 1 && Math.Abs(Aspect - (double)Base.Image.PixelWidth / Base.Image.PixelHeight) < .004;
+        public bool Plain => Base != null && Tone.Length == 0 && Layers.Count == 0 && Zoom == 1 && Math.Abs(Aspect - (double)Base.Image.PixelWidth / Base.Image.PixelHeight) < .004 && (Tall == 0 || Tall == High(Base));
+        private static int High(Pic p) { p.Size(out int _, out int h); return h; }
 
         internal void Draw(DrawingContext d, double w, double h, Func<Pic, BitmapSource> full)
         {
@@ -242,28 +243,31 @@ namespace ItemMaker
             var v = new DrawingVisual(); RenderOptions.SetBitmapScalingMode(v, BitmapScalingMode.HighQuality);
             using (DrawingContext d = v.RenderOpen()) Draw(d, w, hh, Full);
             var r = new RenderTargetBitmap(w, hh, 96, 96, PixelFormats.Pbgra32); r.Render(v); r.Freeze();
-            Pic made = Pic.Of(r); made.Edit = this; foreach (Pic p in pictures.Keys) p.Toned = null;   // large, and quickly made again
+            Pic made = Pic.Of(r); made.Edit = this; Pic.Free(r); Pic.Free(pictures.Values.ToArray());
+            foreach (Pic p in pictures.Keys) { if (p.Toned != null) Pic.Free(p.Toned.Select(t => t.Value).ToArray()); p.Toned = null; }   // large, and quickly made again
             if (Twin != null) { Artwork t = Copy(); t.Base = Twin; t.Twin = null; Pic m = t.Render(); made.Mosaic = m.Bytes; made.MosaicExt = m.Ext; }
             return made;
         }
 
         // ---- kept in the item's folder "edit", so that the words can be changed later
 
-        internal static void Keep(string folder, IEnumerable<KeyValuePair<string, Pic>> made)
+        /// One picture a step.
+        internal static IEnumerable<int> Keep(string folder, IEnumerable<KeyValuePair<string, Pic>> made)
         {
-            var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase); int done = 0;
             foreach (var kv in made)
             {
                 Artwork a = kv.Value.Edit; string name = kv.Key; Directory.CreateDirectory(folder);
-                void Put(string f, byte[] b) { files.Add(f); string to = Path.Combine(folder, f); if (!(File.Exists(to) && new FileInfo(to).Length == b.Length && File.ReadAllBytes(to).SequenceEqual(b))) File.WriteAllBytes(to, b); }
+                void Put(string f, byte[] b) { files.Add(f); string to = Path.Combine(folder, f); if (!Bytes.Same(to, b)) File.WriteAllBytes(to, b); }
                 string Give(string n, Pic p) { if (p == null) return null; Put(n + p.Ext, p.Bytes); return n + p.Ext; }
                 var layers = new List<object>(); int i = 0;
                 foreach (Layer l in a.Layers) { Dictionary<string, object> j = l.ToJson(); if (l.Image != null) j["image"] = Give(name + "-" + ++i, l.Image); layers.Add(j); }
                 var o = new Dictionary<string, object> { { "made", Mark(kv.Value.Bytes) }, { "base", Give(name, a.Base) }, { "twin", Give(name + "-0", a.Twin) }, { "paper", a.Paper }, { "aspect", Math.Round(a.Aspect, 5) }, { "zoom", Math.Round(a.Zoom, 4) }, { "x", Math.Round(a.X, 4) }, { "y", Math.Round(a.Y, 4) }, { "half", a.Half }, { "pair", a.Pair }, { "tone", a.Tone }, { "layers", layers } };
                 Put(name + ".json", new System.Text.UTF8Encoding(false).GetBytes(JsonText.Write(o)));
+                yield return ++done;
             }
             // what earlier edits left
-            if (!Directory.Exists(folder)) return;
+            if (!Directory.Exists(folder)) yield break;
             foreach (string f in Directory.GetFiles(folder)) if (!files.Contains(Path.GetFileName(f)) && Regex.IsMatch(Path.GetFileName(f), "^(cover|back|spine|[np][0-9]+)(-[0-9]+)?\\.(png|jpe?g|json)$")) File.Delete(f);
             if (!Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
         }
@@ -325,7 +329,7 @@ namespace ItemMaker
         public Pic Make(bool rim)
         {
             BitmapSource img = Card ? Prints.Card(Item, Entry) : Pic.Image; double edge = rim ? Edge : 0;
-            if (!rim && !Round) return Card ? Pic.Of(img) : Pic;
+            if (!rim && !Round) { if (!Card) return Pic; Pic whole = Pic.Of(img); Pic.Free(img); return whole; }
             double k = Side / Math.Max(img.PixelWidth, img.PixelHeight), w = img.PixelWidth * k, h = img.PixelHeight * k; if (Round) w = h = Side;
             var o = Round || Card ? CustomItems.Shared.Outline.Rect() : Pic.Outline;
             double left = Math.Min(1, Math.Max(0, o.X.Min())), top = Math.Min(1, Math.Max(0, o.Y.Min())), right = Math.Min(1, o.X.Max()), bottom = Math.Min(1, o.Y.Max());
@@ -350,14 +354,14 @@ namespace ItemMaker
                 }
             }
             var r = new RenderTargetBitmap(pw, ph, 96, 96, PixelFormats.Pbgra32); r.Render(v); r.Freeze();
-            return Pic.Of(r);
+            Pic made = Pic.Of(r); Pic.Free(r, Card ? img : null); return made;
         }
 
         /// The first or last part of the picture that is not see-through, 0..1.
         private static double Seen(BitmapSource img, bool across, bool last)
         {
             double k = Math.Min(1, 200.0 / Math.Max(img.PixelWidth, img.PixelHeight));
-            var s = new FormatConvertedBitmap(new TransformedBitmap(img, new ScaleTransform(k, k)), PixelFormats.Bgra32, null, 0); int w = s.PixelWidth, h = s.PixelHeight; var px = new byte[w * h * 4]; s.CopyPixels(px, w * 4, 0);
+            var s = new FormatConvertedBitmap(new TransformedBitmap(img, new ScaleTransform(k, k)), PixelFormats.Bgra32, null, 0); int w = s.PixelWidth, h = s.PixelHeight; var px = new byte[w * h * 4]; s.CopyPixels(px, w * 4, 0); Pic.Free(s);
             int n = across ? w : h, m = across ? h : w;
             for (int i = 0; i < n; i++) { int a = last ? n - 1 - i : i; for (int b = 0; b < m; b++) if (px[(across ? b * w + a : a * w + b) * 4 + 3] > 40) return last ? (a + 1.0) / n : (double)a / n; }
             return last ? 1 : 0;

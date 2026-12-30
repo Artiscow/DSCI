@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Media.Imaging;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -14,25 +14,40 @@ namespace CustomItems.Maker
     /// Small pictures of pages, cards and prizes, and putting them in another order.
     internal partial class MakerScreen
     {
-        private readonly Dictionary<Pic, Texture2D> small = new Dictionary<Pic, Texture2D>(); private readonly Queue<(VisualElement, Pic, bool)> smallWaits = new Queue<(VisualElement, Pic, bool)>();
+        private readonly Dictionary<Pic, Texture2D> small = new Dictionary<Pic, Texture2D>(); private readonly List<(VisualElement On, Pic Of, bool Whole)> smallWaits = new List<(VisualElement, Pic, bool)>(); private readonly List<(Pic Of, Task<BitmapImage> Work)> smallWork = new List<(Pic, Task<BitmapImage>)>();
         /// A small picture, as soon as it is its turn: hundreds of them at once would stop the game.
-        private void ShowSmall(VisualElement on, Pic p, bool whole) { if (p == null) return; if (small.TryGetValue(p, out Texture2D t)) on.Picture(t, whole); else smallWaits.Enqueue((on, p, whole)); }
+        private void ShowSmall(VisualElement on, Pic p, bool whole) { if (p == null) return; if (small.TryGetValue(p, out Texture2D t)) on.Picture(t, whole); else smallWaits.Add((on, p, whole)); }
+        /// They are unpacked beside the game, a few at a time.
         private void NextSmall()
         {
-            float began = Time.realtimeSinceStartup;
-            while (smallWaits.Count > 0 && Time.realtimeSinceStartup - began < .012f)
+            if (smallWaits.Count == 0 && smallWork.Count == 0) return;
+            float began = Time.realtimeSinceStartup; var damaged = new List<Pic>();
+            for (int n = 0; n < smallWork.Count && Time.realtimeSinceStartup - began < .008f; )
             {
-                var (on, p, whole) = smallWaits.Dequeue(); if (on.panel == null) continue;
-                if (!small.TryGetValue(p, out Texture2D t))
-                {
-                    try { var b = new BitmapImage { DecodePixelHeight = 244, StreamSource = new MemoryStream(p.Bytes) }; b.BeginInit(); b.EndInit(); t = b.Texture; BitmapSource.Textures.Remove(t); b.Free(); }
-                    catch (Exception) { t = null; }
-                    small[p] = t;
-                }
-                on.Picture(t, whole);
+                var (p, work) = smallWork[n]; if (!work.IsCompleted) { n++; continue; }
+                smallWork.RemoveAt(n); small[p] = null; BitmapImage b = work.Result ?? Faces.Unpack(p.Bytes, 244); if (b == null) { damaged.Add(p); continue; }   // what did not work beside the game gets a second try here
+                try { small[p] = Faces.Picture(b); } catch (Exception) { }
             }
+            smallWaits.RemoveAll(w =>
+            {
+                if (w.On.panel == null) return true;
+                if (small.TryGetValue(w.Of, out Texture2D t)) { w.On.Picture(t, w.Whole); return true; }
+                if (smallWork.Count < Faces.AtOnce && smallWork.All(x => x.Of != w.Of)) { byte[] from = w.Of.Bytes; smallWork.Add((w.Of, Task.Run(() => Faces.Unpack(from, 244)))); }
+                return false;
+            });
+            if (damaged.Count > 0 && hosted == null) Damaged(damaged);
         }
-        private void ForgetSmall() { smallWaits.Clear(); foreach (Texture2D t in small.Values) if (t != null) UnityEngine.Object.Destroy(t); small.Clear(); }
+        /// Pictures of a saved item are only unpacked here, so it turns out late that one cannot be read. A card or prize needs a new one then, a page keeps its file.
+        private void Damaged(List<Pic> those)
+        {
+            foreach (Entry e in Item.Entries.Where(e => those.Contains(e.Art))) { if (e.Own == e.Art) e.Own = null; e.Art = null; }
+            Item.Problem = Item.Problem ?? "one of its pictures is damaged"; ShowNotice(); RefreshEntries();
+        }
+        private void ForgetSmall()
+        {
+            smallWaits.Clear(); foreach (var w in smallWork) w.Work.ContinueWith(t => t.Result?.Free()); smallWork.Clear();
+            foreach (Texture2D t in small.Values) if (t != null) UnityEngine.Object.Destroy(t); small.Clear();
+        }
 
         /// Pictures that can be dragged to another place: the picture follows the pointer, and an outline shows where it would land. The others stand still meanwhile.
         private class Sorter

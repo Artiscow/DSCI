@@ -90,9 +90,12 @@ namespace ItemMaker
         private const int MostDirs = 20000, MostItems = 2000; private const long MostBytes = 4000000000;
         private static readonly string[] Pics = { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp" };
 
-        public static Import Read(string path)
+        private Action<string> tell;
+
+        /// Tell: hears what is going on, for people. All of it can run beside the window's own thread.
+        public static Import Read(string path, Action<string> tell = null)
         {
-            var i = new Import();
+            var i = new Import { tell = tell };
             try { i.Open(path); return i; } catch (Exception) { i.Dispose(); throw; }
         }
 
@@ -114,7 +117,9 @@ namespace ItemMaker
                 try { Unpack(path); } catch (InvalidDataException) { throw new Exception(Path.GetFileName(path) + " is not a zip file, or it is damaged."); }
             }
             Look(root, 0);
-            foreach (Found f in Items) Compare(f);
+            if (Items.Count == 0) return;
+            Dictionary<string, string> here = ItemFolders.ById(); int n = 0;
+            foreach (Found f in Items) { tell?.Invoke("Comparing " + ++n + " of " + Items.Count + " with your items\u2026"); Compare(f, here); }
         }
 
         private void Unpack(string path)
@@ -122,9 +127,10 @@ namespace ItemMaker
             using (ZipArchive z = ZipFile(path))
             {
                 if (z.Entries.Count > 100000 || z.Entries.Sum(e => e.Length) > MostBytes) throw new Exception("This file is too large to be items for the game.");
-                string home = Path.GetFullPath(temp) + Path.DirectorySeparatorChar; long all = 0; var part = new byte[81920];
+                string home = Path.GetFullPath(temp) + Path.DirectorySeparatorChar; long all = 0; var part = new byte[81920]; int count = 0;
                 foreach (ZipArchiveEntry e in z.Entries)
                 {
+                    tell?.Invoke("Unpacking " + ++count + " of " + z.Entries.Count + "\u2026");
                     string name = e.FullName.Replace('\\', '/');
                     if (name.EndsWith("/") || !Export.Belongs(name) && !Pics.Contains(Path.GetExtension(name).ToLowerInvariant())) continue;
                     if (name.Contains(":") || name.Split('/').Any(p => p == ".." || p.Trim().Length == 0)) continue;   // never outside its folder
@@ -143,6 +149,7 @@ namespace ItemMaker
         private void Look(string dir, int depth)
         {
             if (++dirs > MostDirs || Items.Count >= MostItems) { Cut = true; return; }
+            if (Items.Count > 0) tell?.Invoke("Looking for items, " + Items.Count + " found so far\u2026");
             string[] files, inside;
             try { files = Directory.GetFiles(dir); inside = Directory.GetDirectories(dir).Where(d => (File.GetAttributes(d) & FileAttributes.ReparsePoint) == 0 && !Path.GetFileName(d).StartsWith(".") && !Path.GetFileName(d).StartsWith("$")).OrderBy(d => d, StringComparer.OrdinalIgnoreCase).ToArray(); }
             catch (Exception) { return; }
@@ -345,23 +352,24 @@ namespace ItemMaker
             Item copy = it.Twin(); foreach (int n in copy.Saving(folder)) yield return n;
             foreach (string file in Directory.GetFiles(copy.Dir, "*", SearchOption.AllDirectories)) f.Files[file.Substring(copy.Dir.Length + 1).Replace('\\', '/')] = file;
             f.Files.Remove("item.json"); f.Data = Json.Read(File.ReadAllText(Path.Combine(copy.Dir, "item.json"))) as Dictionary<string, object>;
-            f.Title = f.Folder = it.Title; f.Type = it.Format.Name; f.Id = IdFor(it); Compare(f);
+            f.Title = f.Folder = it.Title; f.Type = it.Format.Name; f.Id = IdFor(it); Compare(f, ItemFolders.ById());
         }
 
         // ---- adding
 
-        /// Is there an item with this id already, and is it the same?
-        private static void Compare(Found f)
+        /// Is there an item with this id already, and is it the same? Here: the items by their ids.
+        private static void Compare(Found f, Dictionary<string, string> here)
         {
             if (!f.Can) return;
-            f.Have = ItemFolders.Other(f.Id, null, false);
-            if (f.Have == null) return;
+            if (!here.TryGetValue(ItemFolders.Bare(f.Id), out f.Have)) return;
             try
             {
                 Dictionary<string, object> a = new Dictionary<string, object>(f.Data), b = Json.Read(File.ReadAllText(Path.Combine(f.Have, "item.json")).TrimStart('\uFEFF')) as Dictionary<string, object>;
                 a.Remove("id"); b.Remove("id");
                 string Sorted(Dictionary<string, object> d) => JsonText.Write(d.OrderBy(k => k.Key, StringComparer.Ordinal).ToDictionary(k => k.Key, k => k.Value));
-                f.Same = Sorted(a) == Sorted(b) && f.Files.Where(x => !x.Key.StartsWith("edit/")).All(x => { var m = new FileInfo(Path.Combine(f.Have, x.Key)); return m.Exists && m.Length == new FileInfo(x.Value).Length && File.ReadAllBytes(m.FullName).SequenceEqual(File.ReadAllBytes(x.Value)); });
+                // All sizes first: most changes show there already, without reading a picture.
+                List<string[]> pairs = f.Files.Where(x => !x.Key.StartsWith("edit/")).Select(x => new[] { Path.Combine(f.Have, x.Key), x.Value }).ToList();
+                f.Same = Sorted(a) == Sorted(b) && pairs.All(p => File.Exists(p[0]) && new FileInfo(p[0]).Length == new FileInfo(p[1]).Length) && pairs.All(p => Bytes.Same(p[0], p[1]));
             }
             catch (Exception) { }
             if (f.Same) f.Take = false;

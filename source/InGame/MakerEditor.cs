@@ -89,7 +89,7 @@ namespace CustomItems.Maker
             {
                 int to = At + by; if (to < 0 || to >= shots.Count) return;
                 At = to; Lens.Reset(); Drop();
-                try { texture = shots[At].Pic().Full().Texture; BitmapSource.Textures.Remove(texture); } catch (Exception) { }
+                try { BitmapSource full = shots[At].Pic().Full(); texture = full.Texture; BitmapSource.Textures.Remove(texture); full.Free(); } catch (Exception) { }
                 image.Picture(texture); image.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100)); caption.text = shots[At].Name; before.SetEnabled(At > 0); after.SetEnabled(At < shots.Count - 1); Place();
             }
             internal void Zoom(double k, double x, double y) { Lens.By(k, x, y, 16); Place(); }

@@ -51,7 +51,7 @@ namespace ItemMaker
 
         private static byte[] Pixels(byte[] picture, out int w, out int h)
         {
-            var b = new FormatConvertedBitmap(new Pic { Bytes = picture }.Full(), PixelFormats.Bgra32, null, 0); w = b.PixelWidth; h = b.PixelHeight; var px = new byte[w * h * 4]; b.CopyPixels(px, w * 4, 0); return px;
+            var b = new FormatConvertedBitmap(new Pic { Bytes = picture }.Full(), PixelFormats.Bgra32, null, 0); w = b.PixelWidth; h = b.PixelHeight; var px = new byte[w * h * 4]; b.CopyPixels(px, w * 4, 0); Pic.Free(b); return px;
         }
 
         /// The letters as a depth picture: near and light, with soft edges.
@@ -132,7 +132,7 @@ namespace ItemMaker
         {
             Match(p.Bytes, out int w, out int h); if (l.Kind == "picture") Back(l);
             double k = w > 0 ? l.Size / Scale(l, w, h) : 0; if (k == 0) { l.Extent(out double ew, out double _); k = ew / p.Image.PixelWidth; }
-            var full = p.Full(); l.Kind = "picture"; l.Image = p; l.W = l.PaintW = full.PixelWidth * k; l.H = full.PixelHeight * k; l.Look = look.Trim();
+            p.Size(out int pw, out int ph); l.Kind = "picture"; l.Image = p; l.W = l.PaintW = pw * k; l.H = ph * k; l.Look = look.Trim();
         }
         /// The words as they were before, but as large as they are now.
         public static void Back(Layer l) { if (l.PaintW > 0) l.Size *= l.W / l.PaintW; l.Kind = "text"; l.Image = null; l.PaintW = 0; }

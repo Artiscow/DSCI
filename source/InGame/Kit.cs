@@ -190,6 +190,19 @@ namespace CustomItems.Maker
             return e;
         }
 
+        /// The sign for waiting; whoever shows it turns it.
+        public static VisualElement Spinner()
+        {
+            var e = new VisualElement { pickingMode = PickingMode.Ignore }.Size(54, 54);
+            e.generateVisualContent += m =>
+            {
+                Painter2D d = m.painter2D; d.lineWidth = 5; d.lineCap = LineCap.Round; var middle = new Vector2(27, 27);
+                d.strokeColor = Line; d.BeginPath(); d.Arc(middle, 23, 0, 360); d.Stroke();
+                d.strokeColor = Berry; d.BeginPath(); d.Arc(middle, 23, -90, 0); d.Stroke();
+            };
+            return e;
+        }
+
         public static ScrollView Scroll()
         {
             var s = new ScrollView(ScrollViewMode.Vertical) { horizontalScrollerVisibility = ScrollerVisibility.Hidden };

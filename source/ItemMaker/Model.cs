@@ -132,7 +132,20 @@ namespace ItemMaker
         }
         internal bool Seen => image != null;
         /// Gives the memory of a picture back that was only looked at for a moment.
-        internal void Rest() { if (width > 0) image = null; }
+        internal void Rest() { if (width > 0) { Free(image); image = null; } }
+        /// Pictures that were only needed for a moment. The game's garbage collector does not see how much memory they hold, Windows' own classes look after themselves.
+        internal static void Free(params BitmapSource[] done)
+        {
+#if GAME
+            foreach (BitmapSource b in done) b?.Free();
+#endif
+        }
+        /// How large the whole picture is.
+        internal void Size(out int w, out int h)
+        {
+            Measure(Bytes, out w, out h); if (w > 0 && h > 0) return;
+            BitmapSource b = Full(); w = b.PixelWidth; h = b.PixelHeight; Free(b);
+        }
         /// The whole picture; Image is a smaller one for the screen.
         public BitmapSource Full()
         {
@@ -153,7 +166,7 @@ namespace ItemMaker
                 var small = new FormatConvertedBitmap(new TransformedBitmap(Image, new System.Windows.Media.ScaleTransform((double)gw / Image.PixelWidth, (double)gh / Image.PixelHeight)), System.Windows.Media.PixelFormats.Bgra32, null, 0);
                 int w = small.PixelWidth, h = small.PixelHeight;
                 var px = new byte[w * h * 4];
-                small.CopyPixels(px, w * 4, 0);
+                small.CopyPixels(px, w * 4, 0); Free(small);
                 var alpha = new byte[gw * gh];
                 for (int y = 0; y < gh; y++) for (int x = 0; x < gw; x++) alpha[y * gw + x] = px[(Math.Min(h - 1, y) * w + Math.Min(w - 1, x)) * 4 + 3];
                 return outline = Outline.Trace(alpha, gw, gh);
@@ -213,15 +226,15 @@ namespace ItemMaker
             var s = new FormatConvertedBitmap(new TransformedBitmap(Image, new System.Windows.Media.ScaleTransform(k, k)), System.Windows.Media.PixelFormats.Bgra32, null, 0);
             w = s.PixelWidth; h = s.PixelHeight;
             var px = new byte[w * h * 4];
-            s.CopyPixels(px, w * 4, 0);
+            s.CopyPixels(px, w * 4, 0); Free(s);
             return px;
         }
 
         /// A picture that is in memory already.
         public static Pic Of(byte[] bytes)
         {
-            BitmapFrame f = BitmapDecoder.Create(new MemoryStream(bytes), BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad).Frames[0];
-            return new Pic { Bytes = bytes, Ext = bytes.Length > 1 && bytes[0] == 0xFF && bytes[1] == 0xD8 ? ".jpg" : ".png", Image = Preview(bytes, f.PixelWidth, f.PixelHeight) };
+            var p = new Pic { Bytes = bytes, Ext = bytes.Length > 1 && bytes[0] == 0xFF && bytes[1] == 0xD8 ? ".jpg" : ".png" };
+            p.Size(out int w, out int h); p.Image = Preview(bytes, w, h); return p;
         }
         public static Pic Of(BitmapSource image)
         {
@@ -243,6 +256,8 @@ namespace ItemMaker
             BitmapFrame frame;
             try
             {
+                Measure(bytes, out int w, out int h);
+                if (w > 0 && h > 0 && Math.Max(w, h) <= MaxSide) return new Pic { Bytes = bytes, Ext = bytes[0] == 0x89 ? ".png" : ".jpg", Image = Preview(bytes, w, h) };   // the usual case: it stays as it is
                 frame = BitmapDecoder.Create(new MemoryStream(bytes), BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad).Frames[0];
             }
             catch (Exception) { throw new Exception(name + " is not a picture this app can read. Save it as PNG or JPG and try again."); }
@@ -266,7 +281,7 @@ namespace ItemMaker
                 pic.Bytes = ms.ToArray();
                 pic.Ext = ".png";
             }
-            pic.Image = Preview(pic.Bytes, source.PixelWidth, source.PixelHeight);
+            pic.Image = Preview(pic.Bytes, source.PixelWidth, source.PixelHeight); Free(source, frame);
             return pic;
         }
 
@@ -469,6 +484,33 @@ namespace ItemMaker
         }
     }
 
+    /// Compares files a block at a time, up to the first difference.
+    internal static class Bytes
+    {
+        private const int Block = 1 << 16;
+        public static bool Same(string file, byte[] b)
+        {
+            var i = new FileInfo(file); if (!i.Exists || i.Length != b.Length) return false;
+            using (FileStream s = Open(file))
+            {
+                var part = new byte[Block];
+                for (int at = 0; at < b.Length;) { int n = Fill(s, part); if (n == 0) return false; for (int k = 0; k < n; k++) if (part[k] != b[at + k]) return false; at += n; }
+                return true;
+            }
+        }
+        public static bool Same(string one, string two)
+        {
+            FileInfo a = new FileInfo(one), b = new FileInfo(two); if (!a.Exists || !b.Exists || a.Length != b.Length) return false;
+            using (FileStream s = Open(one)) using (FileStream t = Open(two))
+            {
+                byte[] x = new byte[Block], y = new byte[Block];
+                while (true) { int n = Fill(s, x); if (n != Fill(t, y)) return false; if (n == 0) return true; for (int k = 0; k < n; k++) if (x[k] != y[k]) return false; }
+            }
+        }
+        private static FileStream Open(string f) => new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.Read, 1);   // read in whole blocks already
+        private static int Fill(Stream s, byte[] b) { int n = 0; for (int k; n < b.Length && (k = s.Read(b, n, b.Length - n)) > 0;) n += k; return n; }
+    }
+
     public static class ItemFolders
     {
         private static string root;
@@ -507,7 +549,7 @@ namespace ItemMaker
 
         /// An id somebody wrote: capitals become small, and everything but letters, digits, - and _ becomes a dash.
         public static string KeepId(string s) => Regex.Replace((s ?? "").ToLowerInvariant(), "[^a-z0-9_]+", "-").Trim('-', '_');
-        private static string Bare(string id) => Regex.Replace(id, "[-_]", "");
+        internal static string Bare(string id) => Regex.Replace(id, "[-_]", "");
 
         /// An id made from a name. Items without an id of their own go by their folder's name like this in saved games, so this must stay as it is.
         public static string CleanId(string s) => Regex.Replace((s ?? "").ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
@@ -522,6 +564,14 @@ namespace ItemMaker
 
         /// The folder of another item with this id. A card set's id loses its - and _ in the game, so they do not count.
         public static string Other(string id, string than, bool onlyOn) => All().FirstOrDefault(d => !string.Equals(d, than, StringComparison.OrdinalIgnoreCase) && !(onlyOn && Off(d)) && Bare(IdOf(d)) == Bare(id));
+
+        /// Every item by its bare id, to look many of them up at once.
+        internal static Dictionary<string, string> ById()
+        {
+            var by = new Dictionary<string, string>();
+            foreach (string d in All()) { string id = Bare(IdOf(d)); if (!by.ContainsKey(id)) by[id] = d; }
+            return by;
+        }
 
         public static string FreeId(string title)
         {
@@ -637,7 +687,7 @@ namespace ItemMaker
                     {
                         string stem = Path.GetFileNameWithoutExtension(f);
                         if (stem.EndsWith("_mosaic", StringComparison.OrdinalIgnoreCase)) continue;
-                        Pic p = TryLoad(it, f);
+                        Pic p = TryLoad(it, f, true);
                         if (p == null) continue;
                         string twin = Find(pages, stem + "_mosaic");
                         if (twin != null) { p.Mosaic = File.ReadAllBytes(twin); p.MosaicExt = Path.GetExtension(twin); }
@@ -656,10 +706,15 @@ namespace ItemMaker
 
         private bool AutoCover => Any("cover_auto") is bool b && b;
 
-        private static Pic TryLoad(Item it, string path)
+        /// `many`: one of possibly hundreds. The game's editor looks at them one by one.
+        private static Pic TryLoad(Item it, string path, bool many = false)
         {
             if (path == null) return null;
+#if GAME
+            try { return many ? Pic.Later(path) : Pic.Load(path); }
+#else
             try { return Pic.Load(path); }
+#endif
             catch (Exception ex) { it.Problem = it.Problem ?? ex.Message; return null; }
         }
 
@@ -752,7 +807,7 @@ namespace ItemMaker
                 bool made = e.Json.TryGetValue("picture_auto", out object pa) && pa is bool pb && pb;
                 string pic = given.Length > 0 ? Path.Combine(dir, given) : Find(art, e.No.ToString()) ?? Find(folder, e.No.ToString());
                 if (pic != null && !File.Exists(pic)) { Problem = Problem ?? "the picture " + given + " is missing"; pic = null; }
-                e.Art = TryLoad(this, pic);
+                e.Art = TryLoad(this, pic, true);
                 if (!made) e.Own = e.Art;
                 string shape = model.Length > 0 ? Path.Combine(dir, model) : ModelFile.Types.Select(t => Path.Combine(folder, e.No + t)).FirstOrDefault(File.Exists);
                 if (!cards && shape != null && File.Exists(shape)) try { e.Shape = Shape3D.Load(shape); } catch (Exception ex) { Problem = Problem ?? ex.Message; }
@@ -805,7 +860,7 @@ namespace ItemMaker
                 bool seen = e.Art == null || e.Art.Seen;
                 if (cards)
                 {
-                    if (e.Art != null) { files["art\\" + e.No + e.Art.Ext] = e.Art.Bytes; files[e.No + ".jpg"] = Prints.Jpg(Prints.Card(this, e)); }
+                    if (e.Art != null) { files["art\\" + e.No + e.Art.Ext] = e.Art.Bytes; files[e.No + ".jpg"] = Shot(Prints.Card(this, e)).Bytes; }
                 }
                 else
                 {
@@ -819,7 +874,8 @@ namespace ItemMaker
             foreach (var kv in files)
             {
                 string to = Path.Combine(folder, kv.Key);
-                if (!(File.Exists(to) && new FileInfo(to).Length == kv.Value.Length && File.ReadAllBytes(to).SequenceEqual(kv.Value))) Replace(to, kv.Value);
+                if (!Bytes.Same(to, kv.Value)) Replace(to, kv.Value);
+                yield return done;
             }
             // Numbered files that belong to nothing any more.
             foreach (string f in Directory.GetFiles(folder, "*", System.IO.SearchOption.AllDirectories))
@@ -833,10 +889,11 @@ namespace ItemMaker
                 PrintsFrom = null;
                 yield break;
             }
-            if (cards) { Put("pack", Shot(Prints.Pack(this))); Put("box", Shot(Prints.Box(this))); }
+            if (cards) { Put("pack", Shot(Prints.Pack(this))); yield return done; Put("box", Shot(Prints.Box(this))); }
             else Put("header", Shot(Prints.Machine(this)));
         }
-        private static Pic Shot(BitmapSource b) => new Pic { Bytes = Prints.Jpg(b), Ext = ".jpg", Image = b };
+        /// A finished drawing, ready to be written.
+        private static Pic Shot(BitmapSource b) { var p = new Pic { Bytes = Prints.Jpg(b), Ext = ".jpg" }; Pic.Free(b); return p; }
 
         private static int? Price(object v) => Num(v) is double d && d >= 1 ? (int?)Math.Min(999990, d) : null;
 
@@ -969,7 +1026,7 @@ namespace ItemMaker
                 if (Directory.Exists(fresh)) Directory.Move(fresh, pages);
                 PagesChanged = false;
             }
-            Artwork.Keep(Path.Combine(Dir, "edit"), Pictures().Where(p => p.Value.Edit != null));
+            int last = Format.IsSet ? Entries.Count : Pages.Count; foreach (int _ in Artwork.Keep(Path.Combine(Dir, "edit"), Pictures().Where(p => p.Value.Edit != null))) yield return last;
             Dictionary<string, object> json = ToJson();
             Replace(Path.Combine(Dir, "item.json"), new UTF8Encoding(false).GetBytes(JsonText.Write(json)));
             Json = json;
@@ -1011,7 +1068,7 @@ namespace ItemMaker
         private void Put(string name, Pic pic)
         {
             string target = pic != null ? Path.Combine(Dir, name + pic.Ext) : null;
-            if (pic != null && !(File.Exists(target) && File.ReadAllBytes(target).SequenceEqual(pic.Bytes))) Replace(target, pic.Bytes);
+            if (pic != null && !Bytes.Same(target, pic.Bytes)) Replace(target, pic.Bytes);
             foreach (string e in new[] { ".png", ".jpg", ".jpeg" })
             {
                 string f = Path.Combine(Dir, name + e);

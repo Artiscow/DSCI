@@ -68,7 +68,7 @@ namespace CustomItems.Maker
                 while (waiting.Count > 0 && Time.realtimeSinceStartup - began < .012f)
                 {
                     var (on, file, whole) = waiting.Dequeue(); if (on.panel == null) continue;
-                    if (!small.TryGetValue(file, out Texture2D t)) { t = screen.Thumb(file, 160); screen.thumbs.Remove(t); small[file] = t; }
+                    if (!small.TryGetValue(file, out Texture2D t)) small[file] = t = Faces.Read(file, 160);
                     on.Picture(t, whole);
                 }
             }

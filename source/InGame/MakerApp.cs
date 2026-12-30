@@ -33,7 +33,7 @@ namespace CustomItems.Maker
             if (screen == null || screen.Ui != ui)
             {
                 screen = new MakerScreen(ui);
-                MethodInfo add = AccessTools.Method(typeof(HsUIRoot), "RegisterScreen");
+                MethodInfo add = typeof(HsUIRoot).GetMethod("RegisterScreen", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);   // not every version of the game has it
                 if (add != null) add.Invoke(ui, new object[] { Screen, screen });
                 else
                 {

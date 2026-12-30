@@ -89,4 +89,5 @@ Click **Import** to add items from a `.zip` file or from a folder (searched recu
 - **`figure_loose` fallback:** without `model_from` or a 3D model file, it renders as a flat stand-up of your cover.
 - **Mosaic setting:** with mosaics enabled, the game only shows pages of heat 2+ items if a `1_mosaic.png` exists beside `1.png` (and so on).
 - **Item not showing up?** Search `BepInEx/LogOutput.log` for `Custom Items` to see why.
+- **Products without their print right after the start?** New and changed products, and all of them after an update of the mod or the game, get their pictures one after another while the game is already running. It can stutter until they are done. The next start uses the kept pictures.
 - **Running without mods:** rename `winhttp.dll` in the game folder.

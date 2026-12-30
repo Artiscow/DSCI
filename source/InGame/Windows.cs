@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Windows.Media.Imaging;
 using D = GDI::System.Drawing;
 using D2 = GDI::System.Drawing.Drawing2D;
@@ -339,13 +340,17 @@ namespace System.Windows.Media.Imaging
         public void Freeze() { }
 
         // The pixels are not in the game's own memory, so its garbage collector has to be reminded of them.
-        private static long held;
+        // What is still in use after that counts as needed, so an item with many pictures does not set it off again with every new one.
+        private const long Least = 500_000_000, Room = 250_000_000;
+        private static long held, needed;
         internal void Hold(D.Bitmap b)
         {
             Bitmap = b;
             size = (long)b.Width * b.Height * 4;
-            if (System.Threading.Interlocked.Add(ref held, size) > 500_000_000) { GC.Collect(); GC.WaitForPendingFinalizers(); }
+            if (Interlocked.Add(ref held, size) <= Math.Max(Least, Interlocked.Read(ref needed) + Room)) return;
+            GC.Collect(); GC.WaitForPendingFinalizers(); Interlocked.Exchange(ref needed, Interlocked.Read(ref held));
         }
+        private static void Less(long size) { long now = Interlocked.Add(ref held, -size); if (now < Interlocked.Read(ref needed)) Interlocked.Exchange(ref needed, now); }
         private long size;
         internal static BitmapSource Create(int w, int h, double dpiX, double dpiY, PixelFormat f, object palette, byte[] px, int stride)
         {
@@ -353,9 +358,9 @@ namespace System.Windows.Media.Imaging
             try { for (int y = 0; y < h; y++) Marshal.Copy(px, y * stride, d.Scan0 + y * d.Stride, w * 4); } finally { b.UnlockBits(d); }
             var s = new BitmapSource(); s.Hold(b); return s;
         }
-        /// Gives the pixels back at once, for pictures that are made many times a second.
-        internal void Free() { if (size == 0) return; System.Threading.Interlocked.Add(ref held, -size); size = 0; Bitmap.Dispose(); GC.SuppressFinalize(this); }
-        ~BitmapSource() { System.Threading.Interlocked.Add(ref held, -size); if (size > 0) Bitmap.Dispose(); }
+        /// Gives the pixels back at once, for pictures that are only needed for a moment. A texture made from it stays.
+        internal virtual void Free() { if (size == 0) return; Less(size); size = 0; Bitmap.Dispose(); GC.SuppressFinalize(this); }
+        ~BitmapSource() { if (size == 0) return; Less(size); Bitmap.Dispose(); }
 
         /// Rows from the top, 4 bytes each: blue, green, red, alpha.
         public void CopyPixels(byte[] to, int stride, int at)
@@ -414,8 +419,8 @@ namespace System.Windows.Media.Imaging
     {
         public TransformedBitmap(BitmapSource from, ScaleTransform s) => Hold(Scaled(from.Bitmap, Math.Max(1, (int)Math.Round(from.PixelWidth * s.X)), Math.Max(1, (int)Math.Round(from.PixelHeight * s.Y))));
     }
-    /// All pictures here have the same format.
-    internal class FormatConvertedBitmap : BitmapSource { private readonly BitmapSource from; public FormatConvertedBitmap(BitmapSource b, PixelFormat f, object palette, double alpha) { from = b; Bitmap = b.Bitmap; } }
+    /// All pictures here have the same format, so this is the other one under a second name.
+    internal class FormatConvertedBitmap : BitmapSource { private readonly BitmapSource from; public FormatConvertedBitmap(BitmapSource b, PixelFormat f, object palette, double alpha) { from = b; Bitmap = b.Bitmap; } internal override void Free() => from.Free(); }
 
     internal class BitmapFrame : BitmapSource
     {
@@ -562,7 +567,7 @@ namespace ItemMaker
         {
             var small = new TransformedBitmap(img, new ScaleTransform(Math.Min(1, 24.0 / img.PixelWidth), Math.Min(1, 24.0 / img.PixelHeight)));
             var px = new byte[small.PixelWidth * small.PixelHeight * 4];
-            small.CopyPixels(px, small.PixelWidth * 4, 0);
+            small.CopyPixels(px, small.PixelWidth * 4, 0); small.Free();
             double r = 0, g = 0, b = 0, k = shade * 4 / px.Length;
             for (int i = 0; i < px.Length; i += 4) { b += px[i]; g += px[i + 1]; r += px[i + 2]; }
             return Color.FromRgb((byte)(r * k), (byte)(g * k), (byte)(b * k));

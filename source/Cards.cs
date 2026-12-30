@@ -213,10 +213,14 @@ namespace CustomItems
 
         internal TcgLibrary.SetArt Prints()
         {
+            var kept = new Kept(itemId, new[] { pack, box }); string packName = set.id + "_pack", boxName = set.id + "_box";
+            if (kept.Read() && kept.Take(packName + "_skin") is Texture2D packSkin && kept.Take(boxName + "_skin") is Texture2D boxSkin)
+                return new TcgLibrary.SetArt { setId = set.id, packSkin = packSkin, boxSkin = boxSkin, packFront = kept.Take(packName) ?? Art.Finish(Art.OnWhite(Art.Load(pack)), packName), boxFront = kept.Take(boxName) ?? Art.Finish(Art.OnWhite(Art.Load(box)), boxName) };
             Texture2D front = Art.OnWhite(Art.Load(pack)), wide = Art.OnWhite(Art.Load(box));
-            var a = new TcgLibrary.SetArt { setId = set.id, packSkin = Art.PackSheet(front, set.id), boxSkin = Art.BoxSheet(wide, front, set.id) };
-            a.packFront = Art.Finish(front, set.id + "_pack");
-            a.boxFront = Art.Finish(wide, set.id + "_box");
+            var a = new TcgLibrary.SetArt { setId = set.id, packSkin = Art.PackSheet(front, set.id, kept), boxSkin = Art.BoxSheet(wide, front, set.id, kept) };
+            a.packFront = Art.Finish(front, packName, kept);
+            a.boxFront = Art.Finish(wide, boxName, kept);
+            kept.Write();
             return a;
         }
 
