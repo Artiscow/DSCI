@@ -573,12 +573,13 @@ namespace ItemMaker
             return by;
         }
 
-        public static string FreeId(string title)
+        public static string FreeId(string title) => FreeId(title, ById().Keys);
+        /// Taken: the bare ids that are in use.
+        internal static string FreeId(string title, ICollection<string> taken)
         {
             string slug = KeepId(title);
             if (slug.Length > 48) slug = slug.Substring(0, 48).Trim('-', '_');
             if (slug.Length == 0) slug = "item";
-            var taken = new HashSet<string>(All().Select(d => Bare(IdOf(d))));
             string id = slug;
             for (int n = 2; taken.Contains(Bare(id)); n++) id = slug + "-" + n;
             return id;

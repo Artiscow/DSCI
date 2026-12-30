@@ -81,8 +81,20 @@ namespace CustomItems.Maker
                 });
                 strip.RegisterCallback<PointerCaptureOutEvent>(_ => Drop());
             }
-            public void Clear() { Drop(); Tiles.Clear(); strip.Clear(); }
-            public void Add(VisualElement tile) { Tiles.Add(tile); strip.Add(tile); }
+            private IEnumerator<VisualElement> rest;   // the tiles that are still to be made
+            /// Shows these tiles instead of the old ones. With `bySteps` they follow over the next frames: hundreds of them at once would stop the game.
+            public void Fill(IEnumerable<VisualElement> tiles, bool bySteps) { Drop(); Tiles.Clear(); strip.Clear(); rest = tiles.GetEnumerator(); Next(bySteps ? Step : float.MaxValue); }
+            private const float Step = .004f;
+            /// Once a frame.
+            public void Next(float most = Step)
+            {
+                float began = Time.realtimeSinceStartup;
+                while (rest != null)
+                {
+                    if (!rest.MoveNext()) { rest = null; return; }
+                    Tiles.Add(rest.Current); strip.Add(rest.Current); if (Time.realtimeSinceStartup - began > most) return;
+                }
+            }
 
             private void Follow()
             {

@@ -271,7 +271,9 @@ namespace CustomItems.Maker
                     for (int i = 0; i < now.Count; i++) { Say("Putting " + (i + 1) + " of " + now.Count + " in the store\u2026", true); yield return null; if (Directory.Exists(now[i]) && Live.Update(now[i]) is string error) wrong.Add(Path.GetFileName(now[i]) + ": " + error + "."); }
                 }
                 finally { Live.Bringing--; Lock(false); }
-                Forget(); modeRow.Show(false); scroll.Show(true); all.Show(true); close.Show(false); back.Show(true); screen.Taken(); Count();
+                Forget(); modeRow.Show(false); scroll.Show(true); all.Show(true); screen.Taken(); Count();
+                if (screen.wanted != null) { Say(screen.opensText.text, true); while (screen.wanted != null) yield return null; }   // the open item can be one that was replaced
+                close.Show(false); back.Show(true);
                 string done = (now.Count == 1 ? "1 item was added. It is" : now.Count + " items were added. They are") + " in the store now, under Custom." + (wrong.Count > 0 ? " Problems: " + string.Join(" ", wrong) : "");
                 Say(done, wrong.Count == 0); if (shut && wrong.Count == 0) { working = false; base.Close(); screen.Say(done, true); }
             }

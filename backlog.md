@@ -59,12 +59,12 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
   - `MakerApp.Open()` ([source/InGame/MakerApp.cs](source/InGame/MakerApp.cs#L37)) looks up `HsUIRoot.RegisterScreen` (which triggers a warning on this game version) before falling back to the `screens` field.
 - [x] **Show a loading icon while an item is opened in the Item Maker**
   - Clicking an item with many pictures stopped the game until all of them were read and unpacked.
-- [ ] **Show the loading icon for the remaining actions in the Item Maker**
+- [x] **Show the loading icon for the remaining actions in the Item Maker**
   - Clicking an item loads it in the background. **Duplicate**, moving the open item to a folder, and finishing an import still freeze the game while the item loads.
   - Opening a set with hundreds of cards can also stutter briefly, because all its small pictures are placed at once.
   - For the fix: `Bring()` in [source/InGame/MakerScreen.cs](source/InGame/MakerScreen.cs) does the background loading. Opening an item clears the status text, so messages such as "This is a copy" have to be shown afterwards.
   - Done when: duplicating a set with 280 cards, and moving it to a folder, both show the loading icon while the game keeps running.
-- [ ] **Read the existing items only once per import**
+- [x] **Read the existing items only once per import**
   - `Import.Steps()` ([source/ItemMaker/Share.cs](source/ItemMaker/Share.cs)) looks for an item with the same ID by reading every `item.json` again for each item it adds, so large imports get slower with every item there is.
   - Done when: importing a zip with 100 items into a folder with several hundred takes about as long as into an empty one.
 
@@ -102,3 +102,8 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
 - [ ] **Show the Item Maker inside the shop PC**
   - The Item Maker's window appears over the view of the player's character instead of over the desktop of the shop PC. The game's own apps open on top of its desktop screen, `(UiScreen)202`. `MakerApp.Open()` ([source/InGame/MakerApp.cs](source/InGame/MakerApp.cs#L30)) does not check that this screen is open and visible. The cause still has to be confirmed.
   - Done when: opening the Item Maker on the shop PC shows its window with the PC's wallpaper behind it, like the game's own apps, also after closing and opening it again.
+- [ ] **Keep the Buy button in reach when an item has a long title**
+  - In the game's store (**Order stock** on the shop PC), the panel on the right shows the chosen item. A title that is too long takes so much room there that the **Buy** button is pushed out of the window, and the item cannot be ordered from that panel.
+  - The panel belongs to the game (`OrderScreen`, filled by its method `RefreshDetail`), not to this mod. The mod makes it easy to run into, because the Item Maker allows titles of up to 120 characters, and an `item.json` written by hand or by another program has no limit at all.
+  - [source/Store.cs](source/Store.cs) already patches `RefreshDetail`, so a fix can start there: limit the title in this panel to a few lines, or let the text above the button scroll. The title itself stays as it is in `item.json`. Check the pages for decorations, floors and walls, and capsule toys too, since they have panels of their own.
+  - Done when: choosing an item with a title of 120 characters under **Order stock → Custom** shows the **Buy** button inside the window, and clicking it works, on every page of the **Custom** tab. An item with a short title looks the same as before.

@@ -413,6 +413,7 @@ namespace ItemMaker
             }
             string[] common = all[0].Under.Split('/'); int same = common.Length;
             foreach (Found f in all) { string[] u = f.Under.Split('/'); int k = 0; while (k < same && k < u.Length && u[k] == common[k]) k++; same = k; }
+            Dictionary<string, string> here = ItemFolders.ById();   // read once, what is added goes in below
             foreach (Found f in all)
             {
                 string build = Path.Combine(ItemFolders.Root, ".import-" + Guid.NewGuid().ToString("N"));
@@ -429,7 +430,7 @@ namespace ItemMaker
                     if (f.Have != null && known == Known.Replace && Directory.Exists(f.Have)) { id = ItemFolders.IdOf(f.Have); target = f.Have; }
                     else
                     {
-                        if (ItemFolders.Other(id, null, false) != null) id = ItemFolders.FreeId(id);
+                        if (here.ContainsKey(ItemFolders.Bare(id))) id = ItemFolders.FreeId(id, here.Keys);
                         string parent = home;
                         if (all.Count > 1) foreach (string p in f.Under.Split('/').Skip(same)) if (p.Length > 0) parent = Path.Combine(parent, CleanName(p));
                         for (string p = parent; p.Length > ItemFolders.Root.Length; p = Path.GetDirectoryName(p)) if (File.Exists(Path.Combine(p, "item.json"))) parent = Path.GetDirectoryName(p);   // never inside another item
@@ -440,7 +441,7 @@ namespace ItemMaker
                     File.WriteAllBytes(Path.Combine(build, "item.json"), WithId(f.Data, id));
                     Item check = Item.Load(build, false); if (check.Problem != null) throw new Exception(check.Problem);
                     if (Directory.Exists(target)) Item.Recycle(target, true);
-                    Directory.Move(build, target); done.Add(target);
+                    Directory.Move(build, target); done.Add(target); here[ItemFolders.Bare(ItemFolders.IdOf(target))] = target;
                 }
                 catch (Exception e) { wrong.Add(f.Title + ": " + e.Message); try { if (Directory.Exists(build)) Directory.Delete(build, true); } catch (Exception) { } }
                 yield return ++count;

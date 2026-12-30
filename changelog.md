@@ -4,6 +4,13 @@ All notable changes to **Custom Items for Doujin Shop Simulator** are documented
 
 Newest first. Every commit has its own entry with its title and date. Released versions of the original mod have their version number instead.
 
+## Keep the game running while items are duplicated, moved, and imported - 2026-12-30
+- **Duplicate** and moving items to a folder show the loading icon while the open item is read in the background. After an import, the open item is read in the background too.
+- **Duplicate** for several selected items draws and writes one picture after another instead of a whole item in one frame.
+- Opening an item with hundreds of cards, prizes, or pages adds their small pictures over several frames.
+- An import reads the IDs of the existing items once instead of again for every item. Adding 100 items beside 600 existing ones took 38 ms instead of 2269 ms in a test outside the game.
+- Added a bug to [backlog.md](backlog.md): a long title pushes the **Buy** button out of the game's order panel.
+
 ## Add stricter "Done when" rules for backlog items - 2026-12-30
 - Extended the `Done when:` rule in [AGENTS.md](AGENTS.md): it now also covers rewritten items, and says what counts as a condition, also where nothing shows on screen.
 - An item that investigates something is done when its conclusion stands in the backlog.

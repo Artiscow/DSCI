@@ -173,8 +173,19 @@ namespace CustomItems.Maker
                 for (int i = 0; i < dirs.Count; i++)
                 {
                     Say("Duplicating " + (i + 1) + " of " + dirs.Count + "\u2026", true); yield return null;
-                    try { Item copy = Item.Copy(dirs[i]); copy.Save(Plugin.ItemsDir); done++; if (copy.On && Live.Update(copy.Dir) is string error) wrong.Add(copy.Name + ": " + error + "."); }
-                    catch (Exception e) { wrong.Add(Path.GetFileName(dirs[i]) + ": " + e.Message); Plugin.Log.LogError(e); }
+                    string dir = dirs[i]; Task<Item> work = Task.Run(() => Item.Copy(dir)); while (!work.IsCompleted) yield return null;
+                    IEnumerator<int> at = null; float began = Time.realtimeSinceStartup;
+                    for (bool more = true; more;)
+                    {
+                        more = false;
+                        try
+                        {
+                            Item copy = work.GetAwaiter().GetResult(); at = at ?? copy.Saving(Plugin.ItemsDir).GetEnumerator(); more = at.MoveNext();
+                            if (!more) { done++; if (copy.On && Live.Update(copy.Dir) is string error) wrong.Add(copy.Name + ": " + error + "."); }
+                        }
+                        catch (Exception e) { wrong.Add(Path.GetFileName(dir) + ": " + e.Message); Plugin.Log.LogError(e); }
+                        if (more && Time.realtimeSinceStartup - began > .012f) { yield return null; began = Time.realtimeSinceStartup; }
+                    }
                 }
             }
             finally { Live.Bringing--; }
@@ -374,9 +385,12 @@ namespace CustomItems.Maker
         {
             foreach (Texture2D t in BitmapSource.Textures) UnityEngine.Object.Destroy(t);
             BitmapSource.Textures.Clear(); ForgetSmall();
-            Item = it; if (built && it.Dir != null && Folds.Reveal(it.Dir)) Fold(); Dirty = false; Fill(); Say("", true); scroll.scrollOffset = Vector2.zero; SelectCurrent(); TurnTo(-24, false);
+            Item = it; if (built && it.Dir != null && Folds.Reveal(it.Dir)) Fold(); Dirty = false;
+            opening = true; try { Fill(); } finally { opening = false; }
+            Say("", true); scroll.scrollOffset = Vector2.zero; SelectCurrent(); TurnTo(-24, false);
         }
 
+        private bool opening;   // the page is filled for another item, and starts at its top
         private VisualElement opens, spinner; private Label opensText;
         /// Lies over the page while an item is opened. The old item stays in sight when that takes only a moment.
         private VisualElement Opens()
@@ -384,30 +398,33 @@ namespace CustomItems.Maker
             opens = Col().Back(Page).Round(10).Put(spinner = Spinner(), opensText = Text("", 17, true, Soft, false).Gap(16)); opens.style.alignItems = Align.Center; opens.style.justifyContent = Justify.Center;
             opens.style.position = Position.Absolute; opens.style.left = 280; opens.style.top = opens.style.right = opens.style.bottom = 0; opensText.style.maxWidth = Length.Percent(80); opens.Show(false); return opens;
         }
-        private string wanted;   // the item that is being opened
-        /// Opens an item from its folder. Its pictures are read beside the game, one item at a time: with another choice in between, only the last one is shown.
-        private void Bring(string dir, string name)
+        private class Coming { public string Dir, Failed; public Func<Item> Read; public Action<Item> Show; }
+        private Coming wanted;   // the item that is being opened
+        /// Opens an item from its folder.
+        private void Bring(string dir, string name) => Bring(dir, name, Open);
+        private void Bring(string dir, string name, Action<Item> show) => Bring("Opening \u201C" + name + "\u201D\u2026", new Coming { Dir = dir, Failed = "The item could not be opened. ", Read = () => Item.Load(dir, true), Show = show });
+        /// It is read beside the game, one item at a time: with another choice in between, only the last one is shown.
+        private void Bring(string text, Coming it)
         {
-            bool under = wanted != null; wanted = dir; opensText.text = "Opening \u201C" + name + "\u201D\u2026"; SelectCurrent(); if (under) return;
+            bool under = wanted != null; wanted = it; opensText.text = text; SelectCurrent(); if (under) return;
             busy = true; save.SetEnabled(false); (Root.panel?.focusController?.focusedElement as VisualElement)?.Blur();
             opens.style.opacity = 0; opens.Show(true); Plugin.Run(Bringing());
         }
         private IEnumerator Bringing()
         {
-            float began = Time.realtimeSinceStartup; string dir; Task<Item> work;
+            float began = Time.realtimeSinceStartup; Coming it; Task<Item> work;
             do
             {
-                string now = dir = wanted; work = Task.Run(() => Read(now));
+                Coming now = it = wanted; work = Task.Run(() => Unpacked(now.Read()));
                 while (!work.IsCompleted) { if (Time.realtimeSinceStartup - began > .12f) opens.style.opacity = 1; yield return null; }
             }
-            while (dir != wanted);
+            while (it != wanted);
             wanted = null; busy = false; save.SetEnabled(true); opens.Show(false);
-            Try("The item could not be opened. ", () => Open(work.GetAwaiter().GetResult())); SelectCurrent();
+            Try(it.Failed, () => it.Show(work.GetAwaiter().GetResult())); SelectCurrent();
         }
-        /// With the pictures that show first already unpacked.
-        private static Item Read(string dir)
+        /// The pictures that show first are ready then.
+        private static Item Unpacked(Item it)
         {
-            Item it = Item.Load(dir, true);
             foreach (Entry e in it.Entries.OrderBy(e => e.No).Take(it.Format.Id == Sets.Cards ? 1 : 8).Concat(it.Entries.OrderByDescending(e => e.Power).Take(1))) _ = e.Art?.Image;
             return it;
         }
@@ -696,7 +713,10 @@ namespace CustomItems.Maker
             pagesTitle.text = kind + (Item.Pages.Count > 0 ? " (" + Item.Pages.Count + ")" : "");
             pagesEmpty.text = kind == "Pages" ? "Optional. Add all pages in one go, and they are put in order by file name." : "Optional. Add screenshots, and they are put in order by file name.";
             pagesEmpty.Show(Item.Pages.Count == 0); pagesHint.Show(Item.Pages.Count > 1); ShowBack(pagesBack);
-            sortPages.Clear();
+            sortPages.Fill(PageTiles(list), opening);
+        }
+        private IEnumerable<VisualElement> PageTiles(PageList list)
+        {
             for (int i = 0; i < Item.Pages.Count; i += list.Long(i))
             {
                 int n = i; bool two = list.Two(n); string which = two ? "pages " + (n + 1) + " and " + (n + 2) : "page " + (n + 1);
@@ -705,7 +725,7 @@ namespace CustomItems.Maker
                 Button B(string icon, string what, bool on, Action act) { VisualElement k = icon == "edit" ? Sign(icon) : new HsIcon(icon); k.style.width = k.style.height = icon == "edit" ? 18 : 16; Button b = Tap(act, k).Size(28, 28); b.tooltip = what; b.SetEnabled(on); return b; }
                 VisualElement row = Row().Put(B("chevron-left", "Move " + which + " earlier", n > 0, () => Move(n, -1)), B("edit", (list.Book ? "Panels, bubbles and text on " : "Put text on ") + which, true, () => Edit(Pages.Open(n), PagesEdited)), B("close", "Remove " + which, true, () => { Pages.Remove(n); PagesEdited(); }), B("chevron-right", "Move " + which + " later", n + list.Long(n) < Item.Pages.Count, () => Move(n, 1)));
                 row.style.justifyContent = Justify.Center;
-                VisualElement tile = Col().Round(6).Gap(0, 10, 10).Put(pic, list.Book ? Number(two ? (n + 1) + " and " + (n + 2) : (n + 1).ToString()) : null, row); tile.style.flexShrink = 0; tile.userData = n; tile.tooltip = hosted?.NameOf(Item.Pages[n]) ?? "See it large"; sortPages.Add(tile);
+                VisualElement tile = Col().Round(6).Gap(0, 10, 10).Put(pic, list.Book ? Number(two ? (n + 1) + " and " + (n + 2) : (n + 1).ToString()) : null, row); tile.style.flexShrink = 0; tile.userData = n; tile.tooltip = hosted?.NameOf(Item.Pages[n]) ?? "See it large"; yield return tile;
             }
             Label Number(string s) { Label l = Text(s, 13, false, Soft, false).Gap(3); l.style.alignSelf = Align.Center; l.pickingMode = PickingMode.Ignore; return l; }
         }
@@ -862,11 +882,15 @@ namespace CustomItems.Maker
             Say(error != null ? "Switched on, but the game cannot use it yet: " + error + "." : Item.On ? "Switched on. It is in the store now, under Custom." : "Switched off. The store no longer has it. What your shop still has of it disappears the next time you load the save.", error == null);
         })); }
 
-        private void Duplicate() => LeaveItem(() => Try("The item could not be duplicated. ", () =>
+        private void Duplicate() => LeaveItem(() =>
         {
-            Item copy = Item.Copy(Item.Dir);
-            Open(copy); Touch(); Say("This is a copy. It gets a folder when you save it.", true);
-        }));
+            string dir = Item.Dir;
+            Bring("Duplicating \u201C" + Item.Name + "\u201D\u2026", new Coming
+            {
+                Dir = dir, Failed = "The item could not be duplicated. ", Read = () => Item.Copy(dir),
+                Show = copy => { Open(copy); Touch(); Say("This is a copy. It gets a folder when you save it.", true); }
+            });
+        });
 
         private void Delete()
         {
@@ -908,7 +932,7 @@ namespace CustomItems.Maker
                 listing = false;
                 VisualElement text = Col().Put(Text(it.Name, 15, true, null, false), state); text.style.flexShrink = 1; text.style.flexGrow = 1; text.style.minWidth = 0;
                 bool shift = false;
-                Button b = Tap(() => { if (dragged) { dragged = false; return; } if (selecting) { SelectOne(dir, shift || !selectedDirs.Contains(dir), shift); return; } if (dir == (wanted ?? Item.Dir)) return; if (wanted != null) Bring(dir, it.Name); else LeaveItem(() => Bring(dir, it.Name)); }, pic, text).Pad(6, 8).Gap(0, 0, 3); b.style.justifyContent = Justify.FlexStart; b.style.opacity = it.On ? 1 : .6f; b.userData = dir; b.style.marginLeft = Folds.Depth(under) * 10;
+                Button b = Tap(() => { if (dragged) { dragged = false; return; } if (selecting) { SelectOne(dir, shift || !selectedDirs.Contains(dir), shift); return; } if (dir == (wanted?.Dir ?? Item.Dir)) return; if (wanted != null) Bring(dir, it.Name); else LeaveItem(() => Bring(dir, it.Name)); }, pic, text).Pad(6, 8).Gap(0, 0, 3); b.style.justifyContent = Justify.FlexStart; b.style.opacity = it.On ? 1 : .6f; b.userData = dir; b.style.marginLeft = Folds.Depth(under) * 10;
                 b.RegisterCallback<PointerDownEvent>(e => shift = e.shiftKey, TrickleDown.TrickleDown);
                 VisualElement itemLine = b;
                 if (selecting)
@@ -947,7 +971,7 @@ namespace CustomItems.Maker
             foreach (var r in rows) r.Item1.Show(!Folds.Hidden(r.Item2));
             foreach (var h in heads) h.Value.Item1.style.rotate = new Rotate(new Angle(Folds.Closed(h.Key) ? -90 : 0));
         }
-        private void SelectCurrent() { if (!built) return; string at = wanted ?? Item.Dir; foreach (VisualElement e in list.Children()) e.Back(at != null && e.userData is string dir && dir == at ? White : None); }
+        private void SelectCurrent() { if (!built) return; string at = wanted?.Dir ?? Item.Dir; foreach (VisualElement e in list.Children()) e.Back(at != null && e.userData is string dir && dir == at ? White : None); }
 
         // ---- small things
 

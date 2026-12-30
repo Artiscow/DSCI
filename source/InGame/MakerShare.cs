@@ -24,7 +24,7 @@ namespace CustomItems.Maker
         /// After the game has taken in new items.
         private void Taken()
         {
-            if (Item.Dir != null && Directory.Exists(Item.Dir)) Open(Item.Load(Item.Dir, true)); else if (Item.Dir != null) Open(new Item());
+            if (Item.Dir != null && Directory.Exists(Item.Dir)) Bring(Item.Dir, Item.Name); else if (Item.Dir != null) Open(new Item());
             RefreshList();
         }
 
@@ -97,7 +97,7 @@ namespace CustomItems.Maker
                 if (folder != null) { Button away = Link("Remove this folder and keep its items", () => { if (!working) End(() => Folders.Remove(old) ? "The folder was removed. Its items are still here." : "The items were taken out. The folder has other files in it, so it is still there."); }); away.style.alignSelf = Align.FlexStart; away.Q<Label>().style.color = Bad; options.Add(away); }
                 Count(); if (folder == null) schedule.Execute(() => title.Focus()).StartingIn(80);
             }
-            private void End(Func<string> act) { bool ok = false; working = true; Say("One moment\u2026", true); schedule.Execute(() => { string wrong = screen.Arrange(act); ok = wrong == null; working = false; if (ok) Close(); else Say(wrong, false); }).StartingIn(60); }
+            private void End(Func<string> act) { if (screen.busy) return; bool ok = false; working = true; Say("One moment\u2026", true); schedule.Execute(() => { string wrong = screen.Arrange(act); ok = wrong == null; working = false; if (ok) Close(); else Say(wrong, false); }).StartingIn(60); }
             protected override void Count() { if (title == null) return; go.Rename(old == null ? "Create folder" : "Save folder"); go.SetEnabled(Folders.Clean(title.Value).Length > 0); all.Rename(lines.Any(l => !l.On) ? "Select all" : "Select none"); all.SetEnabled(lines.Count > 0); Say(null, true); }
             protected override void Go()
             {
@@ -114,8 +114,11 @@ namespace CustomItems.Maker
         {
             string wrong = null, done = null, was = Item.Dir; Folders.Begin(); Folds.Still = true;
             try { done = act(); } catch (Exception e) { wrong = e.Message; }
-            try { try { Live.Sync(); } catch (Exception e) { Plugin.Log.LogError(e); } RefreshList(); if (was != null) Open(Item.Load(Folders.Now(was), true)); } finally { Folds.Still = false; }
-            Say(wrong ?? done, wrong == null); return wrong;
+            try { try { Live.Sync(); } catch (Exception e) { Plugin.Log.LogError(e); } RefreshList(); } finally { Folds.Still = false; }
+            if (was == null) { Say(wrong ?? done, wrong == null); return wrong; }
+            Item.Dir = Folders.Now(was);
+            Bring(Item.Dir, Item.Name, it => { Folds.Still = true; try { Open(it); } finally { Folds.Still = false; } Say(wrong ?? done, wrong == null); });
+            return wrong;
         }
 
         // ---- dragging an item onto a folder, or onto an item in one

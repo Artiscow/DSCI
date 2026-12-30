@@ -45,7 +45,8 @@ namespace CustomItems.Maker
 
         private void OpenEntries() { current = Item.Entries.OrderBy(e => e.No).FirstOrDefault(); Fail(entryError, null); RefreshEntries(); }
         private void Select(Entry e) { current = e; MarkEntry(); EntryForm(); Selected(); }
-        private void MarkEntry() { foreach (VisualElement b in sortEntries.Tiles) b.Back(b.userData == current ? White : None).Border(1.5f, b.userData == current ? Berry : None); }
+        private void MarkEntry() { foreach (VisualElement b in sortEntries.Tiles) MarkEntry(b); }
+        private void MarkEntry(VisualElement b) => b.Back(b.userData == current ? White : None).Border(1.5f, b.userData == current ? Berry : None);
         private void Selected() { if (preview.Side != First) { SetSide(First); TurnTo(-24); } ShowSeries(); }
         private void Changed() { Touch(); ShowNumbers(); }
 
@@ -89,7 +90,12 @@ namespace CustomItems.Maker
                 : Item.Kind == "badge" ? "The middle of each picture is printed on a round badge. The game's own series have 6 prizes."
                 : Item.Kind == "minifig" ? "A prize with a 3D model becomes a small figure, one with only a picture an acrylic stand. The game's own series have 6 prizes."
                 : "Use PNGs with a transparent background, each is cut out around its edge. The game's own series have 6 prizes.";
-            sortEntries.Clear(); tilesHint.Show(hosted != null && Item.Entries.Count > 1); ShowBack(entriesBack); int at = 0, count = Item.Entries.Count;
+            tilesHint.Show(hosted != null && Item.Entries.Count > 1); ShowBack(entriesBack);
+            sortEntries.Fill(EntryTiles(), opening); EntryForm();
+        }
+        private IEnumerable<VisualElement> EntryTiles()
+        {
+            int at = 0, count = Item.Entries.Count;
             foreach (Entry x in Item.Entries.OrderBy(q => q.No))
             {
                 Entry e = x; bool round = !Cards && Item.Kind == "badge";
@@ -105,9 +111,8 @@ namespace CustomItems.Maker
                     b = Col().Round(8).Put(pic, name, under, Row().Put(B("chevron-left", "Move it earlier", n > 0, n - 1), B("close", "Leave this picture out", true, -1), B("chevron-right", "Move it later", n + 1 < count, n + 1))); b.style.alignItems = Align.Center; b.tooltip = hosted.NameOf(e.Own);
                 }
                 b.Pad(6, 4).Gap(0, 6, 6); b.style.flexDirection = FlexDirection.Column; b.style.flexShrink = 0;
-                b.userData = e; sortEntries.Add(b);
+                b.userData = e; MarkEntry(b); yield return b;
             }
-            MarkEntry(); EntryForm();
         }
 
         private void EntryForm()
@@ -211,7 +216,7 @@ namespace CustomItems.Maker
                 if (k >= 1) { began = -1; angle = to; }
             }
             bool moving = held || began >= 0;
-            NextSmall(); if (wanted != null) spinner.style.rotate = new Rotate(new Angle(now * 360 % 360));
+            sortPages.Next(); sortEntries.Next(); NextSmall(); if (wanted != null) spinner.style.rotate = new Rotate(new Angle(now * 360 % 360));
             if (stale) { Draw(moving); stale = false; moved = now; }
             else if (rough && now - moved > .1f) Draw(false);   // it stands still: once more, finer
         }
