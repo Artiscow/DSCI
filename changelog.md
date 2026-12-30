@@ -4,6 +4,13 @@ All notable changes to **Custom Items for Doujin Shop Simulator** are documented
 
 Newest first. Every commit has its own entry with its title and date. Released versions of the original mod have their version number instead.
 
+## Keep the PNG of a WebP page when only its place changed - 2026-12-30
+- The PNG files that are kept of WebP pages in `BepInEx/cache/CustomItems/pictures` are also found by the content of the page. After pages were moved, an item was saved again, or its folder was renamed, they go along with their pages and are not made again. In a test outside the game with 100 small pages, moving the first page to the end made no new files instead of 100, and took 0.3 s instead of 6.4 s.
+- Pages with the same picture still have a PNG each, so that a picture across two pages meets at the fold.
+- What was made of replaced pages is deleted after all pages have been looked at, instead of page by page.
+- PNG files that were kept by earlier builds are made once more.
+- Added the times before and after to [backlog.md](backlog.md).
+
 ## Read pictures beside the game after choosing One item - 2026-12-30
 - After **One item** is chosen in an import, the pictures are read beside the game, four at a time, while a loading icon turns and the pictures are counted. In a test outside the game, 20 BMP pictures took 6.8 s instead of 26.0 s, and the longest stop was 6 ms instead of 1.6 s.
 - WebP covers, backs, spines, cards, and prizes are turned into PNG beside the game too when the item is added. Adding 20 capsule toys took 3.5 s instead of 14.3 s, and 20 cards 7.4 s instead of 20.0 s. Drawing the cards still stops the game for up to 0.3 s.

@@ -25,8 +25,8 @@ namespace CustomItems
         public static string File(string path)
         {
             if (Native(path)) return path;
-            string to = Place(path); if (!Kept(to)) Write(to, Make(path, System.IO.File.ReadAllBytes(path)));
-            if (!System.IO.File.Exists(to)) return path;
+            string key = Key(path), to = Kept(key); if (to == null) { Keep(path, key, System.IO.File.ReadAllBytes(path)); to = Kept(key); }
+            if (to == null) return path;
             origin[to] = path; return to;
         }
 
@@ -34,8 +34,9 @@ namespace CustomItems
         public static byte[] Bytes(string path)
         {
             byte[] b = System.IO.File.ReadAllBytes(path); if (ItemMaker.Pic.Native(b)) return b;
-            string to = Place(path); if (Kept(to)) return System.IO.File.ReadAllBytes(to);
-            Write(to, b = Make(path, b)); return b;
+            string key = Key(path), to = Kept(key); if (to != null) return System.IO.File.ReadAllBytes(to);
+            byte[] made = Keep(path, key, b); Clean();
+            return made ?? ((to = Kept(key)) != null ? System.IO.File.ReadAllBytes(to) : Make(path, b));
         }
 
         /// The picture in an item's folder that a file was made of.
@@ -52,35 +53,108 @@ namespace CustomItems
             catch (Exception e) { throw new Exception(Path.GetFileName(path) + " is not a picture that can be read (" + e.Message + ")"); }
         }
 
-        /// Another file, or the same one after a change, has another name here. The part before the "-" is for its place.
-        private static string Place(string path) { var i = new FileInfo(path); return Path.Combine(Folder, Hash(i.FullName) + "-" + Hash(i.Length + "|" + i.LastWriteTimeUtc.Ticks) + ".png"); }
-        private static string Hash(string s) { using (var h = MD5.Create()) return string.Concat(h.ComputeHash(Encoding.UTF8.GetBytes(s)).Select(b => b.ToString("x2"))); }
-        /// What was made of the file that was in the same place before, such as a page before the item was saved again.
-        private static void Replaced(string by)
+        // ---- the kept files: "<place>-<state>-<content>.png", all three of the file it was made of
+
+        private static readonly object gate = new object();
+        private static Dictionary<string, string> kept;                                                            // place and state -> content
+        private static readonly Dictionary<string, string> places = new Dictionary<string, string>();              // place -> the file there
+        private static readonly HashSet<string> changed = new HashSet<string>();                                   // places that got another PNG
+
+        /// Another file, or the same one after a change, has another key.
+        private static string Key(string path)
         {
-            string name = Path.GetFileName(by);
-            try { foreach (string f in Directory.GetFiles(Folder, name.Substring(0, name.IndexOf('-') + 1) + "*.png")) if (!Path.GetFileName(f).Equals(name, StringComparison.OrdinalIgnoreCase)) System.IO.File.Delete(f); } catch (Exception) { }
+            var i = new FileInfo(path); string place = Short(i.FullName); lock (gate) places[place] = path;
+            return State(place, i);
         }
-        private static bool Kept(string file)
+        private static string State(string place, FileInfo i) => place + "-" + Short(i.Length + "|" + i.LastWriteTimeUtc.Ticks);
+        private static string PlaceOf(string key) => key.Substring(0, key.IndexOf('-'));
+        private static string Name(string key, string content) => Path.Combine(Folder, key + "-" + content + ".png");
+        private static string Short(string s) => Hash(Encoding.UTF8.GetBytes(s)).Substring(0, 16);   // Windows only takes short paths
+        private static string Hash(byte[] b) { using (var h = MD5.Create()) return string.Concat(h.ComputeHash(b).Select(x => x.ToString("x2"))); }
+
+        /// Read once from the names of the files.
+        private static Dictionary<string, string> All()
         {
-            var i = new FileInfo(file); if (!i.Exists) return false;
-            if (DateTime.UtcNow - i.LastWriteTimeUtc > Fresh) try { System.IO.File.SetLastWriteTimeUtc(file, DateTime.UtcNow); } catch (Exception) { }   // still in use
-            return true;
+            lock (gate)
+            {
+                if (kept != null) return kept;
+                kept = new Dictionary<string, string>();
+                try { if (Directory.Exists(Folder)) foreach (string f in Directory.GetFiles(Folder, "*.png")) { string[] n = Path.GetFileNameWithoutExtension(f).Split('-'); if (n.Length == 3) kept[n[0] + "-" + n[1]] = n[2]; } } catch (Exception) { }
+                return kept;
+            }
         }
-        private static void Write(string to, byte[] b)
+        /// The PNG, or null.
+        private static string Kept(string key)
         {
-            string tmp = to + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try { Directory.CreateDirectory(Folder); System.IO.File.WriteAllBytes(tmp, b); if (!System.IO.File.Exists(to)) System.IO.File.Move(tmp, to); else System.IO.File.Delete(tmp); Replaced(to); }
+            lock (gate)
+            {
+                if (!All().TryGetValue(key, out string content)) return null;
+                var i = new FileInfo(Name(key, content)); if (!i.Exists) { kept.Remove(key); return null; }
+                if (DateTime.UtcNow - i.LastWriteTimeUtc > Fresh) try { System.IO.File.SetLastWriteTimeUtc(i.FullName, DateTime.UtcNow); } catch (Exception) { }   // still in use
+                return i.FullName;
+            }
+        }
+        /// Gives the new PNG, or null if there was one of the same picture.
+        private static byte[] Keep(string path, string key, byte[] b)
+        {
+            string content = Hash(b); if (Take(key, content)) return null;
+            b = Make(path, b); Write(key, content, b); return b;
+        }
+        /// The PNG of the same picture in another place goes along with it, such as when pages were moved. If the picture is still in that place too, each has its own.
+        private static bool Take(string key, string content)
+        {
+            lock (gate)
+            {
+                if (Kept(key) != null) return true;
+                string from = null; bool free = false;
+                foreach (string k in All().Where(e => e.Value == content).Select(e => e.Key).ToList()) if (Kept(k) != null) { from = k; if (free = !Current(k)) break; }
+                if (from == null) return false;
+                string to = Name(key, content), tmp = Temporary();
+                try
+                {
+                    if (free) { System.IO.File.Move(Name(from, content), to); kept.Remove(from); }
+                    else { System.IO.File.Copy(Name(from, content), tmp); System.IO.File.Move(tmp, to); }
+                }
+                catch (Exception) { try { System.IO.File.Delete(tmp); } catch (Exception) { } return false; }
+                kept[key] = content; changed.Add(PlaceOf(key)); return true;
+            }
+        }
+        /// The file it was made of is still there and the same.
+        private static bool Current(string key)
+        {
+            string place = PlaceOf(key); if (!places.TryGetValue(place, out string path)) return false;
+            try { var i = new FileInfo(path); return i.Exists && State(place, i) == key; } catch (Exception) { return true; }
+        }
+        private static string Temporary() => Path.Combine(Folder, Guid.NewGuid().ToString("N") + ".tmp");
+        private static void Write(string key, string content, byte[] b)
+        {
+            string to = Name(key, content), tmp = Temporary();
+            try
+            {
+                Directory.CreateDirectory(Folder); System.IO.File.WriteAllBytes(tmp, b);
+                lock (gate) { if (!System.IO.File.Exists(to)) System.IO.File.Move(tmp, to); else System.IO.File.Delete(tmp); All()[key] = content; changed.Add(PlaceOf(key)); }
+            }
             catch (Exception e)
             {
                 try { System.IO.File.Delete(tmp); } catch (Exception) { }
                 if (!System.IO.File.Exists(to) && Interlocked.Exchange(ref warned, 1) == 0) Plugin.Log.LogWarning("Pictures cannot be kept as PNG, so pages in other formats stay empty: " + e.Message);
             }
         }
+        /// Deletes what was made of the files that were in the changed places before. Not while pages are waiting or an item is being saved: until then, another place may need it.
+        private static void Clean()
+        {
+            lock (gate)
+            {
+                if (busy || Live.Bringing > 0) return;   // the next time, then
+                foreach (string k in All().Keys.Where(k => changed.Contains(PlaceOf(k))).ToList())
+                    if (!Current(k)) try { System.IO.File.Delete(Name(k, kept[k])); kept.Remove(k); } catch (Exception) { }
+                changed.Clear();
+            }
+        }
 
         // ---- ahead of time
 
-        private static readonly Queue<string> waiting = new Queue<string>(); private static bool busy;
+        private static readonly Queue<string> waiting = new Queue<string>(); private static volatile bool busy;
 
         /// Pages that will need it, so that opening a book does not wait for them.
         public static void Ahead(IEnumerable<string> pages)
@@ -94,13 +168,13 @@ namespace CustomItems
             {
                 yield return null;
                 // The files are read here: an open file elsewhere would keep its folder from being moved or deleted.
-                string path = waiting.Dequeue(), to = null; byte[] b = null;
-                try { if (System.IO.File.Exists(path) && !Native(path) && !Kept(to = Place(path))) b = System.IO.File.ReadAllBytes(path); } catch (Exception) { }
+                string path = waiting.Dequeue(), key = null; byte[] b = null;
+                try { if (System.IO.File.Exists(path) && !Native(path) && Kept(key = Key(path)) == null) b = System.IO.File.ReadAllBytes(path); } catch (Exception) { }
                 if (b == null) continue;
-                Task work = Task.Run(() => Write(to, Make(path, b))); while (!work.IsCompleted) yield return null;
+                Task work = Task.Run(() => Keep(path, key, b)); while (!work.IsCompleted) yield return null;
                 if (work.Exception != null) Plugin.Log.LogWarning(Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(path))) + ": page " + work.Exception.InnerException.Message);
             }
-            busy = false;
+            busy = false; Task.Run(Clean);
         }
 
         /// Removes what nothing has used for a long time.
