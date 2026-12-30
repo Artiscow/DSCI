@@ -37,6 +37,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Added [backlog.md](backlog.md) tracking import/format features, startup/import performance (including the 108-item / 76,362 ms benchmark), Linux/Proton improvements, and release packaging (`docs/` in `Updates.cs`).
 - Added [changelog.md](changelog.md) covering releases `1.1.0` through `1.10.1` and `[Unreleased]` changes.
 - Added [AGENTS.md](AGENTS.md) with repository orientation, verification checks, and commit/push workflow rules.
+- Extended the rules in [AGENTS.md](AGENTS.md):
+  - Existing items and saves keep working after an update, and an item field is changed everywhere in the same round.
+  - Programs started for a check are closed again, and steps to try in the game are listed after UI and runtime changes.
+  - New rules cover rule previews, cleaning up after a change, late results on screen, source files listed by hand, and `Done when:` lines in the backlog.
+  - Corrected the build instructions: `CustomItems.dll` also builds on Linux. Only the desktop program needs Windows.
 
 ## [1.10.1] - 2026-12-29
 - Split releases into three downloads, with and without the standalone desktop program (`CustomItems-….zip`, `CustomItems-ModOnly-….zip`, and `Desktop-Item-Maker-….zip`).
