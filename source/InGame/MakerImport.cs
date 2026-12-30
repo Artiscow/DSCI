@@ -27,12 +27,12 @@ namespace CustomItems.Maker
         private void Host(ImportPanel p, VisualElement into, Item it)
         {
             if (hosted == null) before = Item;
-            hosted = p; into.Add(scroll); into.Add(aside); Frame(); Open(it); Dirty = true; Heading();
+            hosted = p; into.Add(scroll); into.Add(aside); p.HeadIn(scroll); Frame(); Open(it); Dirty = true; Heading();
         }
         private void Unhost()
         {
             if (hosted == null) return;
-            hosted = null; VisualElement body = Q("body"); body.Insert(1, scroll); body.Insert(2, aside); Frame(); Item was = before; before = null; Open(was);
+            hosted.HeadIn(null); hosted = null; VisualElement body = Q("body"); body.Insert(1, scroll); body.Insert(2, aside); Frame(); Item was = before; before = null; Open(was);
         }
         /// Only the types that hold many pictures can be made from many pictures, and the import has its own button for saving.
         private void Frame()
@@ -85,6 +85,13 @@ namespace CustomItems.Maker
                 back = Tap(Close, new HsIcon("chevron-left"), Text("Back", 15, true, null, false)).Border(1.5f, Kit.Line).Pad(12, 18).Hover(White, Pink); VisualElement arrow = back[0]; arrow.style.width = arrow.style.height = 15; arrow.style.marginRight = 6; arrow.style.color = Berry;
                 back.Show(false); buttons.Insert(2, back);
                 Count();
+            }
+
+            /// The head scrolls with the page of the item, so that the preview beside it begins at the top. Null puts it back above the list.
+            internal void HeadIn(ScrollView form)
+            {
+                if (form != null) { form.Insert(0, head); head.Gap(-4, 0, 18, -22); } else { Insert(0, head); head.Gap(); }   // the page keeps its own distance to the edge
+                main.style.marginTop = form != null ? 0 : 12;
             }
 
             private bool Busy => working || screen.busy;

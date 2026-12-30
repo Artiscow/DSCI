@@ -4,6 +4,11 @@ All notable changes to **Custom Items for Doujin Shop Simulator** are documented
 
 Newest first. Every commit has its own entry with its title and date. Released versions of the original mod have their version number instead.
 
+## Show the Item Maker inside the shop PC, and fix the decorations cart and import preview - 2026-12-30
+- The Item Maker opens on top of the shop PC's desktop, like the game's own apps, with the wallpaper and the taskbar behind it. The taskbar can switch to it and away from it.
+- Many different decorations in the cart no longer push **Buy all** out of the window. The chosen pieces are in a list that scrolls, and that keeps its place when a piece is removed. The game's own furniture page has it too.
+- In **One item** imports, the preview and the scrollbar of the form begin at the top, level with **Import items**. The title and the buttons for choosing a file scroll with the form.
+
 ## [1.11.0] - 2026-12-30
 - Release of the original mod, added to this fork with the commit `Merge remote-tracking branch 'upstream/main'`.
 - Added **Characters and series** to both editors, to look after characters, scenes, and series without making an item. Characters have a box for each part of their looks, other outfits, a character sheet, and notes about their personality and story.

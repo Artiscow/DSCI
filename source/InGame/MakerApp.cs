@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
@@ -25,6 +26,23 @@ namespace CustomItems.Maker
                 Id = App, Icon = "pencil", En = "Item Maker", Ja = "アイテムメーカー", ShortEn = "Item Maker", ShortJa = "作成",
                 DescEn = "Make your own items and sell them right away.", DescJa = "自分だけのアイテムを作って、すぐに売れる。"
             }, null, Open);
+            anyOpen = Its("AnyAppOpen"); closeApps = Its("CloseApps"); nextFrame = Its("NextFrame");
+            h.Patch(Its("Launch"), new HarmonyMethod(typeof(MakerApp), nameof(BeforeLaunch)));
+        }
+
+        private static MethodInfo anyOpen, closeApps, nextFrame;
+        private static MethodInfo Its(string method) => AccessTools.Method(typeof(PcDesktopScreen), method) ?? throw new Exception("PcDesktopScreen." + method + " is missing");
+
+        /// The game closes the PC's desktop before it opens an added app. This one opens on top of the desktop, like the game's own.
+        private static bool BeforeLaunch(PcDesktopScreen __instance, string id, ref bool __result)
+        {
+            if (id != App) return true;
+            __result = true; bool any = (bool)anyOpen.Invoke(__instance, null);
+            if (any && PcApps.Current == App) return false;
+            if (any) closeApps.Invoke(__instance, new object[] { true });
+            HsSfx.Click(); PcApps.Opened(App);
+            nextFrame.Invoke(__instance, new object[] { (Action)(() => { if (!Open()) HsSfx.Error(); }) });
+            return false;
         }
 
         public static bool Open()

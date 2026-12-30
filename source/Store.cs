@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CustomItems.Maker;
 using HarmonyLib;
 using Hshop;
 using Hshop.Game;
@@ -220,7 +221,30 @@ namespace CustomItems
             return true;
         }
 
-        private static void AfterCart(VisualElement box) => box.Query<Label>(null, "fcart__name").ForEach(l => Lines(l, 2));
+        private static float cartRoom, cartAt;   // how high the list of chosen pieces may be, and how far it is scrolled
+
+        /// Puts the chosen pieces into a list that scrolls, so that the button below them stays in the window.
+        private static void AfterCart(VisualElement box)
+        {
+            box.Query<Label>(null, "fcart__name").ForEach(l => Lines(l, 2));
+            List<VisualElement> lines = box.Query(null, "fcart__line").ToList();
+            ScrollView list = Kit.Scroll(); list.style.flexGrow = 0; list.style.minHeight = 0; list.contentContainer.Pad(0, 0);
+            box.Insert(box.IndexOf(box.Q(null, "fcart__total")), list);
+            foreach (VisualElement l in lines) { l.style.flexShrink = 0; list.Add(l); }
+            if (lines.Count == 0) cartAt = 0;
+            if (cartRoom > 0) list.style.maxHeight = cartRoom;
+            list.RegisterCallback<GeometryChangedEvent>(FitCart);
+            // the game makes the cart anew with every click, the list stays where it was
+            var at = new Vector2(0, cartAt); list.scrollOffset = at;
+            list.schedule.Execute(() => { list.scrollOffset = at; cartAt = list.scrollOffset.y; list.verticalScroller.valueChanged += v => cartAt = v; });
+        }
+
+        /// The list takes at most a part of the column. The rest is for the total, the button, and the furniture in the shop.
+        private static void FitCart(GeometryChangedEvent e)
+        {
+            if (!(e.currentTarget is ScrollView list) || !(list.parent?.parent?.contentRect.height >= 1)) return;
+            cartRoom = Mathf.Floor(list.parent.parent.contentRect.height * .4f); list.style.maxHeight = cartRoom;
+        }
 
         private static void AfterFurniture(DepthPcScreen __instance)
         {

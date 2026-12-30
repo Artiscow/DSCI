@@ -96,18 +96,18 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
 - [x] "Edit Text" is actually an editor for both the front and back cover, and the spline. It should be named as such and the button needs a fill to show its more important function
 - [x] In import "One item" cards has no preview of the images. It would also need the full editor as the cards has on new item
 - [x] Clicking "Close" after importing just closes the import instead of warning and asking to save or close.
-- [ ] **Use the full height for the preview in One item imports**
+- [x] **Use the full height for the preview in One item imports**
   - The preview on the right, and the scrollbar beside it, only start below **These pictures become**. The space above them stays empty, and the details under the preview have to be scrolled. `Host()` ([source/InGame/MakerImport.cs](source/InGame/MakerImport.cs#L25)) puts the form and the preview together into the row under the panel's head.
   - Done when: choosing a folder of pictures and **One item** shows the preview at the top right, level with the title **Import items**, and the scrollbar runs along the whole height of the form.
-- [ ] **Show the Item Maker inside the shop PC**
-  - The Item Maker's window appears over the view of the player's character instead of over the desktop of the shop PC. The game's own apps open on top of its desktop screen, `(UiScreen)202`. `MakerApp.Open()` ([source/InGame/MakerApp.cs](source/InGame/MakerApp.cs#L30)) does not check that this screen is open and visible. The cause still has to be confirmed.
+- [x] **Show the Item Maker inside the shop PC**
+  - The Item Maker's window appears over the view of the player's character instead of over the desktop of the shop PC. The game's own apps open on top of its desktop screen, `(UiScreen)202`. For an added app, the game's `PcDesktopScreen.Launch` closes that screen first. `BeforeLaunch()` ([source/InGame/MakerApp.cs](source/InGame/MakerApp.cs#L37)) opens the Item Maker without closing it.
   - Done when: opening the Item Maker on the shop PC shows its window with the PC's wallpaper behind it, like the game's own apps, also after closing and opening it again.
 - [x] **Keep the Buy button in reach when an item has a long title**
   - In the game's store (**Order stock** on the shop PC), the panel on the right shows the chosen item. A title that is too long takes so much room there that the **Buy** button is pushed out of the window, and the item cannot be ordered from that panel.
   - The panel belongs to the game (`OrderScreen`, filled by its method `RefreshDetail`), not to this mod. The mod makes it easy to run into, because the Item Maker allows titles of up to 120 characters, and an `item.json` written by hand or by another program has no limit at all.
   - [source/Store.cs](source/Store.cs) already patches `RefreshDetail`, so a fix can start there: limit the title in this panel to a few lines, or let the text above the button scroll. The title itself stays as it is in `item.json`. Check the pages for decorations, floors and walls, and capsule toys too, since they have panels of their own.
   - Done when: choosing an item with a title of 120 characters under **Order stock → Custom** shows the **Buy** button inside the window, and clicking it works, on every page of the **Custom** tab. An item with a short title looks the same as before.
-- [ ] **Keep Buy all in reach when many decorations are in the cart**
+- [x] **Keep Buy all in reach when many decorations are in the cart**
   - On the store's page for decorations (**Order stock → Custom → Decorations** on the shop PC), the cart on the right lists every chosen piece above the **Buy all** button. The list does not scroll, so with many different pieces it pushes the button out of the window, also when their names are short.
   - The cart belongs to the game (`DepthPcScreen`, filled by its method `FillCart`), and the game's own furniture page uses it too. [source/Store.cs](source/Store.cs) already patches `FillCart` to limit each name to two lines. A fix can start there and put the lines into a scroll view of limited height.
   - Done when: with 20 different decorations in the cart, **Buy all** is inside the window and buys them, and every line of the cart can be reached by scrolling. A cart with two or three pieces looks the same as before.
