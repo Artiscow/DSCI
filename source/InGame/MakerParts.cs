@@ -17,7 +17,7 @@ namespace CustomItems.Maker
         private readonly Dictionary<Pic, Texture2D> small = new Dictionary<Pic, Texture2D>(); private readonly List<(VisualElement On, Pic Of, bool Whole)> smallWaits = new List<(VisualElement, Pic, bool)>(); private readonly List<(Pic Of, Task<BitmapImage> Work)> smallWork = new List<(Pic, Task<BitmapImage>)>();
         /// A small picture, as soon as it is its turn: hundreds of them at once would stop the game.
         private void ShowSmall(VisualElement on, Pic p, bool whole) { if (p == null) return; if (small.TryGetValue(p, out Texture2D t)) on.Picture(t, whole); else smallWaits.Add((on, p, whole)); }
-        /// They are unpacked beside the game, a few at a time.
+        /// They are made beside the game, a few at a time, first those that are on the screen.
         private void NextSmall()
         {
             if (smallWaits.Count == 0 && smallWork.Count == 0) return;
@@ -25,16 +25,24 @@ namespace CustomItems.Maker
             for (int n = 0; n < smallWork.Count && Time.realtimeSinceStartup - began < .008f; )
             {
                 var (p, work) = smallWork[n]; if (!work.IsCompleted) { n++; continue; }
-                smallWork.RemoveAt(n); small[p] = null; BitmapImage b = work.Result ?? Faces.Unpack(p.Kept, 244); if (b == null) { damaged.Add(p); continue; }   // what did not work beside the game gets a second try here
+                smallWork.RemoveAt(n); small[p] = null; BitmapImage b = work.Result ?? Smalls.Get(p.Kept); if (b == null) { damaged.Add(p); continue; }   // what did not work beside the game gets a second try here
                 try { small[p] = Faces.Picture(b); } catch (Exception) { }
             }
             smallWaits.RemoveAll(w =>
             {
                 if (w.On.panel == null) return true;
                 if (small.TryGetValue(w.Of, out Texture2D t)) { w.On.Picture(t, w.Whole); return true; }
-                if (smallWork.Count < Faces.AtOnce && smallWork.All(x => x.Of != w.Of)) { byte[] from = w.Of.Kept; smallWork.Add((w.Of, Task.Run(() => Faces.Unpack(from, 244)))); }
                 return false;
             });
+            if (smallWaits.Count > 0 && smallWork.Count < Smalls.AtOnce)
+            {
+                Rect seen = scroll.worldBound;
+                foreach (var w in smallWaits.OrderBy(w => w.On.worldBound.Overlaps(seen) ? 0 : 1))
+                {
+                    if (smallWork.Any(x => x.Of == w.Of)) continue;
+                    byte[] from = w.Of.Kept; smallWork.Add((w.Of, Task.Run(() => Smalls.Get(from)))); if (smallWork.Count >= Smalls.AtOnce) break;
+                }
+            }
             if (damaged.Count > 0 && hosted == null) Damaged(damaged);
         }
         /// Pictures of a saved item are only unpacked here, so it turns out late that one cannot be read. A card or prize needs a new one then, a page keeps its file.

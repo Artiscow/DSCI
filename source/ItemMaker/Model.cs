@@ -312,7 +312,7 @@ namespace ItemMaker
         internal static BitmapSource Unpack(byte[] webp) { byte[] px = WebP.Read(webp, out int w, out int h); BitmapSource b = BitmapSource.Create(w, h, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null, px, w * 4); b.Freeze(); return b; }
 
         /// The size of a PNG, JPG or WebP without unpacking it, 0 for anything else.
-        private static void Measure(byte[] b, out int w, out int h)
+        internal static void Measure(byte[] b, out int w, out int h)
         {
             w = h = 0;
             if (WebP.Is(b)) { try { WebP.Size(b, out w, out h); } catch (InvalidDataException) { w = h = 0; } return; }

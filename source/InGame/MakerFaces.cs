@@ -11,7 +11,7 @@ namespace CustomItems.Maker
     /// The small pictures in the list of items. They are unpacked a few at a time beside the game, and kept for as long as their files stay the same.
     internal class Faces
     {
-        private const int High = 100; internal const int AtOnce = 3;
+        private const int High = 100, AtOnce = 3;
 
         private class Face
         {
@@ -62,7 +62,7 @@ namespace CustomItems.Maker
             }
         }
 
-        /// Works on any thread. Null when it is not a picture that can be read.
+        /// Works on any thread. A height of 0 keeps the size. Null when it is not a picture that can be read.
         internal static BitmapImage Unpack(byte[] file, int high = High) { try { var b = new BitmapImage(); b.BeginInit(); b.DecodePixelHeight = high; b.StreamSource = new MemoryStream(file); b.EndInit(); return b; } catch (Exception) { return null; } }
         internal static Texture2D Picture(BitmapImage b) { Texture2D t = b.Texture; BitmapSource.Textures.Remove(t); b.Free(); return t; }
 

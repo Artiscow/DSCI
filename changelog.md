@@ -4,6 +4,13 @@ All notable changes to **Custom Items for Doujin Shop Simulator** are documented
 
 Newest first. Every commit has its own entry with its title and date. Released versions of the original mod have their version number instead.
 
+## Show the small pictures of pages faster in the Item Maker - 2026-12-30
+- The small pictures of pages, cards, and prizes in the in-game Item Maker are kept in `BepInEx/cache/CustomItems/small`, about 10 KB each, so that a picture is only unpacked the first time. They are found by the content of the picture, also after pages were moved or an item was saved again. Those that were not used for 60 days are deleted.
+- Pictures on the screen are made first, and up to eight at a time instead of three, depending on the processor. Very large pictures wait for each other, to save memory.
+- In a test outside the game, the small pictures of 100 WebP pages were ready in 3.2 s instead of 7.5 s the first time, and in 0.2 s after a restart. For 100 PNG pages it was 2.1 s instead of 4.8 s, and 0.2 s after a restart.
+- Updated the part about the cache folder in [README.md](README.md).
+- Added the times before and after to [backlog.md](backlog.md).
+
 ## Open the newer window for Choose a folder and remember the place - 2026-12-30
 - **Choose a folder** in an import opens Windows' newer file window, told to choose folders, instead of a small tree of folders. This applies to the game and the desktop program.
 - The window opens where a folder was chosen last, also after a restart. If that place is gone, it opens in the nearest folder around it that is still there. The place is kept in `BepInEx/config/CustomItems.LastFolder.json`.

@@ -107,6 +107,26 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
   - The name of a PNG now also has a part for the content of its WebP. When a page's file is new, the WebP is read, and a PNG of the same content that its old place no longer needs is renamed for the new place. If it is still needed there, it is copied, so that every page has its own. A WebP whose PNG is there is still not read at the start. Measured outside the game, with the game's own Mono under Proton's Wine and 100 small pages: after moving the first page to the end, 100 new files in 6.4 s became no new file in 0.3 s.
   - The PNG files get new names when pages move, but keep their dates. To see which ones are new, sort the folder by date.
   - Done when: after a WebP book with 100 pages was opened in the shop, moving its first page to the end and saving makes no new files in `BepInEx/cache/CustomItems/pictures`, or at most one. A picture across two pages still meets at the fold, also in a book that has the same picture twice.
+- [x] **Show the small pictures of the pages faster in the in-game Item Maker**
+  - When an item was opened, the small pictures under **Pages** appeared slowly. `NextSmall()` in [source/InGame/MakerParts.cs](source/InGame/MakerParts.cs) unpacked every whole page to make them, three at a time and in the order of the pages, and forgot them when another item was opened.
+  - Nearly all of the time went into unpacking: about 35 ms for a page of the example item, and for a page of 1200 x 1700 px 45 ms as JPG, 130 ms as PNG, and 200 ms as WebP. Making it smaller took less than 10 ms.
+  - The small pictures are now kept in `BepInEx/cache/CustomItems/small` by [source/InGame/MakerSmalls.cs](source/InGame/MakerSmalls.cs), about 10 KB each. They are found by the content of the page, and deleted when they were not used for 60 days. Those on the screen are made first, and up to eight at a time, depending on the processor. Very large pages wait for each other, to save memory.
+  - Cards and prizes use the same code.
+  - Measured outside the game, with the game's own Mono under Proton's Wine on a processor with 16 threads, until all small pictures were ready. Handing them to the graphics card is not included:
+
+    | Pages | Before, every time | Now, the first time | Now, after a restart |
+    | --- | --- | --- | --- |
+    | 4 of the example item | 0.14 s | 0.13 s | 0.09 s |
+    | 100 JPG | 1.8 s | 0.9 s | 0.2 s |
+    | 100 PNG | 4.8 s | 2.1 s | 0.2 s |
+    | 100 WebP | 7.5 s | 3.2 s | 0.2 s |
+
+  - For the example item, the small pictures are only a part of the wait: reading the item takes about 0.09 s, and drawing the turning model about 0.12 s, during which the game stands still.
+  - Done when:
+    - The times before and after stand under this item, for the 4 pages of the example item and for a book with 100 pages, opened for the first time and once more after a restart of the game.
+    - Opening an item a second time, also after a restart, shows the small pictures that are on the screen without a visible wait.
+    - Scrolling and typing stay smooth while the small pictures of a book with 100 pages are made.
+    - A page that was changed, replaced, or moved shows its right small picture, also after saving and opening the item again.
 
 ## Linux / Proton Experience
 

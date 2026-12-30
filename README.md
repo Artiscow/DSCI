@@ -85,6 +85,6 @@ Requires the **.NET SDK** and a copy of the game with BepInEx installed. Place t
 - If an item does not load, search `BepInEx/LogOutput.log` for `Custom Items`. To run the game without mods, rename `winhttp.dll` in the game folder.
 - If the mod is suddenly gone and `BepInEx/LogOutput.log` is no longer updated, set `ignore_disable_switch = true` in `doorstop_config.ini` in the game folder. After a crash or a forced close the game restarts itself in a safer graphics mode, and without this setting BepInEx does not load in the restarted game.
 - The mod adds one file outside its own folder, `BepInEx/patchers/CustomItems.Restart.dll`, which keeps mods loaded when the game restarts itself. Delete it too if you remove the mod.
-- Finished pictures of products and card packs are kept in `BepInEx/cache/CustomItems` (roughly 4 MB per product), so that they are not made anew at every start. You can delete this folder at any time.
+- Finished pictures of products and card packs are kept in `BepInEx/cache/CustomItems` (roughly 4 MB per product), so that they are not made anew at every start. The small pictures of pages, cards, and prizes in the Item Maker are kept there too (about 10 KB each). You can delete this folder at any time.
 
 This is an unofficial fan-made mod, not affiliated with the developers of *Doujin Shop Simulator*.

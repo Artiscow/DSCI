@@ -18,7 +18,7 @@ namespace CustomItems
     {
         private static string Folder => Path.Combine(Paths.CachePath, "CustomItems", "pictures");
         private static readonly Dictionary<string, string> origin = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);   // the PNG -> what it was made of
-        private static readonly TimeSpan Fresh = TimeSpan.FromDays(7), Old = TimeSpan.FromDays(60);
+        internal static readonly TimeSpan Fresh = TimeSpan.FromDays(7); private static readonly TimeSpan Old = TimeSpan.FromDays(60);
         private static int warned;
 
         /// A file with this picture that the game can read: the same one, or the PNG that was made of it. Throws with a message for people.
@@ -177,11 +177,12 @@ namespace CustomItems
             busy = false; Task.Run(Clean);
         }
 
-        /// Removes what nothing has used for a long time.
+        /// Removes what nothing has used for a long time, also of the small pictures in the Item Maker.
         public static void Tidy() => ThreadPool.QueueUserWorkItem(_ =>
         {
-            try { if (Directory.Exists(Folder)) foreach (string f in Directory.GetFiles(Folder)) if (DateTime.UtcNow - System.IO.File.GetLastWriteTimeUtc(f) > Old) System.IO.File.Delete(f); }
-            catch (Exception) { }
+            foreach (string folder in new[] { Folder, Maker.Smalls.Folder })
+                try { if (Directory.Exists(folder)) foreach (string f in Directory.GetFiles(folder)) if (DateTime.UtcNow - System.IO.File.GetLastWriteTimeUtc(f) > Old) System.IO.File.Delete(f); }
+                catch (Exception) { }
         });
     }
 }
