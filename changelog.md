@@ -4,6 +4,12 @@ All notable changes to **Custom Items for Doujin Shop Simulator** are documented
 
 Newest first. Every commit has its own entry with its title and date. Released versions of the original mod have their version number instead.
 
+## Open the newer window for Choose a folder and remember the place - 2026-12-30
+- **Choose a folder** in an import opens Windows' newer file window, told to choose folders, instead of a small tree of folders. This applies to the game and the desktop program.
+- The window opens where a folder was chosen last, also after a restart. If that place is gone, it opens in the nearest folder around it that is still there. The place is kept in `BepInEx/config/CustomItems.LastFolder.json`.
+- Tested in the game under Proton, and outside the game in the game's own Mono under two versions of Proton. Not tried on Windows.
+- Added to [backlog.md](backlog.md): making the windows for files and folders look the same under Proton.
+
 ## Keep the PNG of a WebP page when only its place changed - 2026-12-30
 - The PNG files that are kept of WebP pages in `BepInEx/cache/CustomItems/pictures` are also found by the content of the page. After pages were moved, an item was saved again, or its folder was renamed, they go along with their pages and are not made again. In a test outside the game with 100 small pages, moving the first page to the end made no new files instead of 100, and took 0.3 s instead of 6.4 s.
 - Pages with the same picture still have a PNG each, so that a picture across two pages meets at the fold.

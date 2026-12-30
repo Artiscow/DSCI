@@ -523,31 +523,64 @@ namespace ItemMaker
         public void Dispose() { foreach (string d in new[] { temp, made }) try { if (d != null && Directory.Exists(d)) Directory.Delete(d, true); } catch (Exception) { } }
     }
 
-    /// Windows' own window for choosing a folder.
+    /// Windows' own window for choosing a folder: the one for files, told to take folders.
     internal static class FolderDialog
     {
-        [StructLayout(LayoutKind.Sequential)] private struct Info { public IntPtr owner, root, shown, title; public uint flags; public IntPtr call, param; public int image; }
-        [DllImport("shell32.dll")] private static extern IntPtr SHBrowseForFolderW(ref Info i);
-        [DllImport("shell32.dll")] private static extern bool SHGetPathFromIDListW(IntPtr id, IntPtr path);
         [DllImport("ole32.dll")] private static extern int OleInitialize(IntPtr zero);
         [DllImport("ole32.dll")] private static extern void OleUninitialize();
-        [DllImport("ole32.dll")] private static extern void CoTaskMemFree(IntPtr p);
+        [DllImport("ole32.dll")] private static extern int CoCreateInstance(ref Guid what, IntPtr outer, uint where, ref Guid face, out IntPtr made);
+        [DllImport("shell32.dll")] private static extern int SHCreateItemFromParsingName([MarshalAs(UnmanagedType.LPWStr)] string path, IntPtr bind, ref Guid face, out IntPtr item);
+
+        // The window is called by the place of each function in its table, which does not need Mono's own support for COM.
+        private delegate int Pass(IntPtr on, IntPtr value);
+        private delegate int Flags(IntPtr on, uint value);
+        private delegate int Get(IntPtr on, out IntPtr value);
+        private delegate int Name(IntPtr on, uint kind, out IntPtr value);
+        private static T Call<T>(IntPtr on, int place) => (T)(object)Marshal.GetDelegateForFunctionPointer(Marshal.ReadIntPtr(Marshal.ReadIntPtr(on), place * IntPtr.Size), typeof(T));
+        private const int Open = 3, SetOptions = 9, SetFolder = 12, SetTitle = 17, SetButton = 18, SetLabel = 19, GetResult = 20, GetDisplayName = 5;
 
         /// Null when it was cancelled.
         public static string Show(IntPtr owner, string title)
         {
             int ole = OleInitialize(IntPtr.Zero);
-            IntPtr text = Marshal.StringToHGlobalUni(title), name = Marshal.AllocHGlobal(2080), id = IntPtr.Zero;
+            IntPtr text = Marshal.StringToHGlobalUni(title), button = Marshal.StringToHGlobalUni("Select Folder"), label = Marshal.StringToHGlobalUni("Folder:");
+            IntPtr window = IntPtr.Zero, item = IntPtr.Zero, name = IntPtr.Zero;
             try
             {
-                Marshal.Copy(new byte[2080], 0, name, 2080);
-                var i = new Info { owner = owner, shown = name, title = text, flags = 0x1 | 0x40 | 0x200 };   // real folders only, the newer look, no "new folder"
-                id = SHBrowseForFolderW(ref i);
-                if (id == IntPtr.Zero) return null;
-                Marshal.Copy(new byte[2080], 0, name, 2080);
-                return SHGetPathFromIDListW(id, name) ? Marshal.PtrToStringUni(name) : null;
+                Guid kind = new Guid("DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7"), face = new Guid("D57C7288-D4AD-4768-BE02-9D969532D960");
+                Marshal.ThrowExceptionForHR(CoCreateInstance(ref kind, IntPtr.Zero, 1, ref face, out window));
+                Marshal.ThrowExceptionForHR(Call<Flags>(window, SetOptions)(window, 0x20 | 0x40 | 0x800 | 0x8));   // folders, only real ones, that exist, and the game's own current folder stays
+                Call<Pass>(window, SetTitle)(window, text);
+                Call<Pass>(window, SetButton)(window, button); Call<Pass>(window, SetLabel)(window, label);   // without them Wine writes "Open" and "File name:"
+                Start(window);
+                int done = Call<Pass>(window, Open)(window, owner);
+                if (done == unchecked((int)0x800704C7)) return null;
+                Marshal.ThrowExceptionForHR(done);
+                Marshal.ThrowExceptionForHR(Call<Get>(window, GetResult)(window, out item));
+                Marshal.ThrowExceptionForHR(Call<Name>(item, GetDisplayName)(item, 0x80058000, out name));
+                string path = Marshal.PtrToStringUni(name); Keep(Path.GetDirectoryName(path) ?? path); return path;
             }
-            finally { if (id != IntPtr.Zero) CoTaskMemFree(id); Marshal.FreeHGlobal(text); Marshal.FreeHGlobal(name); if (ole >= 0) OleUninitialize(); }
+            finally
+            {
+                if (name != IntPtr.Zero) Marshal.FreeCoTaskMem(name); if (item != IntPtr.Zero) Marshal.Release(item); if (window != IntPtr.Zero) Marshal.Release(window);
+                Marshal.FreeHGlobal(text); Marshal.FreeHGlobal(button); Marshal.FreeHGlobal(label); if (ole >= 0) OleUninitialize();
+            }
         }
+
+        /// Opens where a folder was chosen last, or in the nearest folder around it that is still there.
+        private static void Start(IntPtr window)
+        {
+            Guid face = new Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE");
+            for (string at = Last(); !string.IsNullOrEmpty(at); at = Path.GetDirectoryName(at))
+            {
+                if (!Directory.Exists(at) || SHCreateItemFromParsingName(at, IntPtr.Zero, ref face, out IntPtr item) < 0) continue;
+                Call<Pass>(window, SetFolder)(window, item); Marshal.Release(item); return;
+            }
+        }
+
+        // Wine does not remember the place by itself, so it is kept with the other settings.
+        private static string Kept { get { string config = Path.GetFullPath(Path.Combine(ItemFolders.Root, "..", "..", "..", "config")); return Path.Combine(Directory.Exists(config) ? config : Path.GetFullPath(Path.Combine(ItemFolders.Root, "..")), "CustomItems.LastFolder.json"); } }
+        private static string Last() { try { return File.Exists(Kept) && Json.Read(File.ReadAllText(Kept)) is Dictionary<string, object> d && d.TryGetValue("folder", out object v) && v is string s && Path.IsPathRooted(s) ? s : null; } catch (Exception) { return null; } }
+        private static void Keep(string folder) { try { File.WriteAllText(Kept, JsonText.Write(new Dictionary<string, object> { ["folder"] = folder })); } catch (Exception) { } }
     }
 }

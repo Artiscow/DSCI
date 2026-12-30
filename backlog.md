@@ -113,7 +113,7 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
 - [ ] **Verify native Linux filesystem recommendation in docs (optional)**
   - Add a troubleshooting note for Linux/Proton users to keep the game folder (`Items/`) on a native filesystem (`ext4`/`btrfs`) rather than NTFS, where scanning/reading many small files is noticeably slower under Proton.
 - [ ] **Investigate smoother file/folder dialogs under Wine/Proton**
-  - In-game dialogs call Win32 `comdlg32.dll` (`GetOpenFileNameW`/`GetSaveFileNameW` in [source/InGame/Kit.cs](source/InGame/Kit.cs#L225-L226)) and `shell32.dll` (`SHBrowseForFolderW` in [source/ItemMaker/Share.cs](source/ItemMaker/Share.cs#L460-L461), `SHFileOperationW` in [source/InGame/Windows.cs](source/InGame/Windows.cs#L529)).
+  - In-game dialogs call Win32 `comdlg32.dll` (`GetOpenFileNameW`/`GetSaveFileNameW` in [source/InGame/Kit.cs](source/InGame/Kit.cs#L225-L226)), Windows' newer file window for folders (`IFileOpenDialog` in `FolderDialog`, [source/ItemMaker/Share.cs](source/ItemMaker/Share.cs)), and `shell32.dll` (`SHFileOperationW` in [source/InGame/Windows.cs](source/InGame/Windows.cs#L529)).
   - Look into improving dialog responsiveness or offering a lightweight fallback/in-game browser when running under Proton/Wine.
 - [ ] **Long-term: evaluate a cross-platform desktop Item Maker**
   - `Custom Item Maker.exe` currently uses Windows-only WPF ([source/ItemMaker/build.bat](source/ItemMaker/build.bat)).
@@ -127,13 +127,20 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
 
 ## Bugs & Build Warnings
 
-- [ ] **Open the same window for Choose a folder as for Choose a zip file, and remember the last folder**
-  - In an import, **Choose a folder** opens another kind of window than **Choose a zip file**: a small tree of folders, which starts at the top every time instead of where it was last. It comes from Windows' old `SHBrowseForFolderW` in `FolderDialog` ([source/ItemMaker/Share.cs](source/ItemMaker/Share.cs)), while files are chosen with `GetOpenFileNameW` ([source/InGame/Kit.cs](source/InGame/Kit.cs)). The desktop program uses the same `FolderDialog` ([source/ItemMaker/Sharing.cs](source/ItemMaker/Sharing.cs)).
-  - Windows' newer file window (`IFileOpenDialog`) can choose folders too, with the option `FOS_PICKFOLDERS`. Find out whether it works from the game's Mono under Proton. If the window does not remember the last folder by itself there, the mod has to keep it and hand it over.
+- [x] **Open the newer window for Choose a folder, and remember the last folder**
+  - In an import, **Choose a folder** used to open a small tree of folders that started at the top every time. This came from Windows' old `SHBrowseForFolderW`, so it was the same on Windows and under Proton. `FolderDialog` in [source/ItemMaker/Share.cs](source/ItemMaker/Share.cs) now opens Windows' newer file window (`IFileOpenDialog`), told to choose folders. The mod and the desktop program share it.
+  - Wine does not remember the last folder in this window, so the place is kept in `BepInEx/config/CustomItems.LastFolder.json`.
+  - It was tested in the game under Proton, and outside the game in the game's own Mono under Proton-CachyOS and Proton Experimental. The desktop program's copy was tested under Proton Experimental. It has not been tried on Windows.
   - Done when:
-    - **Choose a folder** opens a window that looks and works like the one of **Choose a zip file**, in the game under Proton and on Windows, and in the desktop program.
+    - In the game under Proton and on Windows, and in the desktop program on Windows, **Choose a folder** opens the new window, and the import reads the folder that is chosen.
     - Opening it a second time shows the place where a folder was chosen last, also after the game was restarted.
-    - Cancelling it changes nothing, and it stays in front of the game like the window for files.
+    - Cancelling it changes nothing, and it comes back to the front when the game is clicked or after going to the desktop and back.
+- [ ] **Make the windows for files and folders look the same under Proton**
+  - Under Proton, **Choose a zip file** and **Choose a folder** still look different, because Wine draws the window of `GetOpenFileNameW` ([source/InGame/Kit.cs](source/InGame/Kit.cs)) in an older style than `IFileOpenDialog`. On Windows both should have the same style.
+  - `Dialogs.Choose` and `Dialogs.Save` in [source/InGame/Kit.cs](source/InGame/Kit.cs) could use the newer window too. This changes every file window in the game, so the file types, choosing several files, and the question before a file is replaced have to keep working.
+  - Done when:
+    - In the game under Proton, **Choose a zip file** and **Choose a folder** open windows with the same layout.
+    - Choosing one picture, choosing several pictures at once, and saving an export over an existing zip, with the question first, work as before.
 - [ ] **Keep the pages of an import when the Item Maker is opened again while pictures are read**
   - Leaving the Item Maker while an import is working keeps the import open. When the Item Maker is opened again, `OnOpen()` in [source/InGame/MakerScreen.cs](source/InGame/MakerScreen.cs) reads the last saved item from its folder again if nothing is unsaved. It does not check whether an import is open.
   - If the import finishes reading its pictures in that short time, it shows its own new item first, and the saved item then opens over it, inside the import. This was found by reading the code and has not been seen in the game.
