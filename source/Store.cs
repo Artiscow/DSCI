@@ -53,6 +53,7 @@ namespace CustomItems
             Before(typeof(DepthPcScreen), "Refresh", nameof(BeforeFurniture));
             After(typeof(DepthPcScreen), "Refresh", nameof(AfterFurniture));
             After(typeof(DepthPcScreen), "InSection", nameof(AfterInSection));
+            After(typeof(DepthPcScreen), "FillCart", nameof(AfterCart));
             h.Patch(AccessTools.PropertyGetter(typeof(GachaPcModel), "Series"), null, Me(nameof(AfterSeries)));
             h.Patch(AccessTools.Method(typeof(GachaPcScreen), "Refresh"), Me(nameof(BeforeCapsules)), Me(nameof(AfterCapsules)));
             After(typeof(PcApps), nameof(PcApps.SiteUrl), nameof(AfterSite));
@@ -187,7 +188,11 @@ namespace CustomItems
         private static void AfterShow(OrderScreen __instance, bool on) { if (!on && dist(__instance) == Goods) Live.Sync(); }
 
         private static void BeforeGoods(OrderScreen __instance) => On = dist(__instance) == Goods;
-        private static void AfterGoods(OrderScreen __instance) => Pages(__instance.Root, "pc-addressbar", On ? Goods : null);
+        private static void AfterGoods(OrderScreen __instance)
+        {
+            Pages(__instance.Root, "pc-addressbar", On ? Goods : null);
+            Lines(__instance.Root.Q<Label>("d-title"), 3); Lines(__instance.Root.Q<Label>("d-circle"), 2);
+        }
 
         private static void AfterUrl(ref string __result)
         {
@@ -215,8 +220,11 @@ namespace CustomItems
             return true;
         }
 
+        private static void AfterCart(VisualElement box) => box.Query<Label>(null, "fcart__name").ForEach(l => Lines(l, 2));
+
         private static void AfterFurniture(DepthPcScreen __instance)
         {
+            if (__instance.Root.Q(null, "ixp") is VisualElement finish) { Lines(finish.Q<Label>(null, "ixp__name"), 3); Lines(finish.Q<Label>(null, "ixp__desc"), 5); Lines(finish.Q<Label>(null, "ixp__now"), 2); }
             if (!On) return;
             bool rooms = furnitureTab(__instance) == "interior";
             Sales.Show(__instance.Root.Q("body"), __instance.Root.Q("footer"), sales && !rooms);
@@ -287,6 +295,22 @@ namespace CustomItems
             if (bar == null || !On || !((UiHub.Nav as HsUIRoot)?.GetScreen(UiScreen.OrderPc) is OrderScreen page)) return;
             ref VisualElement its = ref orderTabs(page); VisualElement was = its;
             try { its = bar; fit.Invoke(page, null); } finally { its = was; }
+        }
+
+        // ---- long texts leave room for the button below them
+
+        /// Shows at most this many lines of a text, and "..." where it goes on. A text that fits stays as the game draws it.
+        private static void Lines(Label l, int most) => l?.RegisterCallback<GeometryChangedEvent, int>(FitLines, most);
+
+        private static void FitLines(GeometryChangedEvent e, int most)
+        {
+            if (!(e.currentTarget is Label l) || !(l.contentRect.width >= 1)) return;
+            float High(string text, float width, VisualElement.MeasureMode mode) => l.MeasureTextSize(text, width, mode, 0, VisualElement.MeasureMode.Undefined).y;
+            float room = Mathf.Ceil(High(string.Join("\n", Enumerable.Repeat("X漢", most)), 0, VisualElement.MeasureMode.Undefined)) + 1;
+            bool cut = High(l.text, l.contentRect.width, VisualElement.MeasureMode.Exactly) > room;
+            l.style.maxHeight = cut ? new StyleLength(room) : new StyleLength(StyleKeyword.Null);
+            l.style.overflow = cut ? new StyleEnum<Overflow>(Overflow.Hidden) : new StyleEnum<Overflow>(StyleKeyword.Null);
+            l.style.textOverflow = cut ? new StyleEnum<TextOverflow>(TextOverflow.Ellipsis) : new StyleEnum<TextOverflow>(StyleKeyword.Null);
         }
 
         // ---- one look for all pages: the goods page is drawn smaller than the others and has a title bar of its own size

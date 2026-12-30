@@ -4,6 +4,12 @@ All notable changes to **Custom Items for Doujin Shop Simulator** are documented
 
 Newest first. Every commit has its own entry with its title and date. Released versions of the original mod have their version number instead.
 
+## Keep the order buttons in reach when an item has a long title - 2026-12-30
+- Long titles no longer push **Place order** out of the window in the game's store. The panel beside the goods shows at most three lines of the title and two of the circle name, and ends them with "…".
+- The same goes for the names in the cart for decorations, above **Buy all**, and for the name, the description, and the current finish of floors and walls, above **Buy and use**.
+- Texts that fit look the same as before, and the title in `item.json` stays as it is.
+- Added a bug to [backlog.md](backlog.md): many different decorations in the cart push **Buy all** out of the window.
+
 ## Keep the game running while items are duplicated, moved, and imported - 2026-12-30
 - **Duplicate** and moving items to a folder show the loading icon while the open item is read in the background. After an import, the open item is read in the background too.
 - **Duplicate** for several selected items draws and writes one picture after another instead of a whole item in one frame.
