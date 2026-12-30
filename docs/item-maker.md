@@ -7,6 +7,7 @@ The **Item Maker** lets you create and edit items right inside the game on the s
 - [Manga pages](#manga-pages)
 - [Black & white mode](#black--white-mode)
 - [Reading your book](#reading-your-book)
+- [Characters and series](#characters-and-series)
 
 ## Creating & editing items
 
@@ -76,3 +77,7 @@ Speech bubbles and text keep their colours. Your original colour images are pres
 ## Reading your book
 
 Click **Read the book** above the page list to preview it open just like in the game: cover, title page, two-page spreads from right to left, and back cover. Navigate with the buttons or arrow keys, and scroll to zoom in.
+
+## Characters and series
+
+**Characters and series**, at the bottom left in both editors, keeps the characters, scenes, and style of a story together, and makes new items from them: the **Next volume** of a series, or a poster, keychain, or other product with one of its characters. See [Characters and series](comfyui.md#characters-and-series) and [Share a series](comfyui.md#share-a-series) in the ComfyUI guide. Everything except drawing the pictures works without ComfyUI.

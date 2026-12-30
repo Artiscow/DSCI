@@ -116,6 +116,7 @@ namespace ItemMaker
                 root = temp = Path.Combine(Path.GetTempPath(), "CustomItems-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(temp);
                 try { Unpack(path); } catch (InvalidDataException) { throw new Exception(Path.GetFileName(path) + " is not a zip file, or it is damaged."); }
             }
+            if (StoryPack.Is(root)) throw new Exception("This is a series with characters, not items. Open it under Characters and series, with Open a series file.");
             Look(root, 0);
             if (Items.Count == 0) return;
             Dictionary<string, string> here = ItemFolders.ById(); int n = 0;

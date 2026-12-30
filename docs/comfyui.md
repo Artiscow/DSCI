@@ -6,7 +6,10 @@ Both editors include an optional **Make a picture** button powered by a local [C
 - [Choose a pose](#choose-a-pose)
 - [Paint your text](#paint-your-text)
 - [Keep characters and scenes the same](#keep-characters-and-scenes-the-same)
+- [Characters and series](#characters-and-series)
+- [Share a series](#share-a-series)
 - [Use your own models](#use-your-own-models)
+- [Let your workflow follow a picture](#let-your-workflow-follow-a-picture)
 - [Troubleshooting](#troubleshooting)
 - [Good to know](#good-to-know)
 
@@ -53,7 +56,7 @@ Titles and sound effects can be rendered out of fire, ice, candy, gold, neon, an
 
 To keep someone consistent across manga pages, save them once under **Characters** with a name, appearance description, and reference picture. Select them whenever they appear (up to **three** at once) and only describe what they are doing.
 
-- **The text description does the work.** Include every detail that shouldn't change: hair, eyes, clothes, colours. The picture is only for you to recognise them — the model does not see it. Small details may still vary, so generate a few and pick the best.
+- **The text description does the work.** There is a box each for who they are, hair, eyes and face, body, and clothes, plus **Anything else**. Include every detail that shouldn't change. The picture is for you to recognise them — the models in the list do not see it, but [a workflow of your own can follow it](#let-your-workflow-follow-a-picture). Small details may still vary, so generate a few and pick the best.
 - With two or three characters in one frame, models may mix up their traits. Putting them in separate panels is more reliable.
 
 ### Scenes
@@ -64,7 +67,39 @@ Save recurring locations under **Scene** the same way. Here **the picture itself
 - **Loosely** gives characters more room.
 - **Choose the part** selects which crop of the scene to show so every panel doesn't share the same camera angle. A picture without people works best as the base.
 
-Characters and scenes stay in `Characters` and `Scenes` inside the mod's folder on your PC and are never included in items or exports.
+## Characters and series
+
+**Characters and series**, at the bottom left in both editors, is where you look after your characters and scenes without making an item. It works without ComfyUI too; only **Make a picture** and **Make a sheet** need it.
+
+- **Outfits:** a character can have other outfits, such as a uniform or winter clothes. An outfit takes the place of the usual clothes, so keep clothes out of the other boxes. The picture maker then asks what they wear.
+- **Personality and story:** a note for you. The model does not read it.
+- **Make a picture** draws a character or scene from what you wrote. Pick the one you like, and it becomes their picture. For a character, choose **Portrait** or **Full body** (a taller picture).
+- **Make a sheet** draws a character from the front, the side, and the back in one wide picture and keeps it with them. Models do not always get all three views right, so make a few. **Choose a sheet** uses one you already have.
+- **Series:** keeps together what belongs to one story — its characters, scenes, style, and what it is about. A character can be in several series, or in none.
+- **In the picture maker,** choose the **Series** to show only its characters and scenes and to select its style. Characters and scenes you make there join the series. It stays chosen until you change it.
+- **Copy the whole description** in the picture maker copies everything the model is told: your words, the characters, the scene, and the style.
+
+A saved series also makes new items:
+
+- **Next volume** opens a new item after the last volume. It counts the number in the title up and takes over the type, circle, rating, tags, prices, and folder. Without a volume yet, the button says **First volume**.
+- **Volumes and products** lists every item that has the name of the series in its **Series** box. Click one to open it. If you rename the series, its older items stay in the list.
+- **Put a character on something:** each character has buttons for a poster, cutout, keychain, tapestry, dakimakura, clear file, mouse pad, boxed figure, and floor sticker. Each opens a new item with the name filled in and the character already chosen for its picture. Nothing is kept until you save the item.
+
+Characters from versions before 1.11.0 are still there. Everything about how they look is in **Anything else**; move the clothes to **Usual clothes** before you add outfits.
+
+Characters, scenes, and series stay in `Characters`, `Scenes`, and `Series` inside the mod's folder on your PC and are never included in items or exports. They only leave your PC when you share a series yourself.
+
+## Share a series
+
+Open the series under **Characters and series** and press **Save as a file** at the bottom. You get one `.zip` with the series, its characters with their outfits and sheets, its scenes, all their pictures, and its style. Anyone who has the mod in version 1.11.0 or newer can add it.
+
+- **Adding one from somebody else:** press **Open a series file**. You see everything in it first, and nothing is added until you press **Add series**.
+- **Names you already use:** choose **Use mine** or **Keep both**. Your own characters and scenes are never replaced. If you already have a series with the same name, it gets the new ones.
+- **Private notes:** what the series is about, and the personality and story of its characters, stay out unless you tick the box.
+- **Hidden workflow data:** ComfyUI writes its workflow into the pictures it makes. That is taken out of the pictures in the file.
+- **LoRAs** are not included. The editor tells you the name, so others can get it themselves.
+- **Items** are not in the file. Share them with [Export](shop-and-sharing.md#exporting--importing-items).
+- Only share characters and pictures you have permission to share.
 
 ## Use your own models
 
@@ -80,6 +115,18 @@ The model picker lists Stable Diffusion 1.5, SDXL (including Illustrious, NoobAI
 | `birefnet.safetensors` (background removal) | `background_removal` |
 | `anima-lllite-depth-1.safetensors` (poses with Anima) | `model_patches` |
 | `diffusers_xl_depth_full.safetensors` or other SDXL depth ControlNet (poses) | `controlnet` |
+
+## Let your workflow follow a picture
+
+Some models can draw a person from a picture. If you have such a workflow in ComfyUI, the editors can put the picture of your character into it:
+
+1. In ComfyUI, double-click the title of the **Load Image** node that takes the person, and name it `Character`. Name it `Sheet` to get the character sheet instead.
+2. Write `%prompt%` where the description goes, and save the workflow with **Export (API)**.
+3. Select the file under **Your own workflow**, then choose a character who has a picture.
+
+- For two or three people, name the nodes `Character 1`, `Character 2`, and `Character 3`, in the order you click them. If you choose fewer people, the last one is used again.
+- Without a sheet, `Sheet` gets the picture, and the other way round.
+- Such a workflow always needs a character with a picture. Keep another one for everything else.
 
 ## Troubleshooting
 

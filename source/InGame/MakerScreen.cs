@@ -85,6 +85,7 @@ namespace CustomItems.Maker
             VisualElement update = Col().Back(White).Round(8).Pad(10, 12).Gap(8).Put(news, install, Link("See what's new", () => Application.OpenURL(ItemMaker.Updates.Page)).Gap(4)); update.style.flexShrink = 0; update.Show(false); col.Add(update);
             col.schedule.Execute(() => { bool any = ItemMaker.Updates.Newer != null; update.Show(any); if (any) news.text = ItemMaker.Updates.Text; install.Show(ItemMaker.Updates.CanInstall); }).Every(500);
             Button bring = Small("Import", OpenImport).Gap(0, 6), pack = Small("Export", OpenExport); bring.style.flexGrow = pack.style.flexGrow = 1; VisualElement share = Row().Gap(8).Put(bring, pack); share.style.flexShrink = 0; col.Add(share);
+            col.Add(Link("Characters and series", OpenStories).Gap(8));
             col.Add(Link("Shop music", () => { if (panel == null && !busy) Lay(new MusicPanel()); }).Gap(8));
             col.Add(Link("Open the items folder", () => Application.OpenURL("file:///" + Plugin.ItemsDir.Replace('\\', '/'))).Gap(8));
             Button asks = Check("Tell me about new versions", v => ItemMaker.Updates.On = v, out Action<bool> showAsks); showAsks(ItemMaker.Updates.On); asks.tooltip = "Asks GitHub when the game starts. Nothing is downloaded until you press Update now."; asks.style.flexShrink = 0; col.Add(asks.Gap(4));

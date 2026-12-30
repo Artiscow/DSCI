@@ -49,6 +49,7 @@ Click **Import** to add items from a `.zip` file or from a folder (searched recu
 - **Packs:** multiple items stay grouped in a folder named after the pack.
 - **Conflicts:** if an item ID already exists, choose whether to keep yours, replace it (the old one goes to the Recycle Bin), or keep both.
 - **Other tools' formats:** best-effort import for single-item JSON files or JSON lists that specify a title and picture path. Missing details (such as format or rating) are noted with the assumed defaults so you can review them afterward.
+- **Series files:** a zip with a series and its characters is not imported here. Open it under **Characters and series** with **Open a series file** (see [Share a series](comfyui.md#share-a-series)).
 - **Loose pictures:** a zip or folder with only pictures can become separate items (one manga for each picture, only imported when you check them) or, in the game, [one item together](#one-item-from-many-pictures).
 - **Many at once:** in the game, adding more than one item asks first, because each becomes a product of its own.
 - **Capsule toys & card sets:** a finished set can only be imported if it was created for this mod. Loose pictures can become a new one.

@@ -14,6 +14,7 @@ Every folder inside `Items` becomes something you can order, shelve, and sell un
 - **In-game & desktop editor:** build and edit items live with **Item Maker** on the shop PC (or `Custom Item Maker.exe`).
 - **Design tools:** ready-made cover templates, stickers, cropping, custom fonts, and a built-in manga page editor with speech bubbles, spreads, sound effects, and black & white tones.
 - **Generate AI art (ComfyUI):** generate covers, pages, transparent assets, poses, painted text, and consistent characters/scenes locally.
+- **Characters and series:** keep the characters, outfits, scenes, and style of a story together, start its next volume or merch in one click, and share a series as one file.
 - **Shop features:** dedicated **Custom** store tab, sales analytics, release rushes, scheduled sales, and custom shop music.
 - **Shareable packs:** export and import items as `.zip` archives or folders.
 - **Full item support:** manga, doujinshi, magazines, goods (incl. clear files & mouse pads), acrylic keychains, DVDs, games, tapestries, dakimakura, figures, 3D models, decorations, floors/wallpapers, capsule toys (`gacha`), and card sets (`card_set`).
@@ -61,7 +62,7 @@ For more information see;
 | Guide | What's inside |
 |---|---|
 | [Item Maker Guide](docs/item-maker.md) | In-game & desktop editors, text/layout tools, fonts, manga pages, spreads, B&W tones, and book reader |
-| [ComfyUI Guide](docs/comfyui.md) | Local AI picture generation, poses, painted text, characters & scenes, custom models, and troubleshooting |
+| [ComfyUI Guide](docs/comfyui.md) | Local AI picture generation, poses, painted text, characters & scenes, series and sharing them, custom models, and troubleshooting |
 | [Shop Features & Sharing](docs/shop-and-sharing.md) | Custom tab, sales tracking, release rushes & sales, shop music, export/import, folders & IDs, deletion notes |
 | [Item Format Reference](docs/item-reference.md) | Adding items by hand, folder layout, `item.json` fields, formats, keychains, gacha, card sets, decorations, floors/walls, and 3D models |
 

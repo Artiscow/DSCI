@@ -177,6 +177,7 @@ namespace ItemMaker
             Bind("RetailBox", v => Item.Retail = Yen(v)); Bind("WholesaleBox", v => Item.Wholesale = Yen(v)); Bind("DayBox", v => Item.FromDay = Yen(v) > 1 ? Yen(v) : null);
             Bind("RushDaysBox", v => { Item.Events.RushDays = Yen(v); ShowEvents(); }); Bind("SaleDayBox", v => { Item.Events.SaleDay = Yen(v); ShowEvents(); }); Bind("SaleDaysBox", v => { Item.Events.SaleDays = Yen(v); ShowEvents(); }); Bind("SaleOffBox", v => { Item.Events.SaleOff = Yen(v); ShowEvents(); }); Bind("SaleEveryBox", v => { Item.Events.SaleEvery = Yen(v); ShowEvents(); });
             for (int i = 0; i < SaleEvents.Rushes.GetLength(0); i++) { string k = SaleEvents.Rushes[i, 0]; var r = new RadioButton { Content = SaleEvents.Rushes[i, 1], Style = (Style)res["Chip"], GroupName = "rush", Tag = k }; r.Checked += (s, e) => { if (filling) return; Item.Events.Rush = k; Touch(); ShowEvents(); }; Get<WrapPanel>("Rushes").Children.Add(r); }
+            Get<Button>("Stories").Click += (s, e) => OpenStories();
             Get<Button>("ShopMusic").Click += (s, e) => new MusicWindow(this, res).ShowDialog();
             foreach (string n in new[] { "RetailBox", "WholesaleBox", "DayBox" })
             {
@@ -405,6 +406,7 @@ namespace ItemMaker
         }
 
         private PictureWork drawing;
+        private void OpenStories() { drawing = drawing ?? new PictureWork(ComfySettings.Load(ItemsDir), ItemsDir); var w = new StoryWindow(this, res, drawing); w.ShowDialog(); if (w.Opens != null && LeaveItem()) Try("The item could not be opened. ", () => { Item it = w.Opens(); Open(it); if (it.Dir == null) { Touch(); Say(w.Tells, true); } }); }
         private void Draw(List<PictureUse> uses, Pic cut, bool many, Action<string[], int> use, int first = 0, Window over = null)
         {
             drawing = drawing ?? new PictureWork(ComfySettings.Load(ItemsDir), ItemsDir);
@@ -892,7 +894,7 @@ namespace ItemMaker
             foreach (var h in heads) h.Value.Item1.RenderTransform = new RotateTransform(Folds.Closed(h.Key) ? -90 : 0);
         }
 
-        private static BitmapSource Thumb(string path)
+        internal static BitmapSource Thumb(string path)
         {
             if (path == null) return null;
             try

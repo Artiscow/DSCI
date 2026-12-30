@@ -4,6 +4,15 @@ All notable changes to **Custom Items for Doujin Shop Simulator** are documented
 
 Newest first. Every commit has its own entry with its title and date. Released versions of the original mod have their version number instead.
 
+## [1.11.0] - 2026-12-30
+- Release of the original mod, added to this fork with the commit `Merge remote-tracking branch 'upstream/main'`.
+- Added **Characters and series** to both editors, to look after characters, scenes, and series without making an item. Characters have a box for each part of their looks, other outfits, a character sheet, and notes about their personality and story.
+- A series keeps its characters, scenes, and style together. It opens its **Next volume** with the details filled in, and lists its volumes and products. A character can be put on a poster, keychain, tapestry, and other products.
+- A series can be saved as one file for others, and opened from one. **Import** says where such a file belongs.
+- The picture maker can be narrowed down to one series, and copies the whole description. ComfyUI workflows of your own can follow the picture or sheet of a character.
+- In this fork, the covers in the new screen are read in the background, and opening an item from a series shows the loading icon.
+- Put the new parts of the original README into [docs/comfyui.md](docs/comfyui.md), [docs/item-maker.md](docs/item-maker.md), and [docs/shop-and-sharing.md](docs/shop-and-sharing.md), and added the two new shared source files to the list in [AGENTS.md](AGENTS.md).
+
 ## Keep the order buttons in reach when an item has a long title - 2026-12-30
 - Long titles no longer push **Place order** out of the window in the game's store. The panel beside the goods shows at most three lines of the title and two of the circle name, and ends them with "…".
 - The same goes for the names in the cart for decorations, above **Buy all**, and for the name, the description, and the current finish of floors and walls, above **Buy and use**.

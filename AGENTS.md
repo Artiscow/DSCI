@@ -12,7 +12,7 @@ An unofficial BepInEx 5 mod for *Doujin Shop Simulator* that lets players add cu
 
 - `source/` - the BepInEx mod (`CustomItems.csproj`, compiled to `CustomItems.dll` against the game's `Managed/` assemblies and BepInEx DLLs, which are not included in the repo).
 - `source/InGame/` - the in-game Item Maker UI and Windows compatibility shims (`Kit.cs`, `Windows.cs`, `Maker*.cs`).
-- `source/ItemMaker/` - the standalone Windows WPF editor (`Custom Item Maker.exe`, built with `source/ItemMaker/build.bat`) plus shared modules compiled into the mod (`Model.cs`, `Sets.cs`, `Shapes.cs`, `Facts.cs`, `Comfy.cs`, `Fonts.cs`, `Artwork.cs`, `Manga.cs`, `Tones.cs`, `Reader.cs`, `Events.cs`, `Songs.cs`, `Words.cs`, `Updates.cs`, `Share.cs`).
+- `source/ItemMaker/` - the standalone Windows WPF editor (`Custom Item Maker.exe`, built with `source/ItemMaker/build.bat`) plus shared modules compiled into the mod (`Model.cs`, `Sets.cs`, `Shapes.cs`, `Facts.cs`, `Comfy.cs`, `Stories.cs`, `StoryPack.cs`, `Fonts.cs`, `Artwork.cs`, `Manga.cs`, `Tones.cs`, `Reader.cs`, `Events.cs`, `Songs.cs`, `Words.cs`, `Updates.cs`, `Share.cs`).
 - `source/Restart/` - a small BepInEx patcher (`CustomItems.Restart.dll`) that keeps mods loaded when the game restarts itself after a crash. It is embedded in `CustomItems.dll`, which puts it in `BepInEx/patchers`.
 - `source/shared/` - shared 3D model, decoration, and charm helpers (`ModelFile.cs`, `Decor.cs`, `Charm.cs`).
 - `Fonts/` - bundled fonts (SIL Open Font License, see `Fonts/LICENSES.txt`).
