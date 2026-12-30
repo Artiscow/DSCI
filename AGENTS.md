@@ -38,11 +38,11 @@ Report results honestly. Never claim a build or runtime check passed if it was n
 
 Committing and pushing are **always done manually by the user** (for example, via GitHub Desktop). The agent prepares and reviews; it never runs `git commit`, `git push`, `git tag`, or creates releases itself.
 
-- Keep backlog items unchecked until the related work has been committed or pushed. Mark an item `[x]` only after a commit or push.
+- Keep backlog items unchecked while the work is still going on. The agent marks finished items `[x]` during the «commit» round, before proposing the commit message, so that the backlog is part of the same commit.
 
 - **«commit» closes a work round:**
   1. Update [changelog.md](changelog.md) under `[Unreleased]` with one concise entry summarizing what was done in this round (additional fixes in the same round are bullets in that entry).
-  2. Update [backlog.md](backlog.md) if a task was completed, narrowed, or newly uncovered.
+  2. Update [backlog.md](backlog.md): mark completed tasks `[x]`, and adjust tasks that were narrowed or newly uncovered.
   3. Run verification matching the diff (see Verification above).
   4. Propose a commit message (title in a code block, optional description in a separate block only when needed). Never include attribution lines such as `Co-Authored-By`. No git commands.
 

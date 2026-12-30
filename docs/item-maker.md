@@ -29,7 +29,7 @@ If you downloaded a package that includes `Custom Item Maker.exe`, you'll find i
 
 ## Text, layout & cropping
 
-Press **Text and layout** under any picture to design a cover, spine, back, capsule toy header, or card.
+Press **Edit cover, back and spine** in the game (**Edit pictures** or **Edit picture** for items without a spine), or **Text and layout** under any picture in the desktop program, to design a cover, spine, back, capsule toy header, or card.
 
 - **Ready-made layouts:** one-click templates (*Action manga*, *Romance*, *Comedy*, *Dark tale*, *Magazine*, *Retro game*, *Simple*) that fill in your title, number, and circle — including matching spine and back art. Every piece can be adjusted afterwards.
 - **Stickers from this item:** drop the item's own artwork onto the canvas (e.g. prizes on a machine card, cards on a pack, or the cover on a back). Stickers get a white outline you can toggle off. **All in a row** places up to 8 non-secret prizes at once. Stickers are copies, so re-add one if you later change its source picture.
@@ -54,7 +54,7 @@ On both single pages and spreads you can add:
 - **Sound effects** in English or Japanese
 - **Focus and speed lines**
 
-Use the pencil icon under a page to edit it later, or to add bubbles and sound effects to existing pages.
+Use the pencil icon under a page to edit it later, or to add bubbles and sound effects to existing pages. To move a page, use the arrows, or drag it to another place in the in-game Item Maker.
 
 ### Custom layouts & sound effects
 

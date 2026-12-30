@@ -14,7 +14,11 @@ namespace CustomItems.Maker
     /// Packing items for other people, and adding theirs.
     internal partial class MakerScreen
     {
-        private void OpenExport() => LeaveItem(() => { if (panel == null && !busy) Lay(new ExportPanel(this)); });
+        private void OpenExport()
+        {
+            List<string> picked = selecting && selectedDirs.Count > 0 ? selectedDirs.ToList() : null; string was = Item.Dir;
+            LeaveItem(() => { if (picked != null) RemapCurrent(picked, was); if (panel == null && !busy) Lay(new ExportPanel(this, picked)); });
+        }
         private void OpenImport() => LeaveItem(() => { if (panel == null && !busy) Lay(new ImportPanel(this)); });
 
         /// After the game has taken in new items.
@@ -26,47 +30,54 @@ namespace CustomItems.Maker
 
         internal abstract class SharePanel : Sheet
         {
-            protected readonly MakerScreen screen; protected readonly VisualElement head, list, options; protected readonly Label status; protected readonly Button go, all;
+            protected readonly MakerScreen screen; protected readonly VisualElement head, main, list, options, buttons; protected readonly ScrollView scroll; protected readonly Label status; protected readonly Button go, all, close;
             protected class Line { public bool On, Can; public Action<bool> Show; }
-            protected readonly List<Line> lines = new List<Line>(); private readonly List<Texture2D> textures = new List<Texture2D>(); private bool closed; protected bool working;
+            protected readonly List<Line> lines = new List<Line>(); private readonly Dictionary<string, Texture2D> small = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase); private readonly Queue<(VisualElement, string, bool)> waiting = new Queue<(VisualElement, string, bool)>(); private bool closed; protected bool working;
 
             protected SharePanel(MakerScreen screen, string title, string text)
             {
                 this.screen = screen; this.Back(Page).Round(10).Pad(18, 28);
                 Add(head = Col().Put(Text(title, 24, true), Hint(text).Gap(6))); head.style.flexShrink = 0;
-                ScrollView s = Scroll(); s.style.flexBasis = 0; list = s.contentContainer; Add(s.Gap(12, 0, 12));
+                // the list has the room between the head and the buttons, and a panel can put a column beside it
+                main = Row().Gap(12, 0, 12); main.style.alignItems = Align.Stretch; main.style.flexGrow = 1; main.style.flexShrink = 1; main.style.flexBasis = 0; main.style.minHeight = 0; Add(main);
+                scroll = Scroll(); scroll.style.flexBasis = 0; scroll.Add(list = Col()); list.style.flexShrink = 0; main.Add(scroll);
                 Add(options = Col()); options.style.flexShrink = 0;
                 Add(status = Text("", 16, true).Gap(8)); status.style.flexShrink = 0; status.Show(false);
                 go = Primary("", () => { if (!working) Go(); }).Gap(0, 0, 0, 8); all = Link("Select all", () => { bool on = lines.Any(l => l.Can && !l.On); foreach (Line l in lines) if (l.Can) { l.On = on; l.Show(on); } Count(); });
-                VisualElement row = Row().Gap(12).Put(all, Kit.Fill(), Small("Close", Close).Pad(12, 18), go); row.style.flexShrink = 0; Add(row);
+                close = Small("Close", Close).Pad(12, 18); buttons = Row().Gap(12).Put(all, Kit.Fill(), close, go); buttons.style.flexShrink = 0; Add(buttons);
+                schedule.Execute(NextSmall).Every(15);
             }
             protected abstract void Go();
             protected abstract void Count();
             protected void Say(string s, bool good) { status.text = s ?? ""; status.style.color = good ? Good : Bad; status.Show(!string.IsNullOrEmpty(s)); }
             /// Shows what is going on first: large packs take a moment.
             protected void Work(string what, Action act) { working = true; Say(what, true); schedule.Execute(() => { try { act(); } catch (Exception e) { Say(e.Message, false); } finally { working = false; } }).StartingIn(60); }
-            /// The same for work that takes longer: one step a frame, so the game never stands still long enough for the system to offer to end it.
-            protected void Work(string what, IEnumerator steps) { working = true; Say(what, true); Plugin.Run(Go(steps)); }
-            private IEnumerator Go(IEnumerator steps)
-            {
-                yield return null; yield return null;
-                while (true)
-                {
-                    try { if (!steps.MoveNext()) break; } catch (Exception e) { Plugin.Log.LogError(e); Say(e.Message, false); break; }
-                    yield return null;
-                }
-                working = false;
-            }
-            internal bool Busy => working;
-            protected void Empty() { lines.Clear(); list.Clear(); foreach (Texture2D t in textures) UnityEngine.Object.Destroy(t); textures.Clear(); }
-            public override void Close() { if (closed || working) return; closed = true; Empty(); Gone(); RemoveFromHierarchy(); }
+            /// The same for work that takes longer.
+            protected void Work(string what, IEnumerator steps) { working = true; Say(what, true); Plugin.Run(Through(steps, wrong => Say(wrong, false), () => working = false)); }
+            /// Stays open when the player leaves the app.
+            internal virtual bool Stays => working;
+            protected void Empty() { lines.Clear(); list.Clear(); waiting.Clear(); foreach (Texture2D t in small.Values) UnityEngine.Object.Destroy(t); small.Clear(); }
+            public override void Close() { if (closed || working) return; closed = true; Gone(); Empty(); RemoveFromHierarchy(); }
             protected virtual void Gone() { }
+
+            /// A small picture, as soon as it is its turn: reading hundreds of them at once would stop the game.
+            protected void ShowSmall(VisualElement on, string file, bool whole) { if (file == null) return; if (small.TryGetValue(file, out Texture2D t)) on.Picture(t, whole); else waiting.Enqueue((on, file, whole)); }
+            private void NextSmall()
+            {
+                float began = Time.realtimeSinceStartup;
+                while (waiting.Count > 0 && Time.realtimeSinceStartup - began < .012f)
+                {
+                    var (on, file, whole) = waiting.Dequeue(); if (on.panel == null) continue;
+                    if (!small.TryGetValue(file, out Texture2D t)) { t = screen.Thumb(file, 160); screen.thumbs.Remove(t); small[file] = t; }
+                    on.Picture(t, whole);
+                }
+            }
 
             protected void Add(string picture, string name, string about, string note, bool bad, bool on, bool can)
             {
                 var line = new Line { On = on && can, Can = can }; lines.Add(line);
                 Button tick = Check("", v => { line.On = v; Count(); }, out line.Show); line.Show(line.On); tick.SetEnabled(can); tick.style.alignSelf = Align.Center;
-                VisualElement pic = Col().Size(38, 50).Round(4).Back(Panel).Gap(0, 12, 0, 4); pic.style.flexShrink = 0; Texture2D t = screen.Thumb(picture); if (t != null) { screen.thumbs.Remove(t); textures.Add(t); pic.Picture(t); }
+                VisualElement pic = Col().Size(38, 50).Round(4).Back(Panel).Gap(0, 12, 0, 4); pic.style.flexShrink = 0; ShowSmall(pic, picture, false);
                 VisualElement text = Col().Put(Text(name, 17, true, null, false), about.Length > 0 ? Text(about, 15, false, Soft, false) : null, string.IsNullOrEmpty(note) ? null : Text(note, 15, false, bad ? Bad : Soft)); text.style.flexShrink = 1; text.style.flexGrow = 1; text.style.minWidth = 0;
                 VisualElement row = Row().Gap(0, 0, 10).Put(tick, pic, text); row.style.flexShrink = 0; list.Add(row);
             }
@@ -75,23 +86,23 @@ namespace CustomItems.Maker
         /// Makes a folder, or changes one: its name, and what lies in it.
         internal class FolderPanel : SharePanel
         {
-            private readonly List<Item> items; private readonly string old; private readonly Box name;
+            private readonly List<Item> items; private readonly string old; private readonly Box title;
             public FolderPanel(MakerScreen screen, string folder) : base(screen, folder == null ? "New folder" : "Change folder", "Tick the items that belong in it. Folders only sort your list, the store stays the same.")
             {
                 old = folder; items = ItemFolders.All().Select(d => Item.Load(d, false)).OrderBy(i => folder != null && ItemFolders.Under(i.Dir) == folder ? 0 : 1).ToList();
-                head.Add(Caption("Name").Gap(14)); head.Add(name = new Box("", 100, v => Count())); name.Value = folder ?? ""; name.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == KeyCode.Return && go.enabledSelf) { e.StopPropagation(); if (!working) Go(); } }, TrickleDown.TrickleDown);
+                head.Add(Caption("Name").Gap(14)); head.Add(title = new Box("", 100, v => Count())); title.Value = folder ?? ""; title.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == KeyCode.Return && go.enabledSelf) { e.StopPropagation(); if (!working) Go(); } }, TrickleDown.TrickleDown);
                 head.Add(Hint("For a folder inside a folder, write both: Series/Volumes. A name that starts with _ switches everything in it off.").Gap(6));
                 foreach (Item i in items) { string under = ItemFolders.Under(i.Dir); Add(Item.Find(i.Dir, "cover") ?? Item.Find(i.Dir, "pack") ?? Item.Find(i.Dir, "header"), i.Name, i.Format.Name + (under.Length > 0 && under != folder ? ", in " + under : ""), null, false, folder != null && under == folder, true); }
                 if (items.Count == 0) list.Add(Hint("There are no items yet."));
                 if (folder != null) { Button away = Link("Remove this folder and keep its items", () => { if (!working) End(() => Folders.Remove(old) ? "The folder was removed. Its items are still here." : "The items were taken out. The folder has other files in it, so it is still there."); }); away.style.alignSelf = Align.FlexStart; away.Q<Label>().style.color = Bad; options.Add(away); }
-                Count(); if (folder == null) schedule.Execute(() => name.Focus()).StartingIn(80);
+                Count(); if (folder == null) schedule.Execute(() => title.Focus()).StartingIn(80);
             }
             private void End(Func<string> act) { bool ok = false; working = true; Say("One moment\u2026", true); schedule.Execute(() => { string wrong = screen.Arrange(act); ok = wrong == null; working = false; if (ok) Close(); else Say(wrong, false); }).StartingIn(60); }
-            protected override void Count() { if (name == null) return; go.Rename(old == null ? "Create folder" : "Save folder"); go.SetEnabled(Folders.Clean(name.Value).Length > 0); all.Rename(lines.Any(l => !l.On) ? "Select all" : "Select none"); all.SetEnabled(lines.Count > 0); Say(null, true); }
+            protected override void Count() { if (title == null) return; go.Rename(old == null ? "Create folder" : "Save folder"); go.SetEnabled(Folders.Clean(title.Value).Length > 0); all.Rename(lines.Any(l => !l.On) ? "Select all" : "Select none"); all.SetEnabled(lines.Count > 0); Say(null, true); }
             protected override void Go()
             {
-                if (Folders.Wrong(name.Value, old) is string wrong) { Say(wrong, false); return; }
-                string now = Folders.Clean(name.Value); List<string> some = items.Where((x, n) => lines[n].On).Select(i => i.Dir).ToList();
+                if (Folders.Wrong(title.Value, old) is string wrong) { Say(wrong, false); return; }
+                string now = Folders.Clean(title.Value); List<string> some = items.Where((x, n) => lines[n].On).Select(i => i.Dir).ToList();
                 End(() => { Folders.Arrange(old, now, some); return old == null ? "The folder \u201C" + Folds.Name(now) + "\u201D was made." : "The folder was saved."; });
             }
         }
@@ -150,13 +161,13 @@ namespace CustomItems.Maker
         internal class ExportPanel : SharePanel
         {
             private readonly List<Item> items; private bool editable;
-            public ExportPanel(MakerScreen screen) : base(screen, "Export items", "Packs items into one zip file that you can upload or send. Others press Import and choose the file.")
+            public ExportPanel(MakerScreen screen, List<string> picked = null) : base(screen, "Export items", "Packs items into one zip file that you can upload or send. Others press Import and choose the file.")
             {
                 items = ItemFolders.All().Select(d => Item.Load(d, false)).ToList();
                 foreach (Item i in items)
                 {
                     string under = ItemFolders.Under(i.Dir);
-                    Add(Item.Find(i.Dir, "cover") ?? Item.Find(i.Dir, "pack") ?? Item.Find(i.Dir, "header"), i.Name, i.Problem != null ? "" : i.Format.Name + (under.Length > 0 ? ", in " + under : ""), i.Problem != null ? "Needs fixing first" : null, true, i.Dir == screen.Item.Dir, i.Problem == null);
+                    Add(Item.Find(i.Dir, "cover") ?? Item.Find(i.Dir, "pack") ?? Item.Find(i.Dir, "header"), i.Name, i.Problem != null ? "" : i.Format.Name + (under.Length > 0 ? ", in " + under : ""), i.Problem != null ? "Needs fixing first" : null, true, picked == null ? i.Dir == screen.Item.Dir : picked.Contains(i.Dir), i.Problem == null);
                 }
                 if (items.Count == 0) list.Add(Hint("There are no items yet. Make one first."));
                 options.Add(Check("Include text that can still be edited, and uncropped pictures", v => editable = v, out _));
@@ -173,47 +184,6 @@ namespace CustomItems.Maker
                 if (!to.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) to += ".zip";
                 Work("Packing\u2026", () => { try { Export.Write(some, to, editable); Say("Saved as " + Path.GetFileName(to) + " (" + Math.Max(.1, new FileInfo(to).Length / 1e6).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MB).", true); } catch (Exception e) { Say("The items could not be exported. " + e.Message, false); } });
             }
-        }
-
-        internal class ImportPanel : SharePanel
-        {
-            private Import found; private Known known = Known.Skip; private readonly VisualElement same;
-            public ImportPanel(MakerScreen screen) : base(screen, "Import items", "Choose a zip file with items, or a folder. A folder is searched with everything in it. Items made with other programs are read as well as possible.")
-            {
-                head.Add(Row().Gap(12).Put(Small("Choose a zip file", () => { if (working) return; Dialogs.Choose("Choose a zip file with items", "Zip file|*.zip", false, f => Read(f[0])); }), Small("Choose a folder", () => { if (working) return; Dialogs.Folder("Choose a folder with items", Read); }).Gap(0, 0, 0, 8)));
-                VisualElement choices = Row(true); options.Add(same = Col().Put(Caption("Items you already have"), choices)); same.Show(false);
-                foreach (var o in new[] { (Known.Skip, "Leave mine as they are"), (Known.Replace, "Replace mine"), (Known.Both, "Keep both") }) { Known k = o.Item1; choices.Add(new Choice(o.Item2, () => { known = k; Mark(choices, c => (Known)c.Tag == k); Count(); }) { Tag = k, On = k == known }); }
-                same.Add(Hint("Replaced items go to the Recycle Bin. With \u201CKeep both\u201D the new ones get their own ID."));
-                Count();
-            }
-            internal void Read(string path) { if (!working) Work("Looking for items\u2026", () =>
-            {
-                Import next = Import.Read(path); found?.Dispose(); found = next; Empty();
-                foreach (Import.Found f in found.Items) Add(f.Picture, f.Title, f.Type + (f.Under.Length > 0 ? (f.Type.Length > 0 ? ", in " : "In ") + f.Under : ""), f.Problem ?? (f.Same ? "You already have this one." : f.Have != null ? "You have another version of it. " + f.Note : f.Note), !f.Can, f.Take, f.Can && !f.Same);
-                same.Show(found.Items.Any(f => f.Can && f.Have != null && !f.Same));
-                Count();
-                if (found.Items.Count == 0) Say("There are no items in \u201C" + found.Name + "\u201D.", false); else if (found.Cut) Say("This folder is very large, so only a part of it was searched. Choose a folder closer to the items.", false);
-            }); }
-            private int Ready() { if (found == null) return 0; for (int i = 0; i < lines.Count; i++) found.Items[i].Take = lines[i].On; return found.Items.Count(f => f.Take && f.Can && !(f.Have != null && known == Known.Skip)); }
-            protected override void Count() { int n = Ready(); go.Rename(n == 1 ? "Add 1 item" : "Add " + n + " items"); go.SetEnabled(n > 0); all.Rename(lines.Any(l => l.Can && !l.On) ? "Select all" : "Select none"); all.visible = lines.Any(l => l.Can); Say(null, true); }
-            protected override void Go()
-            {
-                int n = Ready(); if (n > 0) Work("Adding\u2026", Adding(n));
-            }
-            private IEnumerator Adding(int all)
-            {
-                List<string> now = new List<string>(), wrong = new List<string>(); Live.Bringing++;
-                try
-                {
-                    foreach (int n in found.Steps(known, now, wrong)) { Say("Copying " + n + " of " + all + "\u2026", true); yield return null; }
-                    Empty(); found.Dispose(); found = null; same.Show(false); Count();
-                    for (int i = 0; i < now.Count; i++) { Say("Putting " + (i + 1) + " of " + now.Count + " in the store\u2026", true); yield return null; if (Directory.Exists(now[i])) Live.Update(now[i]); }
-                }
-                finally { Live.Bringing--; }
-                screen.Taken(); Count();
-                Say((now.Count == 1 ? "1 item was added. It is" : now.Count + " items were added. They are") + " in the store now, under Custom." + (wrong.Count > 0 ? " Not added: " + string.Join(" ", wrong) : ""), wrong.Count == 0);
-            }
-            protected override void Gone() => found?.Dispose();
         }
     }
 }

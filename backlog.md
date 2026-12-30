@@ -2,18 +2,20 @@
 
 Ideas and improvements identified for performance, Linux/Proton experience, and documentation.
 
-**Completion status:** Keep backlog items unchecked until the related work has been committed or pushed. Mark an item `[x]` only after a commit or push.
+**Completion status:** Keep backlog items unchecked while the work is still going on. Finished items are marked `[x]` during the commit round, before the commit message is proposed.
 
 ## Features (Importing & Formats)
 
-- [ ] **Import a zip/folder of images as a single item**
+- [x] **Import a zip/folder of images as a single item**
   - Currently, `Import.Look()` ([source/ItemMaker/Share.cs](source/ItemMaker/Share.cs#L155-L160)) creates a separate 0-page `manga` item for each loose image when a folder/zip has no `item.json` or `cover`/`front` image.
   - Add an option during import to bundle all images in a zip or folder into **one** `manga`, `doujin`, `magazine`, or `card_set` (sorted in filename order; e.g., first image as cover and the rest as pages, or each image as a card).
 - [ ] **Expand image format support beyond PNG/JPG**
   - At runtime, `Plugin.cs` ([source/Plugin.cs](source/Plugin.cs#L221)) only loads `.png`, `.jpg`, and `.jpeg` (and the in-game picker in [source/InGame/Kit.cs](source/InGame/Kit.cs#L204) omits `.webp`), whereas the desktop editor and importer ([source/ItemMaker/Model.cs](source/ItemMaker/Model.cs#L223), [source/ItemMaker/Share.cs](source/ItemMaker/Share.cs#L90)) already list `.bmp`, `.gif`, `.tif`, `.tiff`, and `.webp` (converting on import).
   - Support additional formats consistently across the in-game picker, importer, and direct item loading (including `.webp`, `.avif`, `.bmp`, `.gif`, `.tif`/`.tiff`, and potentially `.cbz`/archive pages where helpful).
-- [ ] **Select several items to delete, duplicate or export**
+- [x] **Select several items to delete, duplicate or export**
   - Keep selection responsive without rebuilding thumbnails after each click; support Shift-click ranges, explicit **Select all** and **Deselect all** controls, and selecting or clearing all items inside a folder. Empty folders must also be selectable and deletable. Deleting all items in a folder removes the folder too.
+- [ ] **Bring One item import to the desktop program**
+  - `Custom Item Maker.exe` can only import loose pictures as separate items, and its picture button is still called **Text and layout**.
 - [ ] **Automatic Spline creator**
   - Automatically selects colour based on the first image in the folder, takes the title and adds it as the spline text.
   - Should not interfere with the editor already in DSCI.
@@ -33,17 +35,19 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
 ## Performance (Importing & In-Game Editor)
 
 - [ ] **Move `Import.Read` off the main thread**
-  - Adding items is spread over frames, one item at a time. Reading a zip or folder still runs in one go through `Work(...)` in [source/InGame/MakerShare.cs](source/InGame/MakerShare.cs#L47), which freezes the game during unzipping, folder scanning, and file comparisons.
+  - Adding items is spread over frames, one item at a time. Reading a zip or folder still runs in one go in [source/InGame/MakerImport.cs](source/InGame/MakerImport.cs#L100), which freezes the game during unzipping, folder scanning, and file comparisons.
   - Redrawing the item list after an import also still decodes every thumbnail in one frame.
 - [ ] **Avoid full `File.ReadAllBytes` + byte-by-byte comparison in `Import.Compare`**
-  - [source/ItemMaker/Share.cs](source/ItemMaker/Share.cs#L327) reads whole files into memory with `File.ReadAllBytes(...).SequenceEqual(...)`.
+  - [source/ItemMaker/Share.cs](source/ItemMaker/Share.cs#L364) reads whole files into memory with `File.ReadAllBytes(...).SequenceEqual(...)`.
   - Stream comparisons or short-circuit by size/timestamp/hash for large packs.
 - [ ] **Promptly dispose temporary `BitmapSource` instances**
   - [source/InGame/Windows.cs](source/InGame/Windows.cs#L343-L348) triggers a blocking `GC.Collect(); GC.WaitForPendingFinalizers();` once held bitmap memory crosses 500 MB.
   - Free preview/thumbnail bitmaps eagerly after encoding or uploading to GPU textures to avoid GC stalls.
-- [ ] **Lazy-load or cache thumbnails in the Import and Item Maker panels**
-  - Avoid decoding every cover image synchronously when opening large packs or long item lists.
-- [ ] **Add guardrails for accidental bulk bare-image imports**
+- [ ] **Lazy-load or cache thumbnails in the item list**
+  - The import list, pages, cards, and prizes load their thumbnails a few at a time. `RefreshList()` in [source/InGame/MakerScreen.cs](source/InGame/MakerScreen.cs#L827) still decodes every cover at once.
+- [ ] **Save large card sets without freezing the game**
+  - The import saves one picture per frame with `Item.Saving(...)`. The normal **Save item** button still draws all cards in one frame.
+- [x] **Add guardrails for accidental bulk bare-image imports**
   - Loose images imported as separate 0-page manga items can easily pile up (e.g., 105 items from one folder). Add a confirmation/warning when importing many items at once, and/or multi-select deletion in the editor.
 - [ ] **Silence the `RegisterScreen` HarmonyX warning**
   - `MakerApp.Open()` ([source/InGame/MakerApp.cs](source/InGame/MakerApp.cs#L37)) looks up `HsUIRoot.RegisterScreen` (which triggers a warning on this game version) before falling back to the `screens` field.
@@ -67,12 +71,12 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
 
 ## Bugs & Build Warnings
 
-- [ ] **Bring back the unfinished import and multi-select work**
+- [x] **Bring back the unfinished import and multi-select work**
   - **One item** imports with previews, page controls and picture editing, and selecting several items to delete, duplicate or export. The blank import list came from a scroll view with a height of 0.
-- [ ] **Return to the Item Maker front page after importing**
+- [x] **Return to the Item Maker front page after importing**
   - After an import finishes, provide a clear way to return to the Item Maker front page.
-- [ ] **Remove existing CS0108 name-hiding warnings**
+- [x] **Remove existing CS0108 name-hiding warnings**
   - Rename the local `name` fields in [MakerEditor.cs](source/InGame/MakerEditor.cs#L69) and [MakerShare.cs](source/InGame/MakerShare.cs#L78) that hide `VisualElement.name`. These warnings do not affect runtime behavior.
-- [ ] "Edit Text" is actually an editor for both the front and back cover, and the spline. It should be named as such and the button needs a fill to show its more important function
-- [ ] In import "One item" cards has no preview of the images. It would also need the full editor as the cards has on new item
-- [ ] Clicking "Close" after importing just closes the import instead of warning and asking to save or close.
+- [x] "Edit Text" is actually an editor for both the front and back cover, and the spline. It should be named as such and the button needs a fill to show its more important function
+- [x] In import "One item" cards has no preview of the images. It would also need the full editor as the cards has on new item
+- [x] Clicking "Close" after importing just closes the import instead of warning and asking to save or close.

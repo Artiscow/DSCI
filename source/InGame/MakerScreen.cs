@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -26,7 +27,7 @@ namespace CustomItems.Maker
         public bool Dirty { get; private set; }
 
         private PcAppBar bar;
-        private VisualElement list, types, decor, sets, modelRow, modelMenu, shapeBox, setBox, slots, pagesBox, pages, sizeBox, codeCol, circleCol, seriesBox, ratings, tagsBox, tags, turnPrices, priceBoxes, wholesaleCol, lookBox, moreBox, actions, notice, sides, facts, stage;
+        private VisualElement list, types, decor, sets, modelRow, modelMenu, shapeBox, setBox, slots, pagesBox, pages, sizeBox, codeCol, circleCol, seriesBox, ratings, tagsBox, tags, turnPrices, priceBoxes, wholesaleCol, lookBox, moreBox, actions, notice, sides, facts, stage, aside, decorHead;
         private Label heading, noticeText, modelLabel, modelHint, shapeName, shapeInfo, shapeError, picturesTitle, coverError, coverHint, pagesTitle, pagesEmpty, sizeHint, titleError, idError, seriesHint, retailLabel, priceHint, status, stageHint, sumTitle, sumCircle, ratingTitle, listEmpty;
         private Button toggle, modelPick, shapeChoose, shapeRemove, more, save, visit;
         private Box title, itemId, titleJa, circle, code, series, tag, retail, wholesale, fromDay; private Label dayHint;
@@ -58,7 +59,7 @@ namespace CustomItems.Maker
             body.Clear();
             body.style.flexDirection = FlexDirection.Row; body.style.alignItems = Align.Stretch;
             body.Pad(0, 0);
-            body.Put(Items(), Form(), Side());
+            body.Put(Items(), Form(), aside = Side());
             Root.RegisterCallback<KeyDownEvent>(e =>
             {
                 if (!e.ctrlKey || HsConfirm.IsOpen || panel != null) return;
@@ -73,7 +74,8 @@ namespace CustomItems.Maker
             VisualElement col = Col().Back(Pink).Round(10).Pad(14, 10).Gap(0, 12);
             col.style.width = 268; col.style.flexShrink = 0;
             col.Add(Primary("+  New item", New).Gap(0, 2, 16, 2));
-            col.Add(Row().Gap(0, 0, 4, 6).Put(Caption("Your items").Gap(), Kit.Fill(), Link("New folder", () => EditFolder(null))));
+            col.Add(Row().Gap(0, 0, 4, 6).Put(Caption("Your items").Gap(), Kit.Fill(), selectMode = Link("Select", SelectItems).Pad(5, 6), Link("New folder", () => EditFolder(null)).Pad(5, 6)));
+            col.Add(Batch());
             col.Add(listEmpty = Hint("Nothing here yet. Choose a type, add a cover, and press Save. Your item will appear here.").Gap(0, 6, 0, 6));
             ScrollView s = Scroll(); list = s.contentContainer; col.Add(s);
             Label news = Text("", 15, true); news.style.whiteSpace = WhiteSpace.Normal;
@@ -85,6 +87,126 @@ namespace CustomItems.Maker
             col.Add(Link("Open the items folder", () => Application.OpenURL("file:///" + Plugin.ItemsDir.Replace('\\', '/'))).Gap(8));
             Button asks = Check("Tell me about new versions", v => ItemMaker.Updates.On = v, out Action<bool> showAsks); showAsks(ItemMaker.Updates.On); asks.tooltip = "Asks GitHub when the game starts. Nothing is downloaded until you press Update now."; asks.style.flexShrink = 0; col.Add(asks.Gap(4));
             return col;
+        }
+
+        // ---- choosing several items
+
+        private bool selecting; private VisualElement batch; private Label selectedSummary; private Button selectMode, selectAllButton, deselectAllButton, batchDelete, batchDuplicate, batchExport;
+        private readonly HashSet<string> selectedDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase), selectedFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // items; folders without any
+        private readonly Dictionary<string, Action<bool>> itemChecks = new Dictionary<string, Action<bool>>(StringComparer.OrdinalIgnoreCase), folderChecks = new Dictionary<string, Action<bool>>(StringComparer.OrdinalIgnoreCase);
+        private readonly List<(string Dir, string Under)> listed = new List<(string, string)>(); private readonly Dictionary<string, List<string>> inFolder = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);   // as the list shows them, so that a click reads nothing from the disk
+        private string rangeAnchor;
+
+        private VisualElement Batch()
+        {
+            selectedSummary = Text("", 14, false, Soft);
+            VisualElement Two(Button a, Button b) { foreach (Button x in new[] { a, b }) { x.style.flexGrow = 1; x.style.flexBasis = 0; x.style.minWidth = 0; } return Row().Gap(6).Put(a, b.Gap(0, 0, 0, 6)); }
+            batch = Col().Gap(0, 2, 8, 2).Put(selectedSummary, Two(selectAllButton = Small("Select all", SelectAll), deselectAllButton = Small("Deselect all", DeselectAll)),
+                Two(batchDuplicate = Small("Duplicate", DuplicateSelected), batchExport = Small("Export", OpenExport)), batchDelete = Small("Delete", DeleteSelected, Bad).Gap(6));
+            foreach (Button x in new[] { selectAllButton, deselectAllButton, batchDuplicate, batchExport, batchDelete }) x.Pad(6, 4);
+            batch.style.flexShrink = 0; batch.Show(false); return batch;
+        }
+
+        private void SelectItems()
+        {
+            if (busy || panel != null) return;
+            if (selecting) EndSelection(); else { selecting = true; selectMode.Rename("Done"); batch.Show(true); }
+            RefreshList();
+        }
+        private void EndSelection()
+        {
+            selecting = false; selectedDirs.Clear(); selectedFolders.Clear(); rangeAnchor = null; selectMode.Rename("Select"); batch.Show(false);
+        }
+
+        private void SelectAll()
+        {
+            foreach (var i in listed) selectedDirs.Add(i.Dir);
+            foreach (var f in inFolder) if (f.Value.Count == 0) selectedFolders.Add(f.Key);
+            rangeAnchor = null; BatchButtons();
+        }
+        private void DeselectAll() { selectedDirs.Clear(); selectedFolders.Clear(); rangeAnchor = null; BatchButtons(); }
+
+        /// With Shift everything between the item chosen last and this one, as far as its folders are open.
+        private void SelectOne(string dir, bool on, bool range)
+        {
+            List<string> order = listed.Where(i => !Folds.Hidden(i.Under)).Select(i => i.Dir).ToList(); int at = order.IndexOf(dir), from = range && rangeAnchor != null ? order.IndexOf(rangeAnchor) : -1;
+            if (at < 0 || from < 0) from = at;
+            foreach (string d in at < 0 ? new List<string> { dir } : order.GetRange(Math.Min(from, at), Math.Abs(from - at) + 1)) if (on) selectedDirs.Add(d); else selectedDirs.Remove(d);
+            rangeAnchor = dir; BatchButtons();
+        }
+
+        private void ToggleFolder(string folder)
+        {
+            List<string> dirs = inFolder[folder]; rangeAnchor = null;
+            if (dirs.Count == 0) { if (!selectedFolders.Remove(folder)) selectedFolders.Add(folder); }
+            else if (dirs.All(selectedDirs.Contains)) selectedDirs.ExceptWith(dirs); else selectedDirs.UnionWith(dirs);
+            BatchButtons();
+        }
+        private bool Whole(string folder) => inFolder[folder].Count == 0 ? selectedFolders.Contains(folder) : inFolder[folder].All(selectedDirs.Contains);
+
+        private void BatchButtons()
+        {
+            if (!selecting) return;
+            int n = selectedDirs.Count, empty = selectedFolders.Count;
+            selectedSummary.text = (n == 1 ? "1 item" : n + " items") + (empty == 0 ? "" : empty == 1 ? " and 1 empty folder" : " and " + empty + " empty folders") + " selected";
+            selectAllButton.SetEnabled(n < listed.Count || empty < inFolder.Count(f => f.Value.Count == 0)); deselectAllButton.SetEnabled(n + empty > 0);
+            batchDelete.SetEnabled(n + empty > 0); batchDuplicate.SetEnabled(n > 0); batchExport.SetEnabled(n > 0);
+            foreach (var c in itemChecks) c.Value(selectedDirs.Contains(c.Key));
+            foreach (var c in folderChecks) c.Value(Whole(c.Key));
+        }
+
+        /// Saving the open item first can give its folder another name.
+        private void RemapCurrent(List<string> dirs, string was) { if (was != null && Item.Dir != null && was != Item.Dir && dirs.Remove(was)) dirs.Add(Item.Dir); }
+
+        private void DuplicateSelected()
+        {
+            List<string> dirs = selectedDirs.ToList(); if (dirs.Count == 0 || panel != null) return; string was = Item.Dir;
+            LeaveItem(() => { RemapCurrent(dirs, was); Work("Duplicating\u2026", Duplicating(dirs)); });
+        }
+        private IEnumerator Duplicating(List<string> dirs)
+        {
+            int done = 0; var wrong = new List<string>(); Live.Bringing++;
+            try
+            {
+                for (int i = 0; i < dirs.Count; i++)
+                {
+                    Say("Duplicating " + (i + 1) + " of " + dirs.Count + "\u2026", true); yield return null;
+                    try { Item copy = Item.Copy(dirs[i]); copy.Save(Plugin.ItemsDir); done++; if (copy.On && Live.Update(copy.Dir) is string error) wrong.Add(copy.Name + ": " + error + "."); }
+                    catch (Exception e) { wrong.Add(Path.GetFileName(dirs[i]) + ": " + e.Message); Plugin.Log.LogError(e); }
+                }
+            }
+            finally { Live.Bringing--; }
+            EndSelection(); RefreshList();
+            Say((done == 1 ? "1 item was duplicated." : done + " items were duplicated.") + (wrong.Count > 0 ? " Problems: " + string.Join(" ", wrong) : ""), wrong.Count == 0);
+        }
+
+        private void DeleteSelected()
+        {
+            List<string> dirs = selectedDirs.ToList(), folders = inFolder.Keys.Where(Whole).ToList(); if (dirs.Count + folders.Count == 0 || panel != null || busy) return;
+            folders.RemoveAll(f => folders.Any(o => o != f && f.StartsWith(o + "/", StringComparison.OrdinalIgnoreCase)));   // it goes along with the one around it
+            string Some(List<string> names) => string.Join(", ", names.Take(5).Select(x => "\u201C" + x + "\u201D")) + (names.Count > 5 ? " and " + (names.Count - 5) + " more" : "");
+            string what = string.Join(" and ", new[] { dirs.Count == 0 ? null : dirs.Count == 1 ? "1 item" : dirs.Count + " items", folders.Count == 0 ? null : folders.Count == 1 ? "1 folder" : folders.Count + " folders" }.Where(x => x != null));
+            string text = (dirs.Count > 0 ? Some(dirs.Take(5).Select(d => Item.Load(d, false).Name).Concat(dirs.Skip(5)).ToList()) + " will go to the Recycle Bin. What your shop has of them disappears the next time you load the save. " : "")
+                + (folders.Count > 0 ? (folders.Count == 1 ? "The folder " : "The folders ") + Some(folders.Select(Folds.Name).ToList()) + (folders.Count == 1 ? " goes" : " go") + " to the Recycle Bin too, with everything inside." : "");
+            HsConfirm.Show(Root, "Delete " + what + "?", text.Trim(), "Delete", () => { string was = Item.Dir; LeaveItem(() => { RemapCurrent(dirs, was); Work("Deleting\u2026", Deleting(dirs, folders)); }); }, true, "Cancel");
+        }
+        private IEnumerator Deleting(List<string> dirs, List<string> folders)
+        {
+            int done = 0, away = 0; var wrong = new List<string>();
+            for (int i = 0; i < dirs.Count; i++)
+            {
+                Say("Deleting " + (i + 1) + " of " + dirs.Count + "\u2026", true); yield return null;
+                try { Item.Recycle(dirs[i], true); Live.Withdraw(dirs[i]); done++; }
+                catch (Exception e) { wrong.Add(e.Message); Plugin.Log.LogError(e); }
+            }
+            // a folder stays when an item in it could not be deleted
+            List<string> left = ItemFolders.All();
+            foreach (string f in folders)
+                try { string path = Folders.Full(f); if (!Directory.Exists(path) || left.Any(d => (ItemFolders.Under(d) + "/").StartsWith(f + "/", StringComparison.OrdinalIgnoreCase))) continue; Item.Recycle(path, true); Folds.Renamed(f, null); away++; }
+                catch (Exception e) { wrong.Add(e.Message); Plugin.Log.LogError(e); }
+            EndSelection(); RefreshList(); if (Item.Dir != null && !Directory.Exists(Item.Dir)) Open(new Item());
+            string gone = string.Join(" and ", new[] { done == 0 ? null : done == 1 ? "1 item" : done + " items", away == 0 ? null : away == 1 ? "1 folder" : away + " folders" }.Where(x => x != null));
+            Say((gone.Length == 0 ? "Nothing was deleted." : gone + (done + away == 1 ? " was" : " were") + " moved to the Recycle Bin.") + (wrong.Count > 0 ? " Problems: " + string.Join(" ", wrong) : ""), wrong.Count == 0);
         }
 
         private VisualElement Form()
@@ -100,7 +222,7 @@ namespace CustomItems.Maker
 
             H("What is it?");
             f.Add(Caption("Something to sell")); f.Add(types = Row(true));
-            f.Add(Caption("A decoration for your shop").Gap(8, 0, 6)); f.Add(decor = Row(true));
+            f.Add(decorHead = Caption("A decoration for your shop").Gap(8, 0, 6)); f.Add(decor = Row(true));
             f.Add(Caption("A whole series").Gap(8, 0, 6)); f.Add(sets = Row(true));
             foreach (Format x in Format.All)
             {
@@ -133,16 +255,19 @@ namespace CustomItems.Maker
             spine.Chosen = p => SetPicture(p, x => Item.Spine = x, Item.Format.SpineOnRight ? -68 : 68); spine.Removed = () => { Item.Spine = null; Touch(); ShowPictures(); };
             cover.Make = () => MakeFor("cover"); spine.Make = () => MakeFor("spine"); back.Make = () => MakeFor("back");
             cover.Crop = () => CropPicture(new ArtSession(Item, "cover"), PicturesChanged); spine.Crop = () => CropPicture(new ArtSession(Item, "spine"), PicturesChanged); back.Crop = () => CropPicture(new ArtSession(Item, "back"), PicturesChanged);
+            cover.Instead = () => hosted != null && hosted.Choose("cover"); back.Instead = () => hosted != null && hosted.Choose("back"); spine.Instead = () => hosted != null && hosted.Choose("spine");
             cover.Enlarge = () => Enlarge("cover"); spine.Enlarge = () => Enlarge("spine"); back.Enlarge = () => Enlarge("back");
+            f.Add(chooseRow = Row().Gap(10).Put(chooseHint = Hint(""), chooseFile = Link("Choose a file instead", () => hosted?.ChooseFile()))); chooseHint.style.flexShrink = 1;
             f.Add(PictureTools()); f.Add(coverError = Error()); f.Add(coverHint = Hint("").Gap(10));
 
             pagesTitle = Caption("").Gap(); pagesTitle.style.flexGrow = 1;
-            f.Add(pagesBox = Col().Gap(26).Put(Row().Put(pagesTitle, Small("Make pictures", () => Draw(new List<PictureUse> { PictureUse.Pages(Item) }, null, true, (x, at) => { foreach (string o in x) Try("", () => { Item.Pages.Add(PictureUse.Pages(Item).Crop(Pic.Load(o))); Item.PagesChanged = true; }); Touch(); ShowPages(); })).Gap(0, 6), Small("Add pictures", () => Dialogs.Choose("Choose one or more pictures", Dialogs.Pictures, true, f2 => AddPages(f2)))),
+            f.Add(pagesBox = Col().Gap(26).Put(Row().Put(pagesTitle, pagesBack = Link("", () => hosted?.PutBack()).Gap(0, 6), Small("Make pictures", () => Draw(new List<PictureUse> { PictureUse.Pages(Item) }, null, true, (x, at) => { foreach (string o in x) Try("", () => { Item.Pages.Add(PictureUse.Pages(Item).Crop(Pic.Load(o))); Item.PagesChanged = true; }); Touch(); ShowPages(); })).Gap(0, 6), Small("Add pictures", () => Dialogs.Choose("Choose one or more pictures", Dialogs.Pictures, true, f2 => AddPages(f2)))),
                 pagesTools = Row(true).Gap(8).Put(Small("New manga page", () => Edit(Pages.Fresh(false), PagesEdited)).Gap(0, 6, 6), Small("Picture across two pages", () => Edit(Pages.Fresh(true), PagesEdited)).Gap(0, 6, 6), readBook = Small("Read the book", ReadBook).Gap(0, 6, 6)),
                 pagesLook = Row(true).Put(new VisualElement[] { Text("All pages:", 15, false, Soft, false).Gap(8, 8, 6) }.Concat(Enumerable.Range(0, Tones.All.GetLength(0)).Select(i => (VisualElement)Small(Tones.All[i, 1], () => ToneBook(Tones.All[i, 0])).Gap(0, 6, 6))).ToArray()),
-                Col().Back(Panel).Round(8).Pad(12, 12).Gap(8).Put(pagesEmpty = Hint(""), pages = Row(true)),
+                Col().Back(Panel).Round(8).Pad(12, 12).Gap(8).Put(pagesEmpty = Hint(""), pages = Row(true), pagesHint = Hint("Drag a picture to another place, or use the arrows. Click one to see it large.")),
                 pagesApart = Col().Gap(8).Put(pagesApartText = Hint(""), Small("Add an empty page before it", () => { if (Pages.Wrong >= 0) Pages.Blank(Pages.Wrong); PagesEdited(); }).Gap(6))));
-            pagesApart[1].style.alignSelf = Align.FlexStart;
+            pagesApart[1].style.alignSelf = Align.FlexStart; pages.style.alignItems = Align.FlexStart;
+            sortPages = new Sorter(this, pages) { Can = () => !Covered && !busy, Picture = n => Item.Pages[(int)sortPages.Tiles[n].userData], Click = n => { int at = (int)sortPages.Tiles[n].userData; if (hosted == null || !hosted.Take(at)) EnlargePage(at); }, Move = MovePage };
 
             height = new Auto("Height", 77, v => Math.Round(v) + " cm", 100, 1); height.Changed = () => { Item.Height = height.Value / 100; Touch(); ShowSize(); };
             f.Add(sizeBox = Col().Put(Title("Size"), height, sizeHint = Hint("").Gap(2)));
@@ -233,11 +358,12 @@ namespace CustomItems.Maker
             RefreshList();
         }
         /// What is not saved yet stays as it is until the app is opened again.
-        private void Leave() { while (panel != null && !(panel is SharePanel p && p.Busy)) { Sheet s = panel; s.Close(); sheets.Remove(s); } HsSfx.Back(); PcApps.GoHome(ui, Id); }
+        private void Leave() { while (panel != null && !(panel is SharePanel p && p.Stays)) { Sheet s = panel; s.Close(); sheets.Remove(s); } HsSfx.Back(); PcApps.GoHome(ui, Id); }
         public bool HandleBack()
         {
             if (Root.panel?.focusController?.focusedElement is VisualElement e && (e is TextField || e.GetFirstAncestorOfType<TextField>() != null)) { e.Blur(); return true; }
             if (panel != null) { panel.Back(); return true; }
+            if (selecting) { SelectItems(); return true; }
             Leave();
             return true;
         }
@@ -245,7 +371,7 @@ namespace CustomItems.Maker
         public void Open(Item it)
         {
             foreach (Texture2D t in BitmapSource.Textures) UnityEngine.Object.Destroy(t);
-            BitmapSource.Textures.Clear();
+            BitmapSource.Textures.Clear(); ForgetSmall();
             Item = it; if (built && it.Dir != null && Folds.Reveal(it.Dir)) Fold(); Dirty = false; Fill(); Say("", true); scroll.scrollOffset = Vector2.zero; SelectCurrent(); TurnTo(-24, false);
         }
         public void New() => LeaveItem(() => { Open(new Item()); });
@@ -255,12 +381,14 @@ namespace CustomItems.Maker
         {
             if (busy) return;
             if (!Dirty) { then(); return; }
-            HsConfirm.Show(Root, new HsConfirm.Spec
-            {
-                Title = "Save your changes?", Body = "\u201C" + Item.Name + "\u201D has changes that are not saved yet.", Ok = "Save", Cancel = "Cancel", OnOk = () => Save(then),
-                Row = row => { var b = new Button(() => { HsConfirm.Close(); Dirty = false; then(); }) { text = "Don't save", name = "confirm-discard" }; b.AddToClassList("hs-btn"); b.AddToClassList("hs-confirm__cancel"); row.Add(b); row.schedule.Execute(() => { foreach (VisualElement x in row.Children()) { x.style.minWidth = 0; x.style.width = 168; x.style.marginLeft = x.style.marginRight = 6; x.style.paddingLeft = x.style.paddingRight = 4; } }); }
-            });
+            Ask("Save your changes?", "\u201C" + Item.Name + "\u201D has changes that are not saved yet.", "Save", () => Save(then), "Don't save", () => { Dirty = false; then(); });
         }
+        /// A question with a second way to go on, besides Cancel.
+        private void Ask(string title, string body, string ok, Action yes, string other, Action no) => HsConfirm.Show(Root, new HsConfirm.Spec
+        {
+            Title = title, Body = body, Ok = ok, Cancel = "Cancel", OnOk = yes,
+            Row = row => { if (other == null) return; var b = new Button(() => { HsConfirm.Close(); no(); }) { text = other, name = "confirm-discard" }; b.AddToClassList("hs-btn"); b.AddToClassList("hs-confirm__cancel"); row.Add(b); row.schedule.Execute(() => { foreach (VisualElement x in row.Children()) { x.style.minWidth = 0; x.style.width = 168; x.style.marginLeft = x.style.marginRight = 6; x.style.paddingLeft = x.style.paddingRight = 4; } }); }
+        });
 
         private void Fill()
         {
@@ -291,7 +419,7 @@ namespace CustomItems.Maker
             Dirty = true;
             if (Item.Format.IsSet) seriesAt = Time.unscaledTime + .22f;
             if (status.text.Length > 0) Say("", true);
-            Heading();
+            Heading(); hosted?.Changed();
         }
 
         private void Heading()
@@ -305,12 +433,13 @@ namespace CustomItems.Maker
 
         private void Pick(Format f)
         {
-            if (f.Id == Item.Format.Id) return;
-            Item.Format = f; Item.Model = ""; Item.OwnShape = f.Id == "figure_loose"; Item.Height = null; Item.Retail = null; retail.Value = "";
+            if (f.Id == Item.Format.Id || hosted != null && !hosted.Switch(f)) return;
+            if (hosted == null || f.IsSet || Item.Format.IsSet) { Item.Retail = null; retail.Value = ""; }
+            Item.Format = f; Item.Model = ""; Item.OwnShape = f.Id == "figure_loose"; Item.Height = null;
             Touch(); if (f.IsSet) OpenEntries(); ShowFormat(); TurnTo(-24);
         }
 
-        private static void Mark(VisualElement row, Func<Choice, bool> on) { foreach (VisualElement c in row.Children()) if (c is Choice x) x.On = on(x); }
+        internal static void Mark(VisualElement row, Func<Choice, bool> on) { foreach (VisualElement c in row.Children()) if (c is Choice x) x.On = on(x); }
 
         private static readonly string[,] kinds = KindNames();
         private static string[,] KindNames() { var k = new string[5, 2]; for (int i = 0; i < 5; i++) { k[i, 0] = Sets.Kinds[i, 0]; k[i, 1] = Sets.Kinds[i, 1]; } return k; }
@@ -446,9 +575,9 @@ namespace CustomItems.Maker
 
         private void ShowPictures()
         {
-            Format f = Item.Format;
+            Format f = Item.Format; ShowChoosing();
             cover.CanCrop = Item.Cover != null && new ArtSession(Item, "cover").CanCrop; back.CanCrop = Item.Back?.Edit == null || Item.Back.Edit.Base != null; spine.CanCrop = Item.Spine?.Edit == null || Item.Spine.Edit.Base != null;
-            cutPicture.Show(Item.Cover != null && PictureUse.Cover(Item).Cut);
+            cutPicture.Show(Item.Cover != null && PictureUse.Cover(Item).Cut); editPictures.Rename(!f.Back && !f.Spine ? "Edit picture" : f.CardShape > 0 || f.BackShape > 0 ? "Edit pictures" : f.Spine ? "Edit cover, back and spine" : "Edit cover and back");
             if (f.IsSet)
             {
                 bool cards = f.Id == Sets.Cards;
@@ -517,7 +646,7 @@ namespace CustomItems.Maker
             if (failed.Count > 0) Say("These could not be read and were left out: " + string.Join(", ", failed), false);
         }
 
-        private VisualElement pagesTools, pagesApart, pagesLook; private Button readBook; private Label pagesApartText;
+        private VisualElement pagesTools, pagesApart, pagesLook; private Button readBook, pagesBack; private Label pagesApartText, pagesHint; private Sorter sortPages;
         private PageList Pages => new PageList(Item);
         private void ShowPages()
         {
@@ -525,21 +654,28 @@ namespace CustomItems.Maker
             string kind = Item.Format.Pages ?? "Pages";
             pagesTitle.text = kind + (Item.Pages.Count > 0 ? " (" + Item.Pages.Count + ")" : "");
             pagesEmpty.text = kind == "Pages" ? "Optional. Add all pages in one go, and they are put in order by file name." : "Optional. Add screenshots, and they are put in order by file name.";
-            pagesEmpty.Show(Item.Pages.Count == 0);
-            pages.Clear();
+            pagesEmpty.Show(Item.Pages.Count == 0); pagesHint.Show(Item.Pages.Count > 1); ShowBack(pagesBack);
+            sortPages.Clear();
             for (int i = 0; i < Item.Pages.Count; i += list.Long(i))
             {
                 int n = i; bool two = list.Two(n); string which = two ? "pages " + (n + 1) + " and " + (n + 2) : "page " + (n + 1);
-                VisualElement pic = Tap(() => EnlargePage(n)).Size(two ? 172 : 118, 122); pic.tooltip = "See it large";
-                if (two) foreach (int h in new[] { n + 1, n }) { BitmapSource b = Item.Pages[h].Image; VisualElement half = Col().Size(122f * b.PixelWidth / b.PixelHeight, 122); half.pickingMode = PickingMode.Ignore; half.Picture(b.Texture); pic.Add(half); } else pic.Picture(Item.Pages[i].Image.Texture, true);
+                VisualElement pic = Row().Size(two ? 172 : 118, 122).Round(4); pic.style.justifyContent = Justify.Center; pic.pickingMode = PickingMode.Ignore;
+                if (two) foreach (int h in new[] { n + 1, n }) { BitmapSource b = Item.Pages[h].Image; VisualElement half = Col().Size(122f * b.PixelWidth / b.PixelHeight, 122); half.pickingMode = PickingMode.Ignore; half.Picture(b.Texture); pic.Add(half); } else ShowSmall(pic, Item.Pages[i], true);
                 Button B(string icon, string what, bool on, Action act) { VisualElement k = icon == "edit" ? Sign(icon) : new HsIcon(icon); k.style.width = k.style.height = icon == "edit" ? 18 : 16; Button b = Tap(act, k).Size(28, 28); b.tooltip = what; b.SetEnabled(on); return b; }
                 VisualElement row = Row().Put(B("chevron-left", "Move " + which + " earlier", n > 0, () => Move(n, -1)), B("edit", (list.Book ? "Panels, bubbles and text on " : "Put text on ") + which, true, () => Edit(Pages.Open(n), PagesEdited)), B("close", "Remove " + which, true, () => { Pages.Remove(n); PagesEdited(); }), B("chevron-right", "Move " + which + " later", n + list.Long(n) < Item.Pages.Count, () => Move(n, 1)));
                 row.style.justifyContent = Justify.Center;
-                pages.Add(Col().Gap(0, 10, 10).Put(pic, list.Book ? Number(two ? (n + 1) + " and " + (n + 2) : (n + 1).ToString()) : null, row));
+                VisualElement tile = Col().Round(6).Gap(0, 10, 10).Put(pic, list.Book ? Number(two ? (n + 1) + " and " + (n + 2) : (n + 1).ToString()) : null, row); tile.style.flexShrink = 0; tile.userData = n; tile.tooltip = hosted?.NameOf(Item.Pages[n]) ?? "See it large"; sortPages.Add(tile);
             }
-            Label Number(string s) { Label l = Text(s, 13, false, Soft, false).Gap(3); l.style.alignSelf = Align.Center; return l; }
+            Label Number(string s) { Label l = Text(s, 13, false, Soft, false).Gap(3); l.style.alignSelf = Align.Center; l.pickingMode = PickingMode.Ignore; return l; }
         }
         public void Move(int n, int by) { Pages.Move(n, by); PagesEdited(); }
+        /// Takes a page, or two that belong together, to the place of another one.
+        private void MovePage(int from, int to)
+        {
+            Pic it = Item.Pages[(int)sortPages.Tiles[from].userData];
+            for (int k = from; k != to; k += Math.Sign(to - from)) Pages.Move(Item.Pages.IndexOf(it), to - from);
+            PagesEdited();
+        }
         private void PagesEdited() { Item.PagesChanged = true; Touch(); ShowPages(); }
 
         // ---- tags and numbers
@@ -576,14 +712,18 @@ namespace CustomItems.Maker
                 : f.Id == Sets.Cards ? "You pay about half of this for a pack. A box of 20 costs customers a little less than 20 packs."
                 : gain > 0 ? "You earn about \u00A5" + gain.ToString("N0") + " on every copy sold at list price. Prices drift a little with demand." : "At this price you lose money on every copy. Raise the list price or lower what you pay.";
             priceHint.style.color = f.Decor == null && !f.IsSet && gain <= 0 ? Bad : Soft;
-            string[,] rows = Facts.Of(Item);
-            facts.Clear();
+            Table(facts, Item);
+            Heading();
+        }
+
+        private static void Table(VisualElement to, Item it)
+        {
+            string[,] rows = Facts.Of(it); to.Clear();
             for (int i = 0; i < rows.GetLength(0); i++)
             {
                 Label a = Text(rows[i, 0], 15, false, Soft), b = Text(rows[i, 1], 15, true); a.style.width = 96; a.style.flexShrink = 0; b.style.flexShrink = 1; b.style.flexGrow = 1; b.style.flexBasis = 0;
-                VisualElement r = Row().Gap(0, 0, 7).Put(a, b); r.style.alignItems = Align.FlexStart; facts.Add(r);
+                VisualElement r = Row().Gap(0, 0, 7).Put(a, b); r.style.alignItems = Align.FlexStart; to.Add(r);
             }
-            Heading();
         }
 
         private void ShowMore(bool on) { moreBox.Show(on); more.Rename(on ? "Hide more options" : "More options: popularity, quality, customers"); }
@@ -639,6 +779,18 @@ namespace CustomItems.Maker
             busy = true; Say(what, true); save.SetEnabled(false);
             Root.schedule.Execute(() => { try { act(); } finally { busy = false; save.SetEnabled(true); } }).StartingIn(60);
         }
+        private void Work(string what, IEnumerator steps) { busy = true; Say(what, true); save.SetEnabled(false); Plugin.Run(Through(steps, wrong => Say(wrong, false), () => { busy = false; save.SetEnabled(true); })); }
+        /// Work that takes longer, one step a frame, so the game never stands still long enough for the system to offer to end it.
+        private static IEnumerator Through(IEnumerator steps, Action<string> wrong, Action end)
+        {
+            yield return null; yield return null;
+            while (true)
+            {
+                try { if (!steps.MoveNext()) break; } catch (Exception e) { Plugin.Log.LogError(e); wrong(e.Message); break; }
+                yield return null;
+            }
+            end();
+        }
 
         private void Visit() => Store.Leave(this, ui, Item.Format.IsSurface ? Store.Rooms : Item.Format.Decor != null ? Store.Decor : Item.Format.Id == Sets.Gacha ? Store.Toys : Store.Goods);
 
@@ -675,34 +827,51 @@ namespace CustomItems.Maker
         public void RefreshList()
         {
             foreach (Texture2D t in thumbs) UnityEngine.Object.Destroy(t);
-            thumbs.Clear(); list.Clear(); rows.Clear(); heads.Clear(); var faults = new Dictionary<string, int>();
+            thumbs.Clear(); list.Clear(); rows.Clear(); heads.Clear(); itemChecks.Clear(); folderChecks.Clear(); listed.Clear(); inFolder.Clear(); var faults = new Dictionary<string, int>();
             List<Item> all = ItemFolders.All().Select(d => Item.Load(d, false)).ToList();
             foreach (var part in Folds.Of(all))
             {
-            string under = part.Key; int head = list.childCount;
+            string under = part.Key; int head = list.childCount; if (under.Length > 0) inFolder[under] = all.Where(i => Folds.In(i, under)).Select(i => i.Dir).ToList();
             foreach (Item it in part.Value)
             {
                 string dir = it.Dir; bool twin = it.On && all.Any(o => o != it && o.On && o.Id == it.Id);
+                listed.Add((dir, under));
                 Texture2D img = Thumb(Item.Find(dir, "cover") ?? Item.Find(dir, "pack") ?? Item.Find(dir, "header"));
                 bool broken = twin || it.Problem != null || it.Format.IsSet && it.Entries.Count == 0 || img == null && !it.Format.IsSet && !(it.Format.Id == "prop" && Shape3D.Find(dir) != null);
                 if (broken) faults[under] = (faults.TryGetValue(under, out int f0) ? f0 : 0) + 1;
                 VisualElement pic = Col().Size(38, 50).Round(4).Back(Panel).Gap(0, 10); pic.style.flexShrink = 0; if (img != null) pic.Picture(img);
                 VisualElement text = Col().Put(Text(it.Name, 15, true, null, false), Text(twin ? "Same ID as another item" : broken ? "Needs fixing" : it.Format.Name + (it.On ? "" : ", off"), 14, false, broken ? Bad : Soft, false)); text.style.flexShrink = 1; text.style.flexGrow = 1; text.style.minWidth = 0;
-                Button b = Tap(() => { if (dragged) { dragged = false; return; } if (dir != Item.Dir) LeaveItem(() => Open(Item.Load(dir, true))); }, pic, text).Pad(6, 8).Gap(0, 0, 3); b.style.justifyContent = Justify.FlexStart; b.style.opacity = it.On ? 1 : .6f; b.userData = dir; b.style.marginLeft = Folds.Depth(under) * 10; rows.Add((b, under)); CanDrag(b, dir, it.Name);
-                list.Add(b);
+                bool shift = false;
+                Button b = Tap(() => { if (dragged) { dragged = false; return; } if (selecting) { SelectOne(dir, shift || !selectedDirs.Contains(dir), shift); return; } if (dir != Item.Dir) LeaveItem(() => Open(Item.Load(dir, true))); }, pic, text).Pad(6, 8).Gap(0, 0, 3); b.style.justifyContent = Justify.FlexStart; b.style.opacity = it.On ? 1 : .6f; b.userData = dir; b.style.marginLeft = Folds.Depth(under) * 10;
+                b.RegisterCallback<PointerDownEvent>(e => shift = e.shiftKey, TrickleDown.TrickleDown);
+                VisualElement itemLine = b;
+                if (selecting)
+                {
+                    Button tick = Check("", on => SelectOne(dir, shift || on, shift), out Action<bool> show); itemChecks[dir] = show; tick.style.alignSelf = Align.Center; tick.style.flexShrink = 0; tick.Q<Label>().Show(false); tick.style.marginLeft = b.style.marginLeft; b.style.marginLeft = 0; b.style.flexGrow = b.style.flexShrink = 1; b.style.minWidth = 0;
+                    tick.RegisterCallback<PointerDownEvent>(e => shift = e.shiftKey, TrickleDown.TrickleDown);
+                    itemLine = Row().Round(8).Put(tick, b); itemLine.style.flexShrink = 0; itemLine.userData = dir;
+                }
+                rows.Add((itemLine, under)); CanDrag(b, dir, it.Name); list.Add(itemLine);
             }
             if (under.Length == 0) continue;
             string folder = under; var arrow = new HsIcon("chevron-down"); arrow.style.width = arrow.style.height = 16; arrow.style.marginRight = 8; arrow.style.flexShrink = 0;
             Label about = Text("", 14, false, Soft, false); VisualElement words = Col().Put(Text(Folds.Name(folder), 15, true, null, false), about); words.style.flexShrink = 1; words.style.flexGrow = 1; words.style.minWidth = 0;
             Button fold = Tap(() => { Folds.Turn(folder); Fold(); }, arrow, words).Pad(6, 8); fold.style.justifyContent = Justify.FlexStart; fold.style.flexGrow = fold.style.flexShrink = 1; fold.style.minWidth = 0;
             VisualElement pen = Sign("edit"); pen.style.width = pen.style.height = 18; Button change = Tap(() => EditFolder(folder), pen).Size(28, 28); change.style.flexShrink = 0; change.tooltip = "Rename, fill or remove this folder";
-            VisualElement line = Row().Round(8).Gap(4, 0, 3).Put(fold, change); line.style.marginLeft = (Folds.Depth(folder) - 1) * 10; line.style.flexShrink = 0;
+            VisualElement line = Row().Round(8).Gap(4, 0, 3);
+            if (selecting)
+            {
+                Button tick = Check("", _ => ToggleFolder(folder), out Action<bool> show); folderChecks[folder] = show; tick.style.alignSelf = Align.Center; tick.style.flexShrink = 0; tick.Q<Label>().Show(false);
+                tick.tooltip = inFolder[folder].Count == 0 ? "Select this empty folder" : "Select everything in this folder"; line.Put(tick);
+            }
+            line.Put(fold, change); line.style.marginLeft = (Folds.Depth(folder) - 1) * 10; line.style.flexShrink = 0;
             list.Insert(head, line); rows.Add((line, Folds.Outer(folder))); heads[folder] = (arrow, about, all.Count(i => Folds.In(i, folder)));
             }
             foreach (var h in heads) h.Value.Item2.text = Folds.About(h.Key, h.Value.Item3, faults.Where(f => (f.Key + "/").StartsWith(h.Key + "/", StringComparison.OrdinalIgnoreCase)).Sum(f => f.Value));
             Fold();
             listEmpty.Show(list.childCount == 0);
-            SelectCurrent();
+            selectedDirs.IntersectWith(listed.Select(i => i.Dir)); selectedFolders.RemoveWhere(f => !inFolder.TryGetValue(f, out List<string> has) || has.Count > 0);
+            SelectCurrent(); BatchButtons();
         }
         private readonly List<(VisualElement, string)> rows = new List<(VisualElement, string)>(); private readonly Dictionary<string, (VisualElement, Label, int)> heads = new Dictionary<string, (VisualElement, Label, int)>();
         /// Shows and hides the items by which folders are open.
@@ -711,14 +880,14 @@ namespace CustomItems.Maker
             foreach (var r in rows) r.Item1.Show(!Folds.Hidden(r.Item2));
             foreach (var h in heads) h.Value.Item1.style.rotate = new Rotate(new Angle(Folds.Closed(h.Key) ? -90 : 0));
         }
-        private void SelectCurrent() { if (!built) return; foreach (VisualElement e in list.Children()) e.Back(Item.Dir != null && (string)e.userData == Item.Dir ? White : None); }
+        private void SelectCurrent() { if (!built) return; foreach (VisualElement e in list.Children()) e.Back(Item.Dir != null && e.userData is string dir && dir == Item.Dir ? White : None); }
 
-        private Texture2D Thumb(string path)
+        private Texture2D Thumb(string path, int high = 100)
         {
             if (path == null) return null;
             try
             {
-                var b = new BitmapImage(); b.BeginInit(); b.DecodePixelHeight = 100; b.StreamSource = new MemoryStream(File.ReadAllBytes(path)); b.EndInit();
+                var b = new BitmapImage(); b.BeginInit(); b.DecodePixelHeight = high; b.StreamSource = new MemoryStream(File.ReadAllBytes(path)); b.EndInit();
                 Texture2D t = b.Texture; BitmapSource.Textures.Remove(t); thumbs.Add(t);
                 return t;
             }
@@ -739,21 +908,24 @@ namespace CustomItems.Maker
         /// A place for one picture.
         private class Slot : VisualElement
         {
-            public Action<string> Chosen; public Action Removed, Make, Enlarge, Crop; public bool CanCrop = true;
+            public Action<string> Chosen; public Action Removed, Make, Enlarge, Crop; public Func<bool> Instead; public bool CanCrop = true;
             private readonly Button button, large, crop; private readonly Label empty, label; private readonly Button remove; private string what = "";
             public Slot()
             {
                 this.Gap(0, 20); style.flexShrink = 0;
                 empty = Text("", 15, false, Soft); empty.style.unityTextAlign = TextAnchor.MiddleCenter;
-                button = Tap(() => Dialogs.Choose("Choose the " + what.ToLower(), Dialogs.Pictures, false, f => Chosen(f[0])), empty).Pad(6, 6); button.style.alignSelf = Align.FlexStart; button.style.overflow = Overflow.Hidden;
+                button = Tap(() => { if (Instead == null || !Instead()) FromFile(); }, empty).Pad(6, 6); button.style.alignSelf = Align.FlexStart; button.style.overflow = Overflow.Hidden;
                 button.RegisterCallback<PointerEnterEvent>(_ => Rim(Berry)); button.RegisterCallback<PointerLeaveEvent>(_ => Rim(Edge));
                 remove = Link("Remove", () => Removed()).Gap(0, 0, 0, -8); remove.style.alignSelf = Align.FlexStart;
                 Button make = Link("Make", () => Make()).Gap(0, 0, 0, -8); make.style.alignSelf = Align.FlexStart;
                 large = Link("Enlarge", () => Enlarge()).Gap(0, 0, 0, -8); large.style.alignSelf = Align.FlexStart;
                 this.Put(button, label = Text("", 15, true).Gap(7), make, crop = Link("Crop", () => Crop()).Gap(0, 0, 0, -8), large, remove); crop.style.alignSelf = Align.FlexStart; crop.tooltip = "Choose which part of the picture shows";
             }
-            private bool full;
-            private void Rim(Color c) => button.Border(full ? 0 : 1.5f, c);
+            public void FromFile() => Dialogs.Choose("Choose the " + what.ToLower(), Dialogs.Pictures, false, f => Chosen(f[0]));
+            private bool full, waits;
+            /// The next picture that is clicked goes in here.
+            public bool Waits { set { waits = value; Rim(Edge); } }
+            private void Rim(Color c) => button.Border(waits ? 4 : full ? 0 : 1.5f, waits ? Berry : c);
             public string Name => what; public void Rename(string text, string emptyText) { what = label.text = text; empty.text = emptyText; }
             public void Show(Pic pic, float w, float h)
             {

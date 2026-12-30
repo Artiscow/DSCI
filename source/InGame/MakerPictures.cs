@@ -26,10 +26,10 @@ namespace CustomItems.Maker
         }
         private readonly List<Sheet> sheets = new List<Sheet>();
         internal Sheet panel => sheets.LastOrDefault();
-        internal void Lay(Sheet s) { sheets.Add(s); s.RegisterCallback<DetachFromPanelEvent>(_ => sheets.Remove(s)); Q("body").Add(s); }
-        private Button cutPicture;
+        internal void Lay(Sheet s) { sheets.Add(s); s.RegisterCallback<DetachFromPanelEvent>(_ => sheets.Remove(s)); s.RegisterCallback<AttachToPanelEvent>(_ => { if (!sheets.Contains(s)) sheets.Add(s); }); Q("body").Add(s); }   // one that stayed open comes back with the app
+        private Button cutPicture, editPictures;
 
-        private VisualElement PictureTools() => Row().Gap(10).Put(Small("Text and layout", () => EditPictures("cover")).Gap(0, 6), Small("Make a picture", () => MakeFor("cover")), cutPicture = Small("Remove background", () => Draw(new List<PictureUse> { PictureUse.Cover(Item) }, Item.Cover, false, (f, at) => cover.Chosen(f[0]))).Gap(0, 0, 0, 6));
+        private VisualElement PictureTools() => Row().Gap(10).Put(editPictures = Primary("Edit picture", () => EditPictures("cover")).Pad(7, 14).Gap(0, 6), Small("Make a picture", () => MakeFor("cover")), cutPicture = Small("Remove background", () => Draw(new List<PictureUse> { PictureUse.Cover(Item) }, Item.Cover, false, (f, at) => cover.Chosen(f[0]))).Gap(0, 0, 0, 6));
 
         private void MakeFor(string side)
         {
@@ -44,7 +44,7 @@ namespace CustomItems.Maker
         }
         private void Draw(List<PictureUse> uses, Pic cut, bool many, Action<string[], int> use, int first = 0, bool over = false)
         {
-            if (panel != null && !over || busy) return;
+            if (Covered && !over || busy) return;
             drawing = drawing ?? new PictureWork(ComfySettings.Load(Plugin.ItemsDir), Plugin.ItemsDir);
             Lay(new PicturePanel(this, drawing, uses, cut, many, use, first));
         }

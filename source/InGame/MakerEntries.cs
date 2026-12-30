@@ -17,7 +17,7 @@ namespace CustomItems.Maker
     internal partial class MakerScreen
     {
         private Entry current;
-        private Label entryTitle, entryEmpty, entryError, entryHint;
+        private Label entryTitle, entryEmpty, entryError, entryHint, tilesHint; private Button entriesBack; private Sorter sortEntries;
         private VisualElement tiles, entryForm;
         private Button finished; private Action<bool> showFinished;
         private float seriesAt;
@@ -27,11 +27,21 @@ namespace CustomItems.Maker
         {
             entryTitle = Text("", 22, true); entryTitle.style.flexGrow = 1;
             finished = Check("My pictures are finished cards, so don't add a frame", v => { Item.Finished = v; Touch(); RefreshEntries(); }, out showFinished); finished.style.marginTop = 10;
-            return Col().Put(
-                Row().Gap(34, 0, 10).Put(entryTitle, Small("Make pictures", () => Draw(new List<PictureUse> { PictureUse.Entry(Item) }, null, true, (f, at) => AddEntries(f, PictureUse.Entry(Item)))).Gap(0, 6), Small("Add pictures", () => Dialogs.Choose(Cards ? "Choose one or more pictures, each becomes a card" : "Choose one or more pictures, each becomes a prize", !Cards && Item.Kind == "minifig" ? "Pictures and 3D models|" + Dialogs.Pictures.Split('|')[1] + ";" + Dialogs.Models.Split('|')[1] : Dialogs.Pictures, true, f => AddEntries(f)))),
-                Col().Back(Panel).Round(8).Pad(12, 12).Put(entryEmpty = Hint(""), tiles = Row(true)),
+            VisualElement box = Col().Put(
+                Row().Gap(34, 0, 10).Put(entryTitle, entriesBack = Link("", () => hosted?.PutBack()).Gap(0, 6), Small("Make pictures", () => Draw(new List<PictureUse> { PictureUse.Entry(Item) }, null, true, (f, at) => AddEntries(f, PictureUse.Entry(Item)))).Gap(0, 6), Small("Add pictures", () => Dialogs.Choose(Cards ? "Choose one or more pictures, each becomes a card" : "Choose one or more pictures, each becomes a prize", !Cards && Item.Kind == "minifig" ? "Pictures and 3D models|" + Dialogs.Pictures.Split('|')[1] + ";" + Dialogs.Models.Split('|')[1] : Dialogs.Pictures, true, f => AddEntries(f)))),
+                Col().Back(Panel).Round(8).Pad(12, 12).Put(entryEmpty = Hint(""), tiles = Row(true), tilesHint = Hint("Drag a picture to another place, or use the arrows. Click one to change it.")),
                 entryError = Error(), entryHint = Hint("").Gap(10), finished, entryForm = Col().Gap(16));
+            sortEntries = new Sorter(this, tiles) { Can = () => hosted != null && !Covered && !busy, Picture = n => ((Entry)sortEntries.Tiles[n].userData).Art, Click = n => { if (current != sortEntries.Tiles[n].userData) Select((Entry)sortEntries.Tiles[n].userData); }, Move = MoveEntry };
+            return box;
         }
+        /// Only for a set that is not saved yet: later the number of a card or prize is what saved games know it by.
+        private void MoveEntry(int from, int to)
+        {
+            List<Entry> all = Item.Entries.OrderBy(q => q.No).ToList(); Entry e = all[from]; all.RemoveAt(from); if (to >= 0) all.Insert(to, e); else if (current == e) current = all.Count > 0 ? all[Math.Min(from, all.Count - 1)] : null;
+            Item.Entries = all; Number(); Changed(); RefreshEntries(); Selected();
+        }
+        /// Numbers without gaps, in the order of the list.
+        private void Number() { for (int i = 0; i < Item.Entries.Count; i++) Item.Entries[i].No = i + 1; Item.Next = Item.Entries.Count + 1; }
 
         private void OpenEntries() { current = Item.Entries.OrderBy(e => e.No).FirstOrDefault(); Fail(entryError, null); RefreshEntries(); }
         private void Select(Entry e) { current = e; RefreshEntries(); Selected(); }
@@ -69,6 +79,7 @@ namespace CustomItems.Maker
 
         private void RefreshEntries()
         {
+            if (hosted != null) { Item.Entries = Item.Entries.OrderBy(e => e.No).ToList(); Number(); }
             if (current != null && !Item.Entries.Contains(current)) current = Item.Entries.FirstOrDefault();
             entryTitle.text = (Cards ? "Cards" : "Prizes") + (Item.Entries.Count > 0 ? " (" + Item.Entries.Count + ")" : "");
             entryEmpty.text = Cards ? "Add your pictures in one go. Each one becomes a card." : Item.Kind == "minifig" ? "Add pictures or 3D models in one go. Each one becomes a prize." : "Add your pictures in one go. Each one becomes a prize.";
@@ -77,15 +88,23 @@ namespace CustomItems.Maker
                 : Item.Kind == "badge" ? "The middle of each picture is printed on a round badge. The game's own series have 6 prizes."
                 : Item.Kind == "minifig" ? "A prize with a 3D model becomes a small figure, one with only a picture an acrylic stand. The game's own series have 6 prizes."
                 : "Use PNGs with a transparent background, each is cut out around its edge. The game's own series have 6 prizes.";
-            tiles.Clear();
+            sortEntries.Clear(); tilesHint.Show(hosted != null && Item.Entries.Count > 1); ShowBack(entriesBack); int at = 0, count = Item.Entries.Count;
             foreach (Entry x in Item.Entries.OrderBy(q => q.No))
             {
                 Entry e = x; bool round = !Cards && Item.Kind == "badge";
-                VisualElement pic = Col().Size(82, Cards ? 114 : 82).Round(round ? 41 : 4); if (e.Art != null) pic.Picture(e.Art.Image.Texture, !Cards && !round);
+                VisualElement pic = Col().Size(82, Cards ? 114 : 82).Round(round ? 41 : 4); ShowSmall(pic, e.Art, !Cards && !round);
                 Label name = Text(Label(e), 14, true, null, false).Gap(4), under = Text(Cards ? Sets.RarityNames[e.Power] : e.Secret ? "Secret" : " ", 13, false, Soft, false);
                 foreach (Label l in new[] { name, under }) { l.style.width = 88; l.style.unityTextAlign = TextAnchor.UpperCenter; }
-                Button b = Tap(() => { if (current != e) Select(e); }, pic, name, under).Pad(6, 4).Gap(0, 6, 6); b.style.flexDirection = FlexDirection.Column; b.Back(e == current ? White : None).Border(1.5f, e == current ? Berry : None);
-                tiles.Add(b);
+                VisualElement b; int n = at++;
+                if (hosted == null) b = Tap(() => { if (current != e) Select(e); }, pic, name, under);
+                else
+                {
+                    foreach (VisualElement q in new[] { pic, name, under }) q.pickingMode = PickingMode.Ignore;
+                    Button B(string icon, string what, bool on, int to) { var k = new HsIcon(icon); k.style.width = k.style.height = 16; Button i = Tap(() => MoveEntry(n, to), k).Size(28, 28); i.tooltip = what; i.SetEnabled(on); return i; }
+                    b = Col().Round(8).Put(pic, name, under, Row().Put(B("chevron-left", "Move it earlier", n > 0, n - 1), B("close", "Leave this picture out", true, -1), B("chevron-right", "Move it later", n + 1 < count, n + 1))); b.style.alignItems = Align.Center; b.tooltip = hosted.NameOf(e.Own);
+                }
+                b.Pad(6, 4).Gap(0, 6, 6); b.style.flexDirection = FlexDirection.Column; b.style.flexShrink = 0; b.Back(e == current ? White : None).Border(1.5f, e == current ? Berry : None);
+                b.userData = e; sortEntries.Add(b);
             }
             EntryForm();
         }
@@ -191,6 +210,7 @@ namespace CustomItems.Maker
                 if (k >= 1) { began = -1; angle = to; }
             }
             bool moving = held || began >= 0;
+            NextSmall();
             if (stale) { Draw(moving); stale = false; moved = now; }
             else if (rough && now - moved > .1f) Draw(false);   // it stands still: once more, finer
         }

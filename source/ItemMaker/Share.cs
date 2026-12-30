@@ -80,12 +80,13 @@ namespace ItemMaker
             internal readonly Dictionary<string, string> Files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);   // name in the item -> file
             public string Picture => new[] { "cover.png", "cover.jpg", "cover.jpeg", "pack.jpg", "pack.png", "header.jpg", "header.png" }.Select(n => Files.TryGetValue(n, out string f) ? f : null).FirstOrDefault(f => f != null);
             public bool Can => Problem == null;
+            internal string[] Loose;              // only pictures: these can also go into one item together
         }
 
         public readonly List<Found> Items = new List<Found>();
         public string Name = "";
         public bool Cut { get; private set; }     // there was more than it looks through
-        private string temp, root; private int dirs;
+        private string temp, root, made; private int dirs;
         private const int MostDirs = 20000, MostItems = 2000; private const long MostBytes = 4000000000;
         private static readonly string[] Pics = { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp" };
 
@@ -253,6 +254,8 @@ namespace ItemMaker
             f.Title = title; f.Type = Format.Get("manga").Name; f.Take = false; f.Note = "Only a picture. It becomes a manga for all ages with this name.";
             f.Id = ItemFolders.CleanId(title); if (f.Id.Length == 0) f.Id = "item";
             f.Data = new Dictionary<string, object> { ["title"] = title, ["format"] = "manga", ["heat"] = 0 };
+            string sub = Path.Combine(dir, "pages");
+            f.Loose = beside.Length == 0 ? new[] { cover } : Item.Sorted(beside).Concat(Directory.Exists(sub) ? Item.Sorted(Directory.GetFiles(sub).Where(IsPic)) : new string[0]).ToArray();
             Items.Add(f);
         }
 
@@ -311,6 +314,40 @@ namespace ItemMaker
             return null;
         }
 
+        // ---- one item from many pictures
+
+        /// The loose pictures in their order: folder by folder, by file name in each. Empty when there are real items too.
+        public List<string> Loose()
+        {
+            if (Items.Count == 0 || Items.Any(f => f.Loose == null)) return new List<string>();
+            return Items.SelectMany(f => f.Loose).GroupBy(p => Path.GetDirectoryName(p)).OrderBy(g => Regex.Replace(g.Key, "[0-9]+", m => m.Value.PadLeft(8, '0')), StringComparer.OrdinalIgnoreCase).SelectMany(g => Item.Sorted(g)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        /// A picture by the role its file name gives it: "cover", "back" or "spine". Null when none has that name.
+        public static string Role(IEnumerable<string> pictures, string role)
+        {
+            string name = role == "cover" ? "(front|cover|front[ _-]?cover|cover[ _-]?front)" : role == "back" ? "(back|back[ _-]?cover|cover[ _-]?back)" : "(spine|side)";
+            return pictures.FirstOrDefault(p => Regex.IsMatch(Path.GetFileNameWithoutExtension(p), "^" + name + "$", RegexOptions.IgnoreCase));
+        }
+
+        /// The ID an item gets that was put together here: the one written for it, else one from its title.
+        public static string IdFor(Item it)
+        {
+            string id = ItemFolders.KeepId(it.Id); if (id.Length == 0) id = ItemFolders.KeepId(it.Title);
+            if (id.Length > 48 && it.Id.Length == 0) id = id.Substring(0, 48).Trim('-', '_'); return id.Length == 0 ? "item" : id;
+        }
+
+        /// Writes an item that was put together from the pictures beside the import, with everything the game needs, and looks it up among the items that are here already. One picture a step.
+        public IEnumerable<int> Join(Item it, Found f)
+        {
+            if (made == null) made = Path.Combine(Path.GetTempPath(), "CustomItems-" + Guid.NewGuid().ToString("N"));
+            string folder = Path.Combine(made, Guid.NewGuid().ToString("N")); Directory.CreateDirectory(folder);
+            Item copy = it.Twin(); foreach (int n in copy.Saving(folder)) yield return n;
+            foreach (string file in Directory.GetFiles(copy.Dir, "*", SearchOption.AllDirectories)) f.Files[file.Substring(copy.Dir.Length + 1).Replace('\\', '/')] = file;
+            f.Files.Remove("item.json"); f.Data = Json.Read(File.ReadAllText(Path.Combine(copy.Dir, "item.json"))) as Dictionary<string, object>;
+            f.Title = f.Folder = it.Title; f.Type = it.Format.Name; f.Id = IdFor(it); Compare(f);
+        }
+
         // ---- adding
 
         /// Is there an item with this id already, and is it the same?
@@ -353,9 +390,10 @@ namespace ItemMaker
         }
 
         /// The same one item at a time, so that a window can stay awake in between. Gives how many it has been through.
-        public IEnumerable<int> Steps(Known known, List<string> done, List<string> wrong)
+        /// With `joined` only that one, made of the loose pictures.
+        public IEnumerable<int> Steps(Known known, List<string> done, List<string> wrong, Found joined = null)
         {
-            List<Found> all = Items.Where(f => f.Take && f.Can && !(f.Have != null && known == Known.Skip)).ToList(); int count = 0;
+            List<Found> all = (joined != null ? new List<Found> { joined } : Items).Where(f => f.Take && f.Can && !(f.Have != null && known == Known.Skip)).ToList(); int count = 0;
             if (all.Count == 0) yield break;
             // More than one: they stay together in a folder with the name of the pack.
             string home = ItemFolders.Root;
@@ -401,7 +439,7 @@ namespace ItemMaker
             }
         }
 
-        public void Dispose() { try { if (temp != null && Directory.Exists(temp)) Directory.Delete(temp, true); } catch (Exception) { } }
+        public void Dispose() { foreach (string d in new[] { temp, made }) try { if (d != null && Directory.Exists(d)) Directory.Delete(d, true); } catch (Exception) { } }
     }
 
     /// Windows' own window for choosing a folder.

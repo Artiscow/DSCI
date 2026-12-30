@@ -16,17 +16,17 @@ namespace CustomItems.Maker
     /// Words and shapes on pictures, and pictures seen large; the same as in the desktop program.
     internal partial class MakerScreen
     {
-        public void EditPictures(string side) { if (panel == null && !busy) Edit(new ArtSession(Item, side), PicturesChanged); }
+        public void EditPictures(string side) { if (!Covered && !busy) Edit(new ArtSession(Item, side), PicturesChanged); }
         private void PicturesChanged() { Touch(); ShowPictures(); if (Item.Format.IsSet) SetSide(Item.Format.Id == Sets.Cards ? "Pack" : "Machine card"); else NoSide(); }
         /// Which part of a picture shows. What was put on it stays where it is.
         private void CropPicture(ArtSession s, Action after)
         {
-            if (panel != null || busy || !s.CanCrop) return;
+            if (Covered || busy || !s.CanCrop) return;
             Lay(new CropPanel(s.Art, a => Try("The picture could not be finished. ", () => { s.Side.Art = a; s.Side.Touched = true; s.Finish(); after(); })));
         }
         private void Edit(ArtSession s, Action after)
         {
-            if (panel != null || busy) return;
+            if (Covered || busy) return;
             Lay(new EditorPanel(s, () =>
             {
                 Pic was = Item.Cover;
@@ -42,14 +42,14 @@ namespace CustomItems.Maker
         {
             var all = new List<ZoomPanel.Shot>(); int at = 0;
             foreach (var x in new[] { ("cover", cover.Name, Item.Cover), ("spine", spine.Name, Item.Spine), ("back", back.Name, Item.Back) }) if (x.Item3 != null) { if (x.Item1 == side) at = all.Count; all.Add(new ZoomPanel.Shot(x.Item2, () => x.Item3)); }
-            if (panel == null) Lay(new ZoomPanel(all, at));
+            if (!Covered) Lay(new ZoomPanel(all, at));
         }
         /// All of the book as the game shows it, with what was not saved yet.
-        public void ReadBook() { if (panel == null && !busy) Lay(new ZoomPanel(Reader.Views(Item).Select(v => new ZoomPanel.Shot(v.Name, v.Pic)).ToList(), 0, null, null, true)); }
+        public void ReadBook() { if (!Covered && !busy) Lay(new ZoomPanel(Reader.Views(Item).Select(v => new ZoomPanel.Shot(v.Name, v.Pic)).ToList(), 0, null, null, true)); }
         /// Gives the pictures on all pages one look, a page at a time so that the game goes on.
         private void ToneBook(string look)
         {
-            if (panel != null || busy || Item.Pages.Count == 0) return;
+            if (Covered || busy || Item.Pages.Count == 0) return;
             busy = true; IEnumerator<int> at = Pages.Tone(look).GetEnumerator(); int all = Item.Pages.Count;
             void Step()
             {
@@ -59,14 +59,14 @@ namespace CustomItems.Maker
             }
             Step();
         }
-        private void EnlargePage(int n) { if (panel == null) { var all = Pages.Views(); Lay(new ZoomPanel(all.Select(v => new ZoomPanel.Shot(v.Name, v.Pic)).ToList(), all.FindIndex(v => v.At == n))); } }
+        private void EnlargePage(int n) { if (!Covered) { var all = Pages.Views(); Lay(new ZoomPanel(all.Select(v => new ZoomPanel.Shot(v.Name, v.Pic)).ToList(), all.FindIndex(v => v.At == n))); } }
 
         /// A picture as large as the screen allows: the wheel makes it larger, dragging moves it.
         internal class ZoomPanel : Sheet
         {
             public class Shot { public readonly string Name; public readonly Func<Pic> Pic; public Shot(string name, Func<Pic> pic) { Name = name; Pic = pic; } }
             private readonly List<Shot> shots; internal readonly Lens Lens = new Lens(); internal int At;
-            private readonly VisualElement stage = Col(), image = Col(); private readonly Label name = Text("", 17, true, null, false), size = Text("", 15, false, Soft, false); private readonly Button before, after;
+            private readonly VisualElement stage = Col(), image = Col(); private readonly Label caption = Text("", 17, true, null, false), size = Text("", 15, false, Soft, false); private readonly Button before, after;
             private Texture2D texture; private Vector2? grab; private double gx, gy;
 
             public ZoomPanel(List<Shot> shots, int at, string use = null, Action<int> then = null, bool book = false)
@@ -77,7 +77,7 @@ namespace CustomItems.Maker
                 VisualElement one = shots.Count > 1 ? before : null, two = shots.Count > 1 ? after : null;
                 // a book is read from right to left, so its next pages are on the left
                 if (book) { before = Small("Back \u25B6", () => Go(-1)).Gap(0, 0, 0, 6); after = Small("\u25C0 Next pages", () => Go(1)); one = after; two = before; }
-                Add(stage); Add(Row().Pad(12, 20).Put(name, size.Gap(0, 0, 0, 12), Kit.Fill(), one, two, Small("Close", Close).Pad(12, 18).Gap(0, 0, 0, 20), use != null ? Primary(use, () => { int n = At; Close(); then(n); }).Gap(0, 0, 0, 8) : null));
+                Add(stage); Add(Row().Pad(12, 20).Put(caption, size.Gap(0, 0, 0, 12), Kit.Fill(), one, two, Small("Close", Close).Pad(12, 18).Gap(0, 0, 0, 20), use != null ? Primary(use, () => { int n = At; Close(); then(n); }).Gap(0, 0, 0, 8) : null));
                 stage.RegisterCallback<GeometryChangedEvent>(_ => Place());
                 stage.RegisterCallback<WheelEvent>(e => { Vector2 p = stage.WorldToLocal(e.mousePosition); Zoom(e.delta.y < 0 ? 1.25 : .8, p.x - stage.layout.width / 2, p.y - stage.layout.height / 2); e.StopPropagation(); });
                 stage.RegisterCallback<PointerDownEvent>(e => { if (e.clickCount == 2) { if (Lens.Scale > 1) { Lens.Reset(); Place(); } else Zoom(3, e.localPosition.x - stage.layout.width / 2, e.localPosition.y - stage.layout.height / 2); return; } grab = e.localPosition; gx = Lens.X; gy = Lens.Y; stage.CapturePointer(e.pointerId); });
@@ -90,7 +90,7 @@ namespace CustomItems.Maker
                 int to = At + by; if (to < 0 || to >= shots.Count) return;
                 At = to; Lens.Reset(); Drop();
                 try { texture = shots[At].Pic().Full().Texture; BitmapSource.Textures.Remove(texture); } catch (Exception) { }
-                image.Picture(texture); image.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100)); name.text = shots[At].Name; before.SetEnabled(At > 0); after.SetEnabled(At < shots.Count - 1); Place();
+                image.Picture(texture); image.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100)); caption.text = shots[At].Name; before.SetEnabled(At > 0); after.SetEnabled(At < shots.Count - 1); Place();
             }
             internal void Zoom(double k, double x, double y) { Lens.By(k, x, y, 16); Place(); }
             private void Place()

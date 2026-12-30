@@ -119,7 +119,20 @@ namespace ItemMaker
         public string Ext;
         public byte[] Mosaic;     // the "_mosaic" twin of a page, kept with it
         public string MosaicExt;
-        public BitmapSource Image;
+        private BitmapSource image; private int width, height;   // the size is only kept for pictures that can be read again
+        public BitmapSource Image
+        {
+            get
+            {
+                if (image != null || width == 0) return image;
+                try { return image = Preview(Bytes, width, height); }
+                catch (Exception) { return image = BitmapSource.Create(1, 1, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null, new byte[] { 255, 255, 255, 255 }, 4); }   // damaged: an empty picture
+            }
+            set { image = value; width = height = 0; }
+        }
+        internal bool Seen => image != null;
+        /// Gives the memory of a picture back that was only looked at for a moment.
+        internal void Rest() { if (width > 0) image = null; }
         /// The whole picture; Image is a smaller one for the screen.
         public BitmapSource Full()
         {
@@ -255,6 +268,27 @@ namespace ItemMaker
             }
             pic.Image = Preview(pic.Bytes, source.PixelWidth, source.PixelHeight);
             return pic;
+        }
+
+        /// The same for many pictures at once: each is only unpacked when something looks at it.
+        public static Pic Later(string path)
+        {
+            byte[] bytes = File.ReadAllBytes(path); Measure(bytes, out int w, out int h);
+            return w < 1 || h < 1 || Math.Max(w, h) > MaxSide ? Load(path) : new Pic { Bytes = bytes, Ext = bytes[0] == 0x89 ? ".png" : ".jpg", width = w, height = h };
+        }
+        /// The size of a PNG or JPG from its first bytes, 0 for anything else.
+        private static void Measure(byte[] b, out int w, out int h)
+        {
+            w = h = 0;
+            if (b.Length > 24 && b[0] == 0x89 && b[1] == 0x50) { w = b[16] << 24 | b[17] << 16 | b[18] << 8 | b[19]; h = b[20] << 24 | b[21] << 16 | b[22] << 8 | b[23]; return; }
+            if (b.Length < 4 || b[0] != 0xFF || b[1] != 0xD8) return;
+            for (int i = 2; i + 8 < b.Length && b[i] == 0xFF;)
+            {
+                int kind = b[i + 1]; if (kind == 0xFF) { i++; continue; }
+                if (kind >= 0xC0 && kind <= 0xCF && kind != 0xC4 && kind != 0xC8 && kind != 0xCC) { h = b[i + 5] << 8 | b[i + 6]; w = b[i + 7] << 8 | b[i + 8]; return; }
+                if (kind == 0xD9 || kind == 0xDA) return;
+                i += 2 + (b[i + 2] << 8 | b[i + 3]);
+            }
         }
 
         private static BitmapSource Preview(byte[] bytes, int w, int h)
@@ -761,13 +795,14 @@ namespace ItemMaker
             return n;
         }
 
-        private void PutEntries()
+        private IEnumerable<int> PutEntries()
         {
             bool cards = Format.Id == Sets.Cards;
             string folder = Path.Combine(Dir, cards ? "cards" : "prizes");
-            var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+            var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase); int done = 0;
             foreach (Entry e in Entries)
             {
+                bool seen = e.Art == null || e.Art.Seen;
                 if (cards)
                 {
                     if (e.Art != null) { files["art\\" + e.No + e.Art.Ext] = e.Art.Bytes; files[e.No + ".jpg"] = Prints.Jpg(Prints.Card(this, e)); }
@@ -777,6 +812,8 @@ namespace ItemMaker
                     if (e.Art != null) files[e.No + e.Art.Ext] = e.Art.Bytes;
                     if (Kind == "minifig" && e.Shape != null) files[e.No + e.Shape.Ext] = e.Shape.Bytes;
                 }
+                if (!seen) e.Art.Rest();
+                yield return ++done;
             }
             Directory.CreateDirectory(cards ? Path.Combine(folder, "art") : folder);
             foreach (var kv in files)
@@ -794,7 +831,7 @@ namespace ItemMaker
                     foreach (string n in new[] { "header", "pack", "box" })
                         if (Find(PrintsFrom, n) is string own && Find(Dir, n) == null) File.Copy(own, Path.Combine(Dir, Path.GetFileName(own)));
                 PrintsFrom = null;
-                return;
+                yield break;
             }
             if (cards) { Put("pack", Shot(Prints.Pack(this))); Put("box", Shot(Prints.Box(this))); }
             else Put("header", Shot(Prints.Machine(this)));
@@ -874,6 +911,12 @@ namespace ItemMaker
             return free;
         }
 
+        /// The same item, not saved anywhere yet. The pictures are shared, not copied.
+        internal Item Twin()
+        {
+            var t = (Item)MemberwiseClone(); t.Dir = t.Into = t.PrintsFrom = null; t.Id = t.savedId = t.savedTitle = ""; t.Json = new Dictionary<string, object>(Json); return t;
+        }
+
         /// The folder takes a new ID as its name. Else one that was named after the title follows the title, and one you named yourself stays as it is.
         private void NameFolder()
         {
@@ -887,7 +930,9 @@ namespace ItemMaker
         }
 
         /// Everything is written next to its target first, so a failed save never leaves half an item.
-        public void Save(string itemsDir)
+        public void Save(string itemsDir) { foreach (int _ in Saving(itemsDir)) { } }
+        /// The same one picture at a time, so that a window can stay awake in between. Gives how many are done.
+        public IEnumerable<int> Saving(string itemsDir)
         {
             // The id is chosen once and stays when the title changes, else a shop would lose what it has of the item.
             if (IdProblem() is string wrong) throw new Exception(wrong);
@@ -902,7 +947,7 @@ namespace ItemMaker
                 PagesChanged = Pages.Count > 0;
             }
             Put("cover", Cover ?? (UsesShape && Shape != null ? ItemMaker.Preview.Portrait(this) : null));
-            if (Format.IsSet) PutEntries();
+            if (Format.IsSet) foreach (int n in PutEntries()) yield return n;
             PutShape();
             Put("back", Back);
             Put("spine", Spine);
@@ -917,6 +962,7 @@ namespace ItemMaker
                     {
                         File.WriteAllBytes(Path.Combine(fresh, (i + 1) + Pages[i].Ext), Pages[i].Bytes);
                         if (Pages[i].Mosaic != null) File.WriteAllBytes(Path.Combine(fresh, (i + 1) + "_mosaic" + Pages[i].MosaicExt), Pages[i].Mosaic);
+                        yield return i + 1;
                     }
                 }
                 if (Directory.Exists(pages)) Recycle(pages, true);

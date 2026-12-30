@@ -4,7 +4,20 @@ All notable changes to **Custom Items for Doujin Shop Simulator** are documented
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## 2026-12-30 [Unreleased]
+
+### Added
+- Added importing many pictures as one item, and working with several items at once, in the in-game Item Maker:
+  - **One item** in the import turns a zip or folder of loose pictures into a manga, doujinshi, magazine, DVD, PC game, card set, or capsule toy series. It opens the full item page inside the import, with the cover, back, spine, and pages or cards already filled in.
+  - Pictures used as cover, back, or spine stay among the pages. Pages, cards, and prizes can be dragged, left out, and put back.
+  - **Select** above the item list deletes, duplicates, or exports several items or whole folders, with Shift for a range. Deleting all items of a folder removes the folder too, and empty folders can be deleted.
+  - The import asks before adding many separate items and before closing with something not added yet, and has a **Back** button when it is done.
+  - Pages can also be dragged to another place on the normal item page.
+  - **Text and layout** in the game is now a filled button named after what it edits, such as **Edit cover, back and spine**.
+  - Large imports stay responsive: pictures are only unpacked when they are shown, and cards are drawn one per frame.
+  - Fixed the blank import list and the `CS0108` build warnings.
+  - Updated [docs/shop-and-sharing.md](docs/shop-and-sharing.md) and [docs/item-maker.md](docs/item-maker.md).
+  - Changed the rule in [AGENTS.md](AGENTS.md) for checking off backlog items: finished items are marked during the commit round.
 
 ### Fixed
 - Fixed the mod disappearing after the game was closed by force or crashed, and large imports freezing the game:
