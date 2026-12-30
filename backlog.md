@@ -13,6 +13,11 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
   - AVIF pictures cannot be chosen or imported, and are ignored in item folders. Neither the game nor Proton has a decoder for them, and a decoder of our own would have to cover the whole AV1 video format, which is many times the work of [source/ItemMaker/WebP.cs](source/ItemMaker/WebP.cs).
   - Look for a decoder in plain C# with a licence that fits this project, and check that it runs in the game's Mono and in .NET Framework 4.
   - Done when: under this item stands either the decoder to use and an item for building it in, or the reason why AVIF stays out.
+- [ ] **Find out whether JPEG XL pictures can be read (low priority)**
+  - JPEG XL pictures (`.jxl`) cannot be chosen or imported, and are ignored in item folders. The mod has no decoder for them. They are often smaller than WebP and PNG files of the same quality.
+  - There are two ways to look at: a decoder in plain C#, which would probably be several times the size of [source/ItemMaker/WebP.cs](source/ItemMaker/WebP.cs), or the official library libjxl as a Windows DLL that comes with the mod. For the DLL, find out whether it loads in the game on Windows and under Proton and in `Custom Item Maker.exe`, how much larger it makes a release, and whether its licence fits this project.
+  - A DLL might be a way to read AVIF too, so this is best looked at together with the AVIF item above.
+  - Done when: under this item stands either the decoder to use and an item for building it in, or the reason why JPEG XL stays out.
 - [ ] **Play animated screenshots of DVDs and PC games**
   - A DVD or PC game shows the pictures in its `pages/` folder as screenshots when its samples are opened in the shop. An animated GIF or WebP there shows only its first frame: [source/Plain.cs](source/Plain.cs) makes a still PNG of it, and [source/ItemMaker/WebP.cs](source/ItemMaker/WebP.cs) reads only the first frame.
   - The game loads each screenshot once with `MockProducts.LoadTextureOwned`, which [source/Book.cs](source/Book.cs) already patches. The large picture and its small preview below use the same texture, so changing that texture should move both.
@@ -33,6 +38,18 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
     - Moving that screenshot to another place among the pages and saving again keeps it moving.
     - Exporting the item and importing the zip gives an item whose screenshot moves.
     - Changing that screenshot in the picture editor shows a note that it becomes a still picture.
+- [ ] **Keep WebP pages as WebP when an item is saved**
+  - Both editors turn every WebP into a PNG when it is opened (`Pic.Load` and `Pic.Later` in [source/ItemMaker/Model.cs](source/ItemMaker/Model.cs)), and saving changed pages writes these PNG files into the item's folder. They are often several times larger than the WebP files were.
+  - The original file has to stay with its page and be written back as it was. The mod can already show it: [source/Plain.cs](source/Plain.cs) keeps a PNG of it for the game in `BepInEx/cache/CustomItems/pictures`. That copy takes disk space too, so the gain is in smaller item folders and zips, not in less space overall.
+  - This is about pages that are not changed. A page that is cropped or gets text becomes a new picture as it does now, because the mod cannot write WebP. Covers, cards, and prizes are saved as PNG as they are now, and so are pages over 4096 px.
+  - The original mod and older versions of this fork cannot read WebP inside an item. **Export** ([source/ItemMaker/Share.cs](source/ItemMaker/Share.cs)) copies the files of an item as they are, so it has to put PNG files into the zip instead, unless a new option for keeping WebP is checked. This also covers WebP files that were put into the folder by hand.
+  - **Keep animated screenshots when an item is saved or imported** needs the original file to stay with its page too. Whichever of the two is done first builds that part. A WebP that is only unpacked when it is looked at would also help **Read the pictures faster after choosing One item**.
+  - Done when:
+    - Importing a folder of WebP pictures as **One item** and saving it as a manga leaves `.webp` files in `pages/` that are identical to the originals, and the pages can be read in the shop. Adding WebP pages in the desktop program and saving gives the same.
+    - Moving a page to another place and saving again keeps all pages as `.webp`, in the new order.
+    - Adding text to one page and saving changes only that page to PNG or JPG.
+    - A zip from **Export** has no `.webp` files in it, and its item shows all pages in version 1.11.0 of the original mod.
+    - A zip that was exported with the new option checked has the `.webp` files in it, and importing it into this version shows all pages.
 - [ ] **Bring One item import to the desktop program**
   - `Custom Item Maker.exe` can only import loose pictures as separate items, and its picture button is still called **Text and layout**.
 - [ ] **Automatic Spline creator**
