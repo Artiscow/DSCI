@@ -336,7 +336,7 @@ namespace ItemMaker
             form.Children.Clear(); error.Visibility = Visibility.Collapsed;
             Artwork art = Session.Art; Layer l = Session.Selected;
             if (l != null) { Thing(l); return; }
-            form.Children.Add(new TextBlock { Text = !Session.Paged ? "Text and layout" : Session.Wide ? "Two pages" : "Manga page", FontSize = 22, FontWeight = FontWeights.SemiBold }); form.Children.Add(error);
+            form.Children.Add(new TextBlock { Text = !Session.Paged ? "Text and layout" : Session.Wide ? "Two pages" : "Manga page", FontSize = 22, FontWeight = FontWeights.SemiBold }); form.Children.Add(error); if (Session.Stills != null) Tell(Session.Stills);
             if (Session.Paged) PagePart(); else Ready();
             Head("Add");
             Wrap(Small("Text", () => { Session.PutText(); Again(); Write(); }), Small("Picture", () => ChoosePicture(p => Session.PutPicture(p))), Small("Make a picture", () => MakePicture(PictureUse.Sticker, p => Session.PutPicture(p))));

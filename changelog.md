@@ -4,6 +4,15 @@ All notable changes to **Custom Items for Doujin Shop Simulator** are documented
 
 Newest first. Every commit has its own entry with its title and date. Released versions of the original mod have their version number instead.
 
+## Fixed animated screenshots becoming still when saved, imported, or exported - 2026-12-31
+- Animated GIF screenshots of DVDs and PC games are saved as they are, also after pages were moved and when an item is duplicated. Before, saving changed pages made a still PNG of them. For all other types, GIF pages are saved as PNG as before.
+- **Export** packs animated GIF and WebP screenshots as they are, also without **Keep WebP pictures**. Still WebP pictures become PNG as before. The export windows say that the original mod and older versions cannot show moving screenshots when such an item is picked.
+- Imports keep the animation, from zips, from loose pictures that become **One item**, and from DVDs and PC games of other programs.
+- The picture editor says that an animated screenshot becomes a still picture when it is changed there.
+- The GIF decoder moved from `source/Gif.cs` to `source/ItemMaker/Gif.cs`, because the desktop program uses it too.
+- Tested outside the game, in the game's own Mono under Proton's Wine: the animated files were identical after saving, moving, exporting, and importing. The desktop program was only compiled, not run.
+- Updated [docs/item-reference.md](docs/item-reference.md), [docs/item-maker.md](docs/item-maker.md), and [docs/shop-and-sharing.md](docs/shop-and-sharing.md).
+
 ## Added support for animated screenshots of DVDs and PC games - 2026-12-31
 - Animated GIF and WebP files in the `pages/` folder of a DVD or PC game play when you inspect it and look at its screenshots. The large picture and its small one move together, and only the open screenshot plays. Above 4096 pixels they stand still.
 - They also play in the large view of the in-game Item Maker, including screenshots that were not saved yet. The small pictures there and the desktop program show only the first picture.

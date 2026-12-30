@@ -32,6 +32,9 @@ namespace ItemMaker
 
         public static bool Is(byte[] b) => b.Length > 20 && Tag(b, 0) == "RIFF" && Tag(b, 8) == "WEBP";
 
+        /// Its beginning says that it moves, and it is not too large to play.
+        public static bool Moves(byte[] b) => Is(b) && b.Length > 30 && Tag(b, 12) == "VP8X" && (b[20] & 2) != 0 && Math.Max(Three(b, 24), Three(b, 27)) < Pic.MaxSide;
+
         /// Rows from the top, 4 bytes each: blue, green, red, alpha. Of a moving one, the first picture. Works on any thread.
         public static byte[] Read(byte[] b, out int w, out int h)
         {

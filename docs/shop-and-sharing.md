@@ -44,7 +44,8 @@ Click **Export** in either editor to bundle one or more items into a shareable `
 
 - **WebP pictures** go into the zip as PNG, because the original mod and older versions cannot read WebP inside an item. The files in your own item's folder stay as they are.
 - **Keep WebP pictures** makes the zip smaller. Tick it only when the people you share with have a version of the mod that reads WebP.
-- **BMP, GIF, and TIFF files** that you put into an item's folder by hand are packed as they are. Save the item in an editor first to turn them into PNG.
+- **[Moving screenshots](item-reference.md#moving-screenshots)** of DVDs and PC games are packed as they are, as GIF or WebP. The original mod and older versions cannot show them, and the export window says so when you pick such an item.
+- **Other BMP, GIF, and TIFF files** that you put into an item's folder by hand are packed as they are. Save the item in an editor first to turn them into PNG.
 
 ### Import
 

@@ -34,9 +34,9 @@ namespace CustomItems
         public static Texture2D Load(string path)
         {
             if (!on) return null;
-            const int begin = 4_000_000; byte[] b = Read(path, 64); Texture2D t;
-            if (Gif.Is(b)) { b = Read(path, begin); t = First(b); if (t == null && b.Length == begin) t = First(Read(path, int.MaxValue)); if (t == null) return null; }
-            else if (Moves(b))
+            byte[] b = Bytes.Read(path, 64); Texture2D t;
+            if (Gif.Is(b)) { b = Bytes.Read(path, Pic.Begin); t = First(b); if (t == null && b.Length == Pic.Begin) t = First(Bytes.Read(path)); if (t == null) return null; }
+            else if (WebP.Moves(b))
             {
                 t = new Texture2D(2, 2, TextureFormat.RGBA32, true);
                 if (!t.LoadImage(File.ReadAllBytes(Plain.File(path)), false)) { Object.Destroy(t); return null; }
@@ -57,22 +57,11 @@ namespace CustomItems
                 List<Part> all = Gif.Parts(b, out w, out h); if (all.Count < 2 || Math.Max(w, h) > Pic.MaxSide) return null;
                 Film.Draw(px = new byte[w * h * 4], w, h, all[0], Gif.Read(b, all[0], new Room()));
             }
-            else if (Moves(b)) { px = WebP.Read(b, out w, out h); if (Math.Max(w, h) > Pic.MaxSide) return null; }
+            else if (WebP.Moves(b)) px = WebP.Read(b, out w, out h);
             else return null;
             var chain = new byte[Film.Size(w, h)]; Film.Print(px, w, h, Film.Order(TextureFormat.BGRA32), chain);
             var t = new Texture2D(w, h, TextureFormat.BGRA32, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear };
             t.LoadRawTextureData(chain); t.Apply(false, false); return t;
-        }
-        /// A WebP whose beginning says that it moves.
-        private static bool Moves(byte[] b) => WebP.Is(b) && b[12] == 'V' && b[15] == 'X' && (b[20] & 2) != 0;
-        /// The file is not kept open: that would keep its folder from being moved or deleted.
-        internal static byte[] Read(string path, int most)
-        {
-            using (var s = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-            {
-                var b = new byte[Math.Min(most, s.Length)]; int at = 0; while (at < b.Length) { int n = s.Read(b, at, b.Length - at); if (n == 0) throw new EndOfStreamException(); at += n; }
-                return b;
-            }
         }
 
         public static void Tick()
@@ -85,7 +74,7 @@ namespace CustomItems
                 {
                     InspectScreen at = screen; Stop(); if (there == null) return;
                     screen = at; now = there;
-                    if (known.TryGetValue(now, out string path)) player = new Player(now, () => Read(path, int.MaxValue), Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(path))) + ": the screenshot " + Path.GetFileName(path));
+                    if (known.TryGetValue(now, out string path)) player = new Player(now, () => Bytes.Read(path), Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(path))) + ": the screenshot " + Path.GetFileName(path));
                 }
                 player?.Step();
             }

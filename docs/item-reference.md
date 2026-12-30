@@ -52,16 +52,17 @@ Wherever this page names a `.png` file, these formats work too: **PNG, JPG, WebP
 
 - **PNG and JPG are used as they are.** The mod makes a PNG of every other picture and keeps it in `BepInEx/cache/CustomItems`. Your own file stays as it is. A picture larger than 4096 pixels is made smaller for this.
 - **One file for each picture:** when the same name is there in several formats (`cover.png` and `cover.webp`), PNG and JPG come first, then WebP, BMP, GIF, and TIFF.
-- **Saving in an editor** keeps WebP pages as they are, unless you change them in the picture editor. WebP covers, cards, and prizes, pages over 4096 pixels, and all BMP, GIF, and TIFF pictures become PNG.
-- **For people with the original mod or an older version,** [Export](shop-and-sharing.md#export) puts a PNG into the zip for each WebP. Save items with BMP, GIF, or TIFF pictures in an editor before you export them. These versions only read PNG and JPG inside an item.
+- **Saving in an editor** keeps WebP pages as they are, unless you change them in the picture editor. [Moving screenshots](#moving-screenshots) of DVDs and PC games stay as they are too, also as GIF. WebP covers, cards, and prizes, pages over 4096 pixels, and all other BMP, GIF, and TIFF pictures become PNG.
+- **For people with the original mod or an older version,** [Export](shop-and-sharing.md#export) puts a PNG into the zip for each WebP, except for moving screenshots. Save items with BMP, GIF, or TIFF pictures in an editor before you export them. These versions only read PNG and JPG inside an item.
 
 ### Moving screenshots
 
 A moving GIF or WebP in the `pages/` folder of a `dvd` or `game` plays when you inspect the item and look at its screenshots. It starts again after the last picture.
 
 - **Only the open screenshot plays.** The others stand still in the row of small pictures. The large picture and its small one move together.
-- **Put the file into the folder by hand**, for example `pages/1.gif`. In the in-game Item Maker, it also plays when you click the screenshot to see it large. The small pictures there and the desktop program show only the first picture. When you save changed pages in an editor, a GIF becomes a still PNG. A WebP keeps moving unless you change it in the picture editor.
-- **[Export](shop-and-sharing.md#export)** turns a moving WebP into a still PNG, unless **Keep WebP pictures** is checked. A GIF is packed as it is.
+- **Add it like any other screenshot** in an editor, or put the file into the folder by hand, for example `pages/1.gif`. Saving keeps the file as it is. When you change the screenshot in the picture editor, it becomes a still picture.
+- **In the editors:** in the in-game Item Maker, it also plays when you click the screenshot to see it large. The small pictures there and the desktop program show only the first picture.
+- **[Export](shop-and-sharing.md#export)** packs moving screenshots as they are, also when **Keep WebP pictures** is not checked. The original mod and older versions cannot show them.
 - **Size:** 1280 x 720 is a good size. Larger ones need a faster processor, and may play slower than they should. Above 4096 pixels they stand still.
 
 ## Fields in `item.json`

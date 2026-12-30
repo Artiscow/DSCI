@@ -252,7 +252,7 @@ namespace ItemMaker
         // ---- kept in the item's folder "edit", so that the words can be changed later
 
         /// One picture a step.
-        internal static IEnumerable<int> Keep(string folder, IEnumerable<KeyValuePair<string, Pic>> made)
+        internal static IEnumerable<int> Keep(string folder, IEnumerable<KeyValuePair<string, Pic>> made, bool moves)
         {
             var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase); int done = 0;
             foreach (var kv in made)
@@ -262,7 +262,7 @@ namespace ItemMaker
                 string Give(string n, Pic p) { if (p == null) return null; Put(n + p.Ext, p.Bytes); return n + p.Ext; }
                 var layers = new List<object>(); int i = 0;
                 foreach (Layer l in a.Layers) { Dictionary<string, object> j = l.ToJson(); if (l.Image != null) j["image"] = Give(name + "-" + ++i, l.Image); layers.Add(j); }
-                var o = new Dictionary<string, object> { { "made", Mark(name[0] == 'p' ? kv.Value.Page : kv.Value.Bytes) }, { "base", Give(name, a.Base) }, { "twin", Give(name + "-0", a.Twin) }, { "paper", a.Paper }, { "aspect", Math.Round(a.Aspect, 5) }, { "zoom", Math.Round(a.Zoom, 4) }, { "x", Math.Round(a.X, 4) }, { "y", Math.Round(a.Y, 4) }, { "half", a.Half }, { "pair", a.Pair }, { "tone", a.Tone }, { "layers", layers } };
+                var o = new Dictionary<string, object> { { "made", Mark(name[0] == 'p' ? kv.Value.Page(moves) : kv.Value.Bytes) }, { "base", Give(name, a.Base) }, { "twin", Give(name + "-0", a.Twin) }, { "paper", a.Paper }, { "aspect", Math.Round(a.Aspect, 5) }, { "zoom", Math.Round(a.Zoom, 4) }, { "x", Math.Round(a.X, 4) }, { "y", Math.Round(a.Y, 4) }, { "half", a.Half }, { "pair", a.Pair }, { "tone", a.Tone }, { "layers", layers } };
                 Put(name + ".json", new System.Text.UTF8Encoding(false).GetBytes(JsonText.Write(o)));
                 yield return ++done;
             }
@@ -281,7 +281,7 @@ namespace ItemMaker
                 string f = Path.Combine(folder, name + ".json");
                 if (!File.Exists(f)) return null;
                 object o = Json.Read(File.ReadAllText(f));
-                if (Json.At(o, "made") as string != Mark(made.Kept)) return null;
+                if (Json.At(o, "made") as string != Mark(made.Moving ?? made.Kept)) return null;
                 double V(string k, double d) => Json.Number(Json.At(o, k)) ? Convert.ToDouble(Json.At(o, k), CultureInfo.InvariantCulture) : d;
                 Pic Load(object n) => n is string s && s.Length > 0 && s.IndexOfAny(new[] { '/', '\\', ':' }) < 0 ? Pic.Load(Path.Combine(folder, s)) : null;
                 var a = new Artwork { Base = Load(Json.At(o, "base")), Twin = Load(Json.At(o, "twin")), Paper = Json.At(o, "paper") as string ?? "#FFFFFF", Aspect = V("aspect", .7), Zoom = V("zoom", 1), X = V("x", .5), Y = V("y", .5), Half = (int)V("half", 0), Pair = Json.At(o, "pair") as string ?? "", Tone = Tones.Known(Json.At(o, "tone") as string) };
@@ -393,6 +393,8 @@ namespace ItemMaker
         public ArtSession(Item it, string name, Pic pic, Action<Pic> set, PictureUse use = null) { Item = it; mine = pic; bool own = use == null || use.Cut; Add("one", name, pic, own ? .7 : use.Aspect, own, set); if (!own) Art.Tall = use.H; }
         /// A page, or two that lie next to each other.
         public ArtSession(Item it, Artwork art, string name, bool wide, Action<Artwork> give) { Item = it; Page = true; Wide = wide; Sides.Add(new ArtSide { Id = "one", Name = name, Art = art.Copy(), Free = false, Give = give }); }
+        /// What to say about a moving screenshot before it is changed, else null.
+        public string Stills => Page && Item.Format.Moves && mine != null && mine.Plays ? "This screenshot moves. If you change it here, it becomes a still picture." : null;
         public bool Page, Wide, New;                   // New: to be kept even when nothing was done to it
         /// Pages of books can be made of panels.
         public bool Paged => Page && Item.Format.Pages == "Pages";

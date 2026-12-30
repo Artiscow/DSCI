@@ -24,7 +24,7 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
   - `WebP.cs` has to read all frames, with their durations and the way each one is laid over the last. For GIF, find out whether `System.Drawing` gives all frames and durations under Proton too. Frames are unpacked beside the game, and only a few are kept in memory at a time.
   - Only the open screenshot plays. Covers, the pages of books, cards, and prizes stay still pictures.
   - This item is about files that are put into the folder by hand. The editors come in the next item.
-  - `System.Drawing` gives all pictures and durations of a GIF under Proton too. But the size is wrong when the first picture is smaller than the whole, and GIF files that go back to the picture before are drawn wrong. [source/Gif.cs](source/Gif.cs) reads GIF files instead.
+  - `System.Drawing` gives all pictures and durations of a GIF under Proton too. But the size is wrong when the first picture is smaller than the whole, and GIF files that go back to the picture before are drawn wrong. [source/ItemMaker/Gif.cs](source/ItemMaker/Gif.cs) reads GIF files instead.
   - [source/Films.cs](source/Films.cs) plays the open screenshot. Three finished pictures at most wait in memory, and up to six more are being unpacked beside the game, depending on the processor.
   - The large view of a screenshot in the in-game Item Maker (`ZoomPanel` in [source/InGame/MakerEditor.cs](source/InGame/MakerEditor.cs)) plays too, also for a screenshot that was just added.
   - Measured outside the game, with the game's own Mono under Proton's Wine on a processor with 16 threads: a GIF, a WebP with loss, and a WebP without loss of 1280 x 720, two of them with 100 pictures and the last with 20, all played at their full 25 pictures a second. Between 52 and 63 a second would be possible. Handing the pictures to the graphics card is not included.
@@ -33,12 +33,13 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
     - Going to another screenshot stops the one before, and closing the samples gives its memory back.
     - A screenshot of 1280 x 720 with 100 frames plays without the game visibly stuttering, on Linux under Proton too.
     - DVDs and PC games with still screenshots look the same as before.
-- [ ] **Keep animated screenshots when an item is saved, imported, or exported**
+- [x] **Keep animated screenshots when an item is saved, imported, or exported**
   - First comes **Play animated screenshots of DVDs and PC games**.
   - Both editors turn every GIF into a still PNG when it is opened (`Pic.Load` in [source/ItemMaker/Model.cs](source/ItemMaker/Model.cs)). Saving changed pages then replaces the animated file in the item's folder, and the old one goes to the Recycle Bin. A WebP page keeps its original file (`Pic.Kept`) and is written back as it was, so GIF needs the same. In the game, a moving GIF already stays in memory with its page (`Pic.Moving`), but only to be shown large. Importing loose pictures ([source/ItemMaker/Share.cs](source/ItemMaker/Share.cs)) makes still pictures of GIF files too.
   - For DVDs and PC games, the original file has to stay with its page and be written back as it was. A page that is changed in the picture editor becomes a still picture, and the editor says so before that. For all other types, GIF pages are saved as PNG as they are now.
   - **Export** has to keep the animation too. Today `Export.Write` in [source/ItemMaker/Share.cs](source/ItemMaker/Share.cs) turns every WebP into a still PNG, unless **Keep WebP pictures** is checked. Animated WebP and GIF screenshots of DVDs and PC games have to go into the zip as they are, also without that option. Still WebP pictures become PNG as they do now.
   - The original mod and older versions of this fork cannot show such a screenshot. A PNG with the same name beside it does not help, because this version would then show the PNG. The export windows should say so when an item has animated screenshots.
+  - Saving, moving, exporting, and importing were tested outside the game, in the game's own Mono under Proton's Wine. The desktop program was only compiled, and has not been tried on Windows.
   - Done when:
     - Adding an animated GIF as a screenshot of a DVD in the in-game Item Maker and saving shows it moving when the DVD is inspected. The same works with the desktop program.
     - Moving that screenshot to another place among the pages and saving again keeps it moving.
@@ -55,7 +56,7 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
 - [ ] **Turn BMP, GIF, and TIFF pictures into PNG when an item is exported (low priority)**
   - **Export** (`Export.Write` in [source/ItemMaker/Share.cs](source/ItemMaker/Share.cs)) turns WebP pictures into PNG, but copies BMP, GIF, and TIFF files that were put into an item's folder by hand as they are. The original mod and older versions of this fork cannot read those inside an item either.
   - `AsPng` in the same file gives the WebP files their new names. The other formats need the same, in the order in which the mod chooses between files with the same name (`Pic.Types` in [source/ItemMaker/Model.cs](source/ItemMaker/Model.cs)).
-  - An animated GIF loses its movement this way. Once **Play animated screenshots of DVDs and PC games** is done, animated GIF screenshots have to stay as they are in the zip, as described in **Keep animated screenshots when an item is saved, imported, or exported**.
+  - An animated GIF loses its movement this way. Animated screenshots of DVDs and PC games have to stay as they are in the zip, as described in **Keep animated screenshots when an item is saved, imported, or exported**. `Export.Moving` already finds them.
   - Done when: exporting an item with a BMP, a GIF, and a TIFF file in `pages/` gives a zip with only PNG and JPG pictures, and its item shows all pages in version 1.11.0 of the original mod. The item's own folder still has its files.
 - [x] **Keep WebP pages as WebP when an item is saved**
   - First come **Turn WebP pictures into PNG when an item is exported**, so that no zip gets pages the original mod cannot read, and the times before the change for **Read the pictures faster after choosing One item**, because this item changes them.

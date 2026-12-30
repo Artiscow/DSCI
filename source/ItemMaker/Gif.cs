@@ -1,13 +1,15 @@
 using System;
 using System.Collections.Generic;
-using ItemMaker;
 
-namespace CustomItems
+namespace ItemMaker
 {
     /// Reads the pictures of a GIF (GIF87a, GIF89a), each by itself, so that several threads can unpack them.
     internal static class Gif
     {
         public static bool Is(byte[] b) => b.Length > 13 && b[0] == 'G' && b[1] == 'I' && b[2] == 'F' && b[3] == '8';
+
+        /// More than one picture, and not too large to play.
+        public static bool Moves(byte[] b) => Is(b) && Parts(b, out int w, out int h).Count > 1 && Math.Max(w, h) <= Pic.MaxSide;
 
         /// All pictures that are complete, without unpacking them. The size is the one of the whole.
         public static List<Part> Parts(byte[] b, out int w, out int h)

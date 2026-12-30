@@ -165,7 +165,7 @@ namespace CustomItems.Maker
 
         internal class ExportPanel : SharePanel
         {
-            private readonly List<Item> items; private bool editable, webp;
+            private readonly List<Item> items; private bool editable, webp; private readonly Label moving = Hint(Export.MovingNote); private readonly Dictionary<Item, bool> moves = new Dictionary<Item, bool>();
             public ExportPanel(MakerScreen screen, List<string> picked = null) : base(screen, "Export items", "Packs items into one zip file that you can upload or send. Others press Import and choose the file.")
             {
                 items = ItemFolders.All().Select(d => Item.Load(d, false)).ToList();
@@ -176,11 +176,12 @@ namespace CustomItems.Maker
                 }
                 if (items.Count == 0) list.Add(Hint("There are no items yet. Make one first."));
                 options.Add(Check("Include text that can still be edited, and uncropped pictures", v => editable = v, out _));
-                options.Add(Check(Export.KeepWebP, v => webp = v, out _).Gap(6));
+                options.Add(Check(Export.KeepWebP, v => webp = v, out _).Gap(6)); options.Add(moving.Gap(6));
                 Count();
             }
             private List<Item> Picked => items.Where((x, n) => lines[n].On).ToList();
-            protected override void Count() { int n = Picked.Count; go.Rename(n == 1 ? "Export 1 item" : "Export " + n + " items"); go.SetEnabled(n > 0); all.Rename(lines.Any(l => l.Can && !l.On) ? "Select all" : "Select none"); all.SetEnabled(lines.Any(l => l.Can)); Say(null, true); }
+            private bool Moves(Item i) => moves.TryGetValue(i, out bool m) ? m : moves[i] = Export.HasMoving(i);
+            protected override void Count() { int n = Picked.Count; moving.Show(Picked.Any(Moves)); go.Rename(n == 1 ? "Export 1 item" : "Export " + n + " items"); go.SetEnabled(n > 0); all.Rename(lines.Any(l => l.Can && !l.On) ? "Select all" : "Select none"); all.SetEnabled(lines.Any(l => l.Can)); Say(null, true); }
             protected override void Go()
             {
                 List<Item> some = Picked; Dialogs.Save("Save the pack", "Zip file|*.zip", Export.FileName(some), to => Write(some, to));

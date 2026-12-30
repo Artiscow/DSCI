@@ -36,7 +36,25 @@ namespace ItemMaker
 
         public const string KeepWebP = "Keep WebP pictures: smaller, but the original mod cannot show them";
 
-        /// WebP pictures go into the zip as PNG, for versions of the mod that cannot read them, unless they are to stay. The items' own folders are only read.
+        public const string MovingNote = "Moving screenshots are packed as they are. The original mod and older versions of this one cannot show them.";
+        public static bool HasMoving(Item i) { try { return i.Format.Moves && Moving(i, Files(i.Dir)).Count > 0; } catch (Exception) { return false; } }
+        /// The screenshots that move, each with its "_mosaic" twin: the game only finds that in the same format. One beside a PNG or JPG with its name does not count.
+        private static HashSet<string> Moving(Item i, List<string> files)
+        {
+            var all = new HashSet<string>(StringComparer.OrdinalIgnoreCase); if (!i.Format.Moves) return all;
+            string Stem(string f) => f.Substring(0, f.Length - Path.GetExtension(f).Length);
+            bool Own(string f) => Regex.IsMatch(f, "\\.(png|jpe?g)$", RegexOptions.IgnoreCase);
+            var own = new HashSet<string>(files.Where(Own).Select(Stem), StringComparer.OrdinalIgnoreCase);
+            foreach (string f in files.Where(f => Regex.IsMatch(f, "^pages(_en)?/[^/]+$", RegexOptions.IgnoreCase) && Pic.IsPicture(f) && (Own(f) || !own.Contains(Stem(f)))))
+            {
+                if (!Pic.Moves(Path.Combine(i.Dir, f))) continue;
+                string stem = Stem(f), twin = (stem.EndsWith("_mosaic", StringComparison.OrdinalIgnoreCase) ? stem.Substring(0, stem.Length - 7) : stem + "_mosaic") + Path.GetExtension(f);
+                all.Add(f); if (!own.Contains(Stem(twin))) all.Add(twin);
+            }
+            return all;
+        }
+
+        /// WebP pictures go into the zip as PNG, for versions of the mod that cannot read them, unless they are to stay or are screenshots that move. The items' own folders are only read.
         /// Tell: hears what is going on, for people. All of it can run beside the window's own thread.
         public static void Write(List<Item> items, string to, bool editable, bool webp, Action<string> tell = null)
         {
@@ -57,7 +75,8 @@ namespace ItemMaker
                         string home = string.Join("/", (under + "/" + Path.GetFileName(i.Dir)).Split('/').Where(p => p.Length > 0).Select(p => p.TrimStart('_'))), free = home;
                         for (int n = 2; !used.Add(free); n++) free = home + "-" + n;
                         Dictionary<string, object> json = files[at].Contains("item.json") ? Json.Read(File.ReadAllText(Path.Combine(i.Dir, "item.json")).TrimStart('\uFEFF')) as Dictionary<string, object> ?? throw new Exception(i.Name + " has no readable item.json.") : null;
-                        Dictionary<string, string> names = webp ? new Dictionary<string, string>() : AsPng(files[at], json);
+                        HashSet<string> moving = Moving(i, files[at]);
+                        Dictionary<string, string> names = webp ? new Dictionary<string, string>() : AsPng(files[at], json, moving);
                         foreach (string rel in files[at])
                         {
                             tell?.Invoke("Packing file " + ++count + " of " + all + "\u2026");
@@ -68,7 +87,7 @@ namespace ItemMaker
                             else
                             {
                                 b = File.ReadAllBytes(Path.Combine(i.Dir, rel));
-                                if (!webp && Pic.IsPicture(rel) && (name != rel || WebP.Is(b)))
+                                if (!webp && !moving.Contains(rel) && Pic.IsPicture(rel) && (name != rel || WebP.Is(b)))
                                     try { b = Pic.Plain(b, out _, out _); } catch (Exception e) { throw new Exception(i.Name + ": " + rel + " is not a picture that can be read (" + e.Message + "). Replace it or remove it, and try again."); }
                             }
                             Put(free + "/" + name, b, !Regex.IsMatch(name, "\\.(png|jpe?g|webp|gif)$", RegexOptions.IgnoreCase));
@@ -81,11 +100,11 @@ namespace ItemMaker
             finally { try { if (File.Exists(tmp)) File.Delete(tmp); } catch (Exception) { } }
         }
 
-        /// What the .webp files of an item are called as PNG, null for one that does not count because a PNG or JPG with its name is there.
+        /// What the .webp files of an item, other than those that stay, are called as PNG, null for one that does not count because a PNG or JPG with its name is there.
         /// Cards and prizes that name such a file in item.json get the new name.
-        private static Dictionary<string, string> AsPng(List<string> files, Dictionary<string, object> json)
+        private static Dictionary<string, string> AsPng(List<string> files, Dictionary<string, object> json, HashSet<string> stay)
         {
-            bool Is(string f) => f.EndsWith(".webp", StringComparison.OrdinalIgnoreCase);
+            bool Is(string f) => f.EndsWith(".webp", StringComparison.OrdinalIgnoreCase) && !stay.Contains(f);
             string Rel(Dictionary<string, object> d)
             {
                 var parts = new List<string>();
@@ -286,7 +305,7 @@ namespace ItemMaker
             if (heat != null && double.TryParse(Convert.ToString(heat, CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out double h)) o["heat"] = (int)Math.Max(0, Math.Min(5, h));
             else { o["heat"] = 0; notes.Add("It gives no rating, so it is set to all ages"); }
             Fill(f, cover, model, Linked(dir, p, "back", "backCover", "back_cover", "backImage") ?? (alone ? Named(pics, "back") : null), Linked(dir, p, "spine", "spineImage", "side") ?? (alone ? Named(pics, "spine", "side") : null));
-            if (type.Pages != null) Pages(f, dir, Get(p, "pages") as object[] ?? Get(p, "screenshots") as object[], alone);
+            if (type.Pages != null) Pages(f, dir, Get(p, "pages") as object[] ?? Get(p, "screenshots") as object[], alone, type.Moves);
             if (f.Files.ContainsKey("cover.png") == false && f.Picture == null && type.Id != "prop") { o["format"] = "prop"; type = Format.Get("prop"); }
             if (cover == null) o["cover_auto"] = true;
             f.Data = o; f.Title = title; f.Type = type.Name; f.Id = ItemFolders.KeepId(id ?? ""); if (f.Id.Length == 0) f.Id = ItemFolders.CleanId(title); if (f.Id.Length == 0) f.Id = "item";
@@ -317,12 +336,12 @@ namespace ItemMaker
         }
         private static string Ext(string file) { string e = Path.GetExtension(file).ToLowerInvariant(); return e == ".png" || e == ".jpg" || e == ".jpeg" ? e : ".png"; }   // the others are turned into PNG
 
-        private void Pages(Found f, string dir, object[] named, bool alone)
+        private void Pages(Found f, string dir, object[] named, bool alone, bool moves = false)
         {
             IEnumerable<string> pages = named != null ? named.OfType<string>().Select(n => At(dir, n)).Where(x => x != null && Pic.IsPicture(x)) : null;
             string sub = Path.Combine(dir, "pages");
             if (pages == null && alone && Directory.Exists(sub)) pages = Item.PagesIn(sub);
-            int n2 = 0; if (pages != null) foreach (string x in pages) f.Files["pages/" + ++n2 + Ext(x)] = x;
+            int n2 = 0; if (pages != null) foreach (string x in pages) f.Files["pages/" + ++n2 + (moves && Pic.Moves(x) ? WebP.Is(Bytes.Read(x, 64)) ? ".webp" : ".gif" : Ext(x))] = x;
         }
 
         private static string Named(IEnumerable<string> pics, params string[] words) => words.SelectMany(w => pics.Where(p => Path.GetFileNameWithoutExtension(p).ToLowerInvariant() == w).Concat(pics.Where(p => Regex.IsMatch(Path.GetFileNameWithoutExtension(p), "(^|[^a-z])" + w + "([^a-z]|$)", RegexOptions.IgnoreCase)))).FirstOrDefault();

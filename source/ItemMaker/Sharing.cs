@@ -91,7 +91,7 @@ namespace ItemMaker
 
     internal class ExportWindow : ShareWindow
     {
-        private readonly List<Item> items; private bool editable, webp, working;
+        private readonly List<Item> items; private bool editable, webp, working; private readonly TextBlock moving = new TextBlock { Text = Export.MovingNote, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 14) }; private readonly Dictionary<Item, bool> moves = new Dictionary<Item, bool>();
         internal Func<string, string> Where;      // tests replace it
 
         public ExportWindow(Window owner, ResourceDictionary res, List<Item> items, string now) : base(owner, res, "Export items", "Packs items into one zip file that you can upload or send. Others press Import and choose the file.")
@@ -105,12 +105,13 @@ namespace ItemMaker
             }
             if (items.Count == 0) list.Children.Add(new TextBlock { Text = "There are no items yet. Make one first.", Style = (Style)res["Hint"] });
             var edit = new CheckBox { Content = "Include text that can still be edited, and uncropped pictures", Margin = new Thickness(0, 0, 0, 6) }; edit.Click += (s, e) => editable = edit.IsChecked == true; options.Children.Add(edit);
-            var keep = new CheckBox { Content = Export.KeepWebP, Margin = new Thickness(0, 0, 0, 14) }; keep.Click += (s, e) => webp = keep.IsChecked == true; options.Children.Add(keep);
+            var keep = new CheckBox { Content = Export.KeepWebP, Margin = new Thickness(0, 0, 0, 14) }; keep.Click += (s, e) => webp = keep.IsChecked == true; options.Children.Add(keep); moving.Style = (Style)res["Hint"]; options.Children.Add(moving);
             Closing += (s, e) => e.Cancel = working;
             Count();
         }
         private List<Item> Picked => items.Where((x, n) => boxes[n].IsChecked == true).ToList();
-        protected override void Count() { int n = Picked.Count; go.Content = n == 1 ? "Export 1 item" : "Export " + n + " items"; go.IsEnabled = n > 0; all.Content = boxes.Any(b => b.IsEnabled && b.IsChecked != true) ? "Select all" : "Select none"; all.IsEnabled = boxes.Any(b => b.IsEnabled); Say(null, true); }
+        private bool Moves(Item i) => moves.TryGetValue(i, out bool m) ? m : moves[i] = Export.HasMoving(i);
+        protected override void Count() { int n = Picked.Count; moving.Visibility = Picked.Any(Moves) ? Visibility.Visible : Visibility.Collapsed; go.Content = n == 1 ? "Export 1 item" : "Export " + n + " items"; go.IsEnabled = n > 0; all.Content = boxes.Any(b => b.IsEnabled && b.IsChecked != true) ? "Select all" : "Select none"; all.IsEnabled = boxes.Any(b => b.IsEnabled); Say(null, true); }
         protected override async void Go()
         {
             List<Item> some = Picked; string to = Where(Export.FileName(some)); if (to == null) return;

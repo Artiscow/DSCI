@@ -21,6 +21,7 @@ namespace ItemMaker
         public double PriceFactor;
         public bool Back, Spine, SpineOnRight;
         public string Pages;          // the name of its pages, null = it has none
+        public bool Moves => Pages == "Screenshots";   // the game plays the moving ones of these
         public DecorKind Decor;       // set for decorations
         /// Goods in a clear bag with a printed card on top, which has a picture of its own. It is kept as the item's spine.
         public double CardShape; public double SideShape => CardShape > 0 ? CardShape : D / H; public double BackShape = 0; public double BackOf => BackShape > 0 ? BackShape : W / H;
@@ -115,7 +116,7 @@ namespace ItemMaker
     /// A picture held in memory, ready to be written as a file the game can read.
     public class Pic
     {
-        private byte[] bytes, webp, film;   // film: the moving GIF that the picture was made of
+        private byte[] bytes, webp, film, filmTwin;   // film: the moving GIF that the picture was made of, and the GIF of its twin
         /// A PNG or JPG. One that came as WebP is only turned into PNG when something asks for it.
         public byte[] Bytes { get => bytes ?? (webp != null ? bytes = Plain(webp, out _, out _) : null); set { bytes = value; webp = film = null; } }
         public string Ext;
@@ -124,19 +125,25 @@ namespace ItemMaker
         /// The file when it may be a moving one.
         internal byte[] Moving => film ?? webp;
         internal string KeptExt => webp != null ? ".webp" : Ext;
-        /// What is written for a page: these can stay WebP. The game looks for the twin of a page in the same format, so with another one both become PNG.
-        internal byte[] Page => Stays ? webp : Bytes;
-        internal string PageExt => Stays ? ".webp" : Ext;
+        /// It moves where the game plays it.
+        internal bool Plays => film != null || webp != null && WebP.Moves(webp);
+        /// What is written for a page: these can stay WebP, and with `moves` also GIF. The game looks for the twin of a page in the same format, so with another one both become PNG.
+        internal byte[] Page(bool moves) => Stays ? webp : Turns(moves) ? film : Bytes;
+        internal string PageExt(bool moves) => Stays ? ".webp" : Turns(moves) ? ".gif" : Ext;
+        internal byte[] PageTwin(bool moves) => Mosaic != null && Turns(moves) ? filmTwin : Mosaic;
+        internal string PageTwinExt(bool moves) => Turns(moves) ? ".gif" : MosaicExt;
+        private bool Turns(bool moves) => moves && film != null && (Mosaic == null || filmTwin != null);
         private bool Stays => webp != null && (Mosaic == null || MosaicExt == ".webp");
         private static Pic From(byte[] b) => WebP.Is(b) ? new Pic { webp = b, Ext = ".png" } : new Pic { bytes = b, Ext = b[0] == 0x89 ? ".png" : ".jpg" };
         /// The same picture without what it was put together from.
-        internal Pic Alone() => new Pic { bytes = bytes, webp = webp, film = film, Ext = Ext, Image = Image, Mosaic = Mosaic, MosaicExt = MosaicExt };
+        internal Pic Alone() => new Pic { bytes = bytes, webp = webp, film = film, filmTwin = filmTwin, Ext = Ext, Image = Image, Mosaic = Mosaic, MosaicExt = MosaicExt };
         public byte[] Mosaic;     // the "_mosaic" twin of a page, kept with it
         public string MosaicExt;
-        /// Takes the twin from its file. A WebP stays one beside a WebP.
+        /// Takes the twin from its file. A WebP stays one beside a WebP, and a GIF beside a moving GIF.
         internal void Pair(string file)
         {
             Mosaic = File.ReadAllBytes(file); MosaicExt = Path.GetExtension(file); if (Native(Mosaic)) return;
+            if (film != null && Gif.Is(Mosaic)) filmTwin = Mosaic;
             Measure(Mosaic, out int w, out int h); if (webp != null && w > 0 && Math.Max(w, h) <= MaxSide) { MosaicExt = ".webp"; return; }
             try { Mosaic = Plain(Mosaic, out _, out _); MosaicExt = ".png"; } catch (Exception) { }
         }
@@ -283,10 +290,7 @@ namespace ItemMaker
         private static readonly object large = new object();   // unpacked, a very large picture takes hundreds of MB, so there is only one at a time
         private static Pic Open(string path, bool later)
         {
-            byte[] bytes = File.ReadAllBytes(path), film = null;
-#if GAME
-            if (CustomItems.Gif.Is(bytes) && CustomItems.Gif.Parts(bytes, out _, out _).Count > 1) film = bytes;
-#endif
+            byte[] bytes = File.ReadAllBytes(path), film = Gif.Moves(bytes) ? bytes : null;
             try
             {
                 Measure(bytes, out int w, out int h);
@@ -295,6 +299,14 @@ namespace ItemMaker
                 Pic p = From(bytes); p.film = film; if (later) { p.width = w; p.height = h; } else p.Image = Preview(bytes, w, h); return p;
             }
             catch (Exception) { throw new Exception(Path.GetFileName(path) + " is not a picture this app can read. Save it as PNG or JPG and try again."); }
+        }
+
+        internal const int Begin = 4_000_000;   // where the second picture of a GIF nearly always has begun and ended
+        /// Whether the game plays this file as a screenshot. Reads no more of it than it has to.
+        internal static bool Moves(string path)
+        {
+            byte[] b = ItemMaker.Bytes.Read(path, 64); if (!Gif.Is(b)) return WebP.Moves(b);
+            return Gif.Moves(b = ItemMaker.Bytes.Read(path, Begin)) || b.Length == Begin && Gif.Moves(ItemMaker.Bytes.Read(path));
         }
 
         /// A file the game can read. This goes by its content, since names can be wrong.
@@ -518,10 +530,19 @@ namespace ItemMaker
         }
     }
 
-    /// Compares files a block at a time, up to the first difference.
+    /// Reads files, or compares them a block at a time, up to the first difference.
     internal static class Bytes
     {
         private const int Block = 1 << 16;
+        /// The beginning of a file, or all of it. The file is not kept open: that would keep its folder from being moved or deleted.
+        public static byte[] Read(string file, int most = int.MaxValue)
+        {
+            using (var s = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            {
+                var b = new byte[Math.Min(most, s.Length)]; int at = 0; while (at < b.Length) { int n = s.Read(b, at, b.Length - at); if (n == 0) throw new EndOfStreamException(); at += n; }
+                return b;
+            }
+        }
         public static bool Same(string file, byte[] b)
         {
             var i = new FileInfo(file); if (!i.Exists || i.Length != b.Length) return false;
@@ -675,7 +696,7 @@ namespace ItemMaker
         private bool ownPrints;               // header, pack or box drawn by hand: never replaced
         public int Next;                      // the number the next prize or card gets
         public string CodeOrUsual => Code.Length > 0 ? Code : Sets.CodeFor(Title);
-        public bool PagesChanged, HasSkin;
+        public bool PagesChanged, HasSkin; private bool stilled;   // stilled: moving pictures were written as still ones, for a type that does not play them
         public string Problem;                // why its item.json could not be read
 
         public bool On => Dir == null || !ItemFolders.Off(Dir);
@@ -1051,6 +1072,7 @@ namespace ItemMaker
             PutShape();
             Put("back", Back);
             Put("spine", Spine);
+            bool moves = Format.Moves; if (moves && stilled && Pages.Any(p => p.PageExt(true) != p.PageExt(false))) PagesChanged = true;
             if (PagesChanged)
             {
                 string pages = Path.Combine(Dir, "pages"), fresh = Path.Combine(Dir, "pages.new");
@@ -1060,16 +1082,16 @@ namespace ItemMaker
                     Directory.CreateDirectory(fresh);
                     for (int i = 0; i < Pages.Count; i++)
                     {
-                        File.WriteAllBytes(Path.Combine(fresh, (i + 1) + Pages[i].PageExt), Pages[i].Page);
-                        if (Pages[i].Mosaic != null) File.WriteAllBytes(Path.Combine(fresh, (i + 1) + "_mosaic" + Pages[i].MosaicExt), Pages[i].Mosaic);
+                        File.WriteAllBytes(Path.Combine(fresh, (i + 1) + Pages[i].PageExt(moves)), Pages[i].Page(moves));
+                        if (Pages[i].Mosaic != null) File.WriteAllBytes(Path.Combine(fresh, (i + 1) + "_mosaic" + Pages[i].PageTwinExt(moves)), Pages[i].PageTwin(moves));
                         yield return i + 1;
                     }
                 }
                 if (Directory.Exists(pages)) Recycle(pages, true);
                 if (Directory.Exists(fresh)) Directory.Move(fresh, pages);
-                PagesChanged = false;
+                PagesChanged = false; stilled = !moves;
             }
-            int last = Format.IsSet ? Entries.Count : Pages.Count; foreach (int _ in Artwork.Keep(Path.Combine(Dir, "edit"), Pictures().Where(p => p.Value.Edit != null))) yield return last;
+            int last = Format.IsSet ? Entries.Count : Pages.Count; foreach (int _ in Artwork.Keep(Path.Combine(Dir, "edit"), Pictures().Where(p => p.Value.Edit != null), moves)) yield return last;
             Dictionary<string, object> json = ToJson();
             Replace(Path.Combine(Dir, "item.json"), new UTF8Encoding(false).GetBytes(JsonText.Write(json)));
             Json = json;

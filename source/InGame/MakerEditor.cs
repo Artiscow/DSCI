@@ -315,7 +315,7 @@ namespace CustomItems.Maker
             private void Whole()
             {
                 Artwork art = Session.Art;
-                form.Put(Text(!Session.Paged ? "Text and layout" : Session.Wide ? "Two pages" : "Manga page", 26, true), error);
+                form.Put(Text(!Session.Paged ? "Text and layout" : Session.Wide ? "Two pages" : "Manga page", 26, true), error, Session.Stills != null ? Hint(Session.Stills).Gap(6) : null);
                 if (Session.Paged) PagePart(); else Ready();
                 Head("Add"); Wrapped(new[] { Small("Text", () => { Session.PutText(); Again(); }), Small("Picture", () => ChoosePicture(p => Session.PutPicture(p))), Small("Make a picture", () => MakePicture(PictureUse.Sticker, p => Session.PutPicture(p))) });
                 Wrapped(Enumerable.Range(0, Layer.Shapes.GetLength(0)).Select(i => Small(Layer.Shapes[i, 1], () => { Session.PutShape(Layer.Shapes[i, 0]); Again(); })));
