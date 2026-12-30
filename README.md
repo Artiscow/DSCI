@@ -107,12 +107,44 @@ Titles and sound effects can be made of fire, ice, candy, gold, neon and more. I
 
 For a manga, somebody should look the same on every page. Save them once under **Characters**, with a name, what they look like and a picture. Then click them for every picture they are in, and only describe what happens. You can choose up to three at a time.
 
-- **What they look like does the work.** Name everything that must never change: hair, eyes, clothes, colours. The picture is for you, to recognise them; the model does not see it. Small details can still differ from picture to picture, so make a few and pick the best.
+- **What they look like does the work.** There is a box each for who they are, hair, eyes and face, body and clothes. Name everything that must never change. The picture is for you, to recognise them; the models in the list do not see it. A workflow of your own can follow it, see [Let your workflow follow a picture](#let-your-workflow-follow-a-picture). Small details can still differ from picture to picture, so make a few and pick the best.
 - With two or three people in one picture, models sometimes mix up their looks. Drawing them in separate panels is safer.
 
 A place is saved under **Scene** in the same way. Here the picture counts: new pictures start from it, so the room stays the same. **Closely** keeps the place exactly and makes people small in it, which suits a first panel. **Loosely** gives people more room. **Choose the part** picks the piece of the scene that shows, so that not every panel has the same view. A picture without people works best.
 
-Characters and scenes stay in `Characters` and `Scenes` in the mod's folder, only on your computer. They are never part of an item or an export.
+### Characters and series
+
+**Characters and series**, at the bottom left in both editors, is the place to look after your characters and scenes without making an item. It works without ComfyUI too; only **Make a picture** needs it.
+
+- **Characters** can have other outfits, for example a uniform or winter clothes. An outfit takes the place of the usual clothes, so keep clothes out of the other boxes. The picture maker then asks what they wear. There is also room for their personality and story, which is only for you.
+- **Make a picture** draws a character or a scene from what you wrote. Pick the one you like, and it becomes their picture. For a character, choose **Portrait** or **Full body**; full body makes a taller picture.
+- **Make a sheet** draws a character from the front, the side and the back in one wide picture and keeps it with them. Models do not always get all three views right, so make a few. You can also choose a sheet you already have.
+- A **series** keeps together what belongs to one story: its characters, its scenes, its style, and what it is about. A character can be in several series, or in none.
+- In the picture maker, choose the **Series**. It then shows only the characters and scenes of that series and chooses its style. Characters and scenes you make there join the series. It stays chosen until you change it.
+
+A saved series also makes new items:
+
+- **Next volume** opens a new item after the last volume. It counts the number in the title up and takes over the type, circle, rating, tags, prices and folder. Without a volume yet, the button says **First volume**.
+- **Volumes and products** lists every item that has the name of the series in its **Series** box. Click one to open it. If you rename the series, its older items stay in the list.
+- On a character, there are buttons for a poster, cutout, keychain, tapestry, dakimakura, clear file, mouse pad, boxed figure and floor sticker. Each opens a new item with the name filled in and the character already chosen for its picture. Nothing is kept until you save the item.
+
+In the picture maker, **Copy the whole description** copies everything the model is told: your words, the characters, the scene and the style.
+
+Characters from earlier versions are still there. Everything about how they look is in **Anything else**; move the clothes to **Usual clothes** before you add outfits.
+
+All of this stays in `Characters`, `Scenes` and `Series` in the mod's folder, only on your computer. It is never part of an item or an export. It only leaves your computer when you share a series yourself:
+
+### Share a series
+
+Open the series under **Characters and series** and press **Save as a file** at the bottom. You get one zip file with the series, its characters with their outfits and sheets, its scenes, all their pictures, and its style. Send it to anyone who has the mod.
+
+- To add one from somebody else, press **Open a series file**. You see everything in it first, and nothing is added until you press **Add series**.
+- If you already use a name from the file for somebody else, choose **Use mine** or **Keep both**. Your own characters and scenes are never replaced. If you have a series with the same name, it gets the new ones.
+- What it is about, and the personality and story of the characters, stay out unless you tick the box.
+- ComfyUI writes its workflow into the pictures it makes. That is taken out of the pictures in the file.
+- A LoRA is not included. The editor tells you its name, so that others can get it themselves.
+- Items are not in the file. Share them with [Export](#share-items-and-add-items-from-others).
+- Only share characters and pictures you are allowed to share.
 
 ### Use your own models
 
@@ -128,6 +160,18 @@ The list shows the Stable Diffusion 1.5, SDXL (also Illustrious, NoobAI and Pony
 | `birefnet.safetensors` (removes backgrounds) | `background_removal` |
 | `anima-lllite-depth-1.safetensors` (poses with Anima) | `model_patches` |
 | `diffusers_xl_depth_full.safetensors`, or another depth ControlNet for SDXL (poses) | `controlnet` |
+
+### Let your workflow follow a picture
+
+Some models can draw a person from a picture. If you have such a workflow in ComfyUI, the editors can put the picture of your character into it:
+
+1. In ComfyUI, double-click the title of the **Load Image** node that takes the person, and name it `Character`. Name it `Sheet` to get the character sheet instead.
+2. Write `%prompt%` where the description goes, and save it with **Export (API)**.
+3. Choose the file under "Your own workflow", then choose a character who has a picture.
+
+- For two or three people, name the nodes `Character 1`, `Character 2` and `Character 3`, in the order you click them. If you choose fewer people, the last one is used again.
+- Without a sheet, `Sheet` gets the picture, and the other way round.
+- Such a workflow always needs a character with a picture. Keep another one for everything else.
 
 ### If it does not work
 
