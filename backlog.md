@@ -66,7 +66,7 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
     - Deleting two items whose folders have the same name keeps both in the Trash.
     - When the Trash cannot be written to, deleting an item shows a message and the item is still there.
     - On Windows, a deleted item is in the Recycle Bin as before.
-- [ ] **Remove a deleted card set from the binder and the card case right away**
+- [x] **Remove a deleted card set from the binder and the card case right away**
   - When a card set is deleted in the Item Maker, its packs and boxes disappear from the store, but its tab stays in the binder and in the card case until the save is loaded again. The tab shows the set's code and full title, which cannot be shortened any more, because the item is gone from the Item Maker. Cards of the set that were not shown before are white, and each one writes an error to `BepInEx/LogOutput.log`.
   - `Take` in [source/Live.cs](source/Live.cs) only forgets the set when a save is loaded, so that cards of it that are still in the shop do not break. The game builds the tabs from `TcgSet.LoadShipped`, and `AfterShipped` in [source/Cards.cs](source/Cards.cs) adds all sets of the mod to it, deleted ones too.
   - `AfterShipped` should leave out deleted sets, while the game can still look one up by its ID (`BeforeLoad`). The binder and the card case remember which set they showed last (`setId` in the game's `TcgBinder` and `TcgCaseScreen`), and have to go to the game's first set when that one was deleted.
@@ -84,3 +84,19 @@ Ideas and improvements identified for performance, Linux/Proton experience, and 
   - Done when:
     - With a saved item open, importing many BMP pictures as **One item**, leaving the Item Maker while they are read, and opening it again shows the imported pictures when they are ready, however the moment is chosen.
     - Closing the import without adding it shows the saved item again, with nothing changed.
+- [ ] **Keep the list of card sets in the binder from growing behind the other buttons**
+  - The binder shows one button for each card set, with the set's code and full title, in the same row as the filters for owned cards and rarity, the search field, and the order. With more than one custom set, even with short titles, the list grows to the right and lies behind those buttons, so that sets and filters cannot be read or clicked.
+  - The game builds the row in `TcgBinder.Rebuild` with `TcgBinder.Seg`, which has no limit for its width, because the game only has two sets of its own. The card case uses the same list (`TcgCaseScreen.Rebuild`), next to the number of cards in the case and the close button, and probably has the same problem. That has not been seen in the game.
+  - The mod already runs code before both `Rebuild` methods, in [source/Cards.cs](source/Cards.cs). Code that runs after them can give the list (`tcg-filter__sets`) a place of its own or a limited width, for example with short names and scrolling.
+  - Done when:
+    - With ten custom card sets, some of them with long titles, every set can be chosen in the binder, under **Cards** and under **Decks**, and no button lies behind another one. The same goes for the card case.
+    - The set that is open can be recognised, and its full title can be read somewhere.
+    - Choosing a set far back in the list keeps it in view after the page is built again.
+    - In the card case, a controller can still switch between all sets with the buttons that do so today.
+    - Without custom card sets, the binder and the card case look as they do without the mod.
+- [ ] **Keep the picture of cards in a card case when their card set is saved**
+  - When a card set is saved in the Item Maker, or comes back after it was deleted, `Drop` in [source/Cards.cs](source/Cards.cs) calls `TcgCard.Forget` for each card that was shown. The game then destroys the material of that card, and cards that stand in a card case still use it. They probably look pink or blank until the save is loaded again. This was found by reading the code and has not been seen in the game.
+  - After the set was taken in, `Put` in [source/Live.cs](source/Live.cs) should give the cards that are in the shop their new material (`TcgCard.Apply`), as `Repaint` does for other products.
+  - Done when:
+    - With a card of a custom set in a card case, changing the picture of that card in the Item Maker and saving shows the new picture in the card case right away.
+    - Deleting that set and restoring it, without loading the save again, leaves the card in the card case with its picture.

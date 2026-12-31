@@ -374,6 +374,7 @@ namespace CustomItems
             }
             else if (it is CardSet c)
             {
+                c.withdrawn = true;
                 cat?.Hide(TcgCatalogue.PackId(c.set)); cat?.Hide(TcgCatalogue.BoxId(c.set));
                 later.Add(() =>
                 {

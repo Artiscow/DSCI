@@ -92,7 +92,7 @@ Click **Import** to add items from a `.zip` file, a comic file (`.cbz`), or from
 - **Deleting regular items:** shelved copies disappear on the next save load, and shipping boxes remain as useless boxes — sell or bin them first. The rest of your save stays fine.
 - **Empty Trash is greyed out (Linux with KDE):** KDE may not notice that the mod put something into an empty Trash. Move any other file to the Trash in Dolphin, or run `ktrash6 --empty` in a terminal. Emptying the Trash deletes everything in it for good.
 - **Deleting capsule series:** machines holding it stop until you load another series, and leftover cartons stay as useless boxes.
-- **Deleting card sets:** their packs, boxes, and cards are removed.
+- **Deleting card sets:** the set disappears from the store, the binder, and the card case right away. Its packs, booster boxes, and single cards that are still in the shop disappear on the next save load; until then, cards that were not shown before only show their back. The save remembers the cards in your binder, so they return when you restore the set or import it again with the same ID. Cards in a card case are not remembered, so put them back into the binder first. Switching a card set off does the same.
 - **Deleting decorations:** placed copies vanish on the next load.
 - **Deleting floors or wallpapers:** rooms using them revert to the shop's default look on the next load. Re-adding them later requires buying them again.
 - **`figure_loose` fallback:** without `model_from` or a 3D model file, it renders as a flat stand-up of your cover.

@@ -4,6 +4,14 @@ All notable changes to **Custom Items for Doujin Shop Simulator** are documented
 
 Newest first. Every commit has its own entry with its title and date. Released versions of the original mod have their version number instead.
 
+## Fixed deleted card sets staying in the binder and the card case - 2026-12-31
+- A card set that is deleted or switched off in the Item Maker loses its tab in the binder and in the card case right away. Before, the tab stayed until the save was loaded again. When the set was the last one looked at, they open with the game's first set.
+- Cards and packs of the set that are still in the shop keep working until the save is loaded again. Cards of it that were not shown before show their back instead of a white front, and write no errors to the log.
+- The question before a card set is deleted in the in-game Item Maker says what leaves right away and what when the save is loaded again.
+- Deleting a card set was tried in the game under Proton.
+- Updated **Deleting card sets** in [docs/shop-and-sharing.md](docs/shop-and-sharing.md#good-to-know--troubleshooting), also with what happens to cards in a card case.
+- Added to [backlog.md](backlog.md): the list of card sets that grows behind the other buttons in the binder, and cards in a card case that may lose their picture when their set is saved.
+
 ## Fixed deleted items being erased instead of moved to the Trash under Proton - 2026-12-31
 - Under Proton, folders that the mod deletes are copied to the Trash of the Linux desktop, with a note of where they came from, and only then removed. This applies to **Delete**, to items that are replaced in an import, and to the old pages of an item that is saved. Before, Wine erased these folders for good without an error, because Steam's container keeps the game and the Trash on separate mounts.
 - When the Trash cannot be written to, the item stays where it is and the Item Maker says so. On Windows, the Recycle Bin is used as before.

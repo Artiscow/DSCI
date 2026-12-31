@@ -22,6 +22,7 @@ namespace CustomItems
         public string dir, itemId;
         private string pack, box;
         private bool framed;
+        public bool withdrawn;      // deleted or switched off, but its cards may be in the shop until the next load
         private Dictionary<string, string> files = new Dictionary<string, string>();   // card id -> its picture
 
         internal static readonly List<CardSet> all = new List<CardSet>();
@@ -38,13 +39,27 @@ namespace CustomItems
             h.Patch(AccessTools.Method(typeof(TcgSet), nameof(TcgSet.Load)), new HarmonyMethod(typeof(CardSet), nameof(BeforeLoad)));
             h.Patch(AccessTools.Method(typeof(TcgLibrary), nameof(TcgLibrary.Get)), new HarmonyMethod(typeof(CardSet), nameof(BeforeGet)));
             h.Patch(AccessTools.Method(typeof(TcgLibrary), nameof(TcgLibrary.Preload)), new HarmonyMethod(typeof(CardSet), nameof(BeforePreload)));
+            h.Patch(AccessTools.Method(typeof(TcgBinder), "Rebuild"), new HarmonyMethod(typeof(CardSet), nameof(BeforeBinder)));
+            h.Patch(AccessTools.Method(typeof(TcgCaseScreen), "Rebuild"), new HarmonyMethod(typeof(CardSet), nameof(BeforeCase)));
         }
 
+        /// The sets the game lists. A withdrawn one is only found by its id.
         private static void AfterShipped(ref IEnumerable<TcgSet> __result)
         {
             Plugin.Prepare();
-            if (all.Count > 0) __result = __result.Concat(all.Select(s => s.set)).ToList();
+            if (all.Count > 0) __result = __result.Concat(all.Where(s => !s.withdrawn).Select(s => s.set)).ToList();
         }
+
+        /// The binder and the card case remember the set they showed last. When that was withdrawn, they go to the game's first one.
+        private static void BeforeBinder(ref string ___setId, ref int ___page, ref string ___inspect)
+        {
+            if (!Withdrawn(___setId)) return;
+            ___setId = "yb01"; ___page = 0; ___inspect = null;
+        }
+
+        private static void BeforeCase(ref string ___setId) { if (Withdrawn(___setId)) ___setId = "yb01"; }
+
+        private static bool Withdrawn(string setId) => all.Any(s => s.withdrawn && s.set.id == setId);
 
         private static bool BeforeLoad(string setId, ref TcgSet __result)
         {
@@ -91,6 +106,7 @@ namespace CustomItems
             if (!fronts.TryGetValue(card, out Texture2D front))
             {
                 try { front = Art.Finish(Art.OnWhite(Art.Load(s.files[card])), card); }
+                catch (Exception) when (s.withdrawn) { front = TcgLibrary.Load()?.back ?? Texture2D.whiteTexture; }   // its folder is gone
                 catch (Exception ex) { Plugin.Log.LogError(Path.GetFileName(s.dir) + ": card " + card + " has no picture: " + ex.Message); front = Texture2D.whiteTexture; }
                 fronts[card] = front;
             }
